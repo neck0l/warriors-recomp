@@ -62,6 +62,18 @@ If a setup or pause screen asks for **A** while the overlay says `PC GAMEPLAY`, 
 - **Antivirus warnings.** The exe is unsigned, and building a DLL on first launch can look suspicious to heuristic scanners. Source is in this repository; the host-only archive is the official download.
 - **Save data and logs.** Profiles live in `hdd\` beside the exe. Logs are in `logs\warriors.log`; a failed first build also writes `logs\compile.log`. Delete `Warriors.dll` and `compiler\work\` to force a rebuild.
 
+## How this differs from other ports
+
+| Area | This build |
+|---|---|
+| **Target disc** | Original Xbox **EUR/PAL** release: `default.xbe` SHA-1 `1126266F440762D00303760C23990C3278025797`, Title ID `5454009B`, 50 Hz PAL pacing, `bik_pal` movies. NTSC/USA ports target a different XBE, region, and hash. |
+| **Build approach** | Both `Warriors.exe` (host) and `Warriors.dll` (recompiled game code) are built from source in one tree. The release archive ships the source-built host and tooling, not an unmodified prebuilt host; `Warriors.dll` is built locally from your own XBE. |
+| **PC controls and UI** | Explicit `F1` gameplay mouse-look capture (`Esc` frees the cursor), `LMB` attack, `RMB` lock-on/aim, `WASD` movement, mouse-driven menus, and a toggleable ImGui key/mouse overlay (`F4`), instead of bare gamepad-style mappings. |
+
+- **`Matt-code-d/TheWarriorsRecomp`** — upstream EUR base (v0.1.5-alpha). It has initial keyboard/mouse input, but not this explicit PC layout, mouse-driven menus, or ImGui overlay.
+- **`Antriksh1984/TheWarriors-XBERecomp`** — targets the NTSC/USA XBE, so it uses a different region and hash.
+- **HLE/runtime projects** — run the Xbox image through an emulation or runtime layer; they are not static recompilation.
+
 ## Technical notes
 
 ### Host build
