@@ -51,6 +51,7 @@ LARGE_INTEGER g_qpc_freq{};
 
 std::atomic<uint64_t> g_wheel_up_until{0};
 std::atomic<uint64_t> g_wheel_down_until{0};
+std::atomic<uint64_t> g_esc_menu_until{0};  // one-shot Start pulse queued by Esc in 3D gameplay
 bool g_trace = false;
 
 constexpr float kMouseFullSpeed = 1500.f;  // px/s → full stick
@@ -130,6 +131,7 @@ void ClearWheel() {
 void ClearPendingInput() {
     ResetLook();
     ClearWheel();
+    g_esc_menu_until.store(0, std::memory_order_relaxed);
     g_e_down = false;
     g_e_context = false;
 }
@@ -270,13 +272,14 @@ void MergeKeyboardMouse(int port, Pad& p) {
     const uint64_t now = GetTickCount64();
     const bool wheel_up = now < g_wheel_up_until.load(std::memory_order_relaxed);
     const bool wheel_down = now < g_wheel_down_until.load(std::memory_order_relaxed);
+    const bool esc_menu = now < g_esc_menu_until.load(std::memory_order_relaxed);
 
     // D-pad / Start / Back are common to menus and gameplay.
     if (KeyDown(VK_UP) || wheel_up) p.buttons |= 1u << 0;
     if (KeyDown(VK_DOWN) || wheel_down) p.buttons |= 1u << 1;
     if (KeyDown(VK_LEFT)) p.buttons |= 1u << 2;
     if (KeyDown(VK_RIGHT)) p.buttons |= 1u << 3;
-    if (KeyDown(VK_RETURN)) p.buttons |= 1u << 4;
+    if (KeyDown(VK_RETURN) || esc_menu) p.buttons |= 1u << 4;
     if (captured && (KeyDown(VK_BACK) || KeyDown(VK_TAB))) p.buttons |= 1u << 5;
 
     static bool enter_was_down = false;
@@ -470,13 +473,25 @@ bool HandleWindowMessage(void* hwnd_v, unsigned msg, std::uintptr_t wp, std::int
                 LOGR("pc overlay: F4 -> %s", app::PcOverlayShown() ? "shown" : "hidden");
                 return true;
             }
-            // Escape frees the cursor while captured; never forwarded to the title.
+            // Esc in active 3D gameplay frees the cursor and pulses Start once to open the in-game
+            // pause/objectives/options menu. Outside gameplay it only frees a captured cursor.
             if (wp == VK_ESCAPE) {
-                if ((lp & (1 << 30)) == 0 && g_captured.load()) {
-                    SetCaptured(hwnd, false);
-                    g_auto_captured = false;
-                    g_manual_free = true;
-                    LOGR("pc: Esc -> free cursor (auto-capture paused)");
+                if ((lp & (1 << 30)) == 0) {
+                    const bool was_captured = g_captured.load();
+                    const bool gameplay = pcx::In3DGameplay();
+                    if (was_captured) {
+                        SetCaptured(hwnd, false);
+                        g_auto_captured = false;
+                        g_manual_free = true;
+                    }
+                    if (gameplay) {
+                        g_auto_captured = false;
+                        g_manual_free = true;
+                        g_esc_menu_until.store(GetTickCount64() + 120, std::memory_order_relaxed);
+                        LOGR("pc: Esc -> in-game menu (Start pulse, cursor free)");
+                    } else if (was_captured) {
+                        LOGR("pc: Esc -> free cursor (auto-capture paused)");
+                    }
                 }
                 return true;
             }
