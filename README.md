@@ -1,6 +1,6 @@
 # The Warriors Recomp
 
-![The Warriors Recomp roadmap: v0.1.3 released, v0.1.4 in progress, with milestones for Quick Save / Quick Load, Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability](docs/assets/roadmap-banner.png)
+![The Warriors Recomp roadmap: v0.1.3 released, v0.1.4 in progress, planned USA game dump support, with milestones for Quick Save / Quick Load, Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability](docs/assets/roadmap-banner-usa.png)
 
 **Roadmap:** [ROADMAP.md](ROADMAP.md) — v0.1.3 is released, v0.1.4 is in progress, and the remaining milestones are tracked there.
 
