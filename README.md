@@ -18,21 +18,6 @@
 
 **Alpha / experimental (v0.1.3).** A native Windows recompilation of *The Warriors* (original Xbox, European disc) with a keyboard and mouse layer, rewritten PC prompts, and a host built from source. Bring your own legally obtained EUR copy. Support for the North American (USA) Xbox dump is planned, not yet implemented. Expect rough edges, visual and audio quirks, and unfinished alpha-era areas.
 
-![The Warriors title screen with the PC menus overlay](docs/media/01-title-and-menus.png)
-*Title screen (capture from the v0.1.2 build; v0.1.3 keeps the same title and menu layout). PRESS START reads PRESS ENTER. The overlay shows for 10 seconds at startup, then F4 brings it back.*
-
-![Coney Island tutorial with the rewritten prompt and WASD highlighted](docs/media/02-coney-island.png)
-*Coney Island tutorial: the game prompt is rewritten to "Use WASD to move. Move into the yellow marker." and WASD highlights while moving.*
-
-![LMB attack in the Coney Island tutorial](docs/media/03-lmb-attack.png)
-*LMB is light attack (X); the player is mid-punch at the tutorial marker.*
-
-![RMB held, overlay turns gold with LOCK-ON / AIM and highlights RMB](docs/media/04-rmb-lock-on.png)
-*Holding RMB locks on / aims (RT); the overlay header and border turn gold and the target ring appears.*
-
-![PC controls reference](docs/media/05-pc-controls.png)
-*Menus use Enter for OK and Backspace for back. The v0.1.2 diagram shows manual F1 capture; v0.1.3 adds automatic capture in focused 3D gameplay, with Esc or F1 to free the cursor. The overlay shows for 10 seconds at startup, then auto-hides. F4 toggles it at any time.*
-
 ![Build pipeline diagram](docs/media/06-build-pipeline.png)
 *What ships and what stays local. The host archive contains no game code or game data.*
 
