@@ -46,6 +46,20 @@ python -m http.server 8000 --directory docs/dashboard</code></pre>
         <div id="status-cards" class="status-cards"></div>
       </section>
 
+      <section id="overall-panel" class="overall-panel" aria-labelledby="overall-heading">
+        <div class="overall-head">
+          <div>
+            <p class="overall-eyebrow">Overall coverage</p>
+            <h2 id="overall-heading">Coverage manifest untracked</h2>
+          </div>
+          <p id="overall-detail" class="overall-detail"></p>
+        </div>
+        <div id="overall-bar" class="overall-bar" role="img" aria-label="Overall coverage progress">
+          <div id="overall-fill" class="overall-fill"></div>
+        </div>
+        <p id="overall-note" class="overall-note"></p>
+      </section>
+
       <section class="rule-callout" aria-labelledby="rule-heading">
         <h2 id="rule-heading">Stub / no-op rule</h2>
         <p id="stub-rule"></p>

@@ -6,6 +6,10 @@
 
 **Coverage:** [Library & Recomp Coverage Progress](https://neck0l.github.io/warriors-recomp/) — tracked module file and line counts, commit/tag/release snapshot, and explicit `untracked` coverage status. Per-library coverage is untracked until a measured manifest is committed; see [ROADMAP.md](ROADMAP.md#library--recomp-coverage-progress).
 
+[![Overall coverage progress bar](docs/dashboard/data/overall-progress.svg)](https://neck0l.github.io/warriors-recomp/)
+
+**Overall coverage:** [Coverage manifest untracked — 0 of 14 modules tracked](https://neck0l.github.io/warriors-recomp/). The 0–100% bar is generated from the optional committed coverage manifest; without one it stays untracked rather than showing a percentage.
+
 <table>
   <tr>
     <td><a href="docs/media/01-title-and-menus.png"><img src="docs/assets/thumbs/01-title-and-menus.jpg" width="150" alt="Title screen with the PC menus overlay"></a></td>

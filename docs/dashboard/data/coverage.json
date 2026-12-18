@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "77adfa01da23a387513a2a4c39c593ea98b320da",
-    "short_sha": "77adfa0",
-    "date": "2026-12-18T21:38:41+01:00",
-    "ref": "main",
+    "sha": "78eb970db9193db9c7751eca9f702b9b7a5cc721",
+    "short_sha": "78eb970",
+    "date": "2026-12-18T21:42:26+01:00",
+    "ref": "docs/coverage-main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/77adfa01da23a387513a2a4c39c593ea98b320da"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/78eb970db9193db9c7751eca9f702b9b7a5cc721"
   },
   "tags": {
     "latest": "v0.1.3",
@@ -27,48 +27,16 @@
     ]
   },
   "releases": {
-    "source": "github-api",
-    "latest": {
-      "tag_name": "v0.1.3",
-      "name": "v0.1.3 — Alpha / Experimental: context E, Flash prompt fixes, and auto-capture",
-      "published_at": "2026-12-18T18:03:14Z",
-      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
-      "prerelease": false,
-      "draft": false
-    },
-    "items": [
-      {
-        "tag_name": "v0.1.3",
-        "name": "v0.1.3 — Alpha / Experimental: context E, Flash prompt fixes, and auto-capture",
-        "published_at": "2026-12-18T18:03:14Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
-        "prerelease": false,
-        "draft": false
-      },
-      {
-        "tag_name": "v0.1.2",
-        "name": "v0.1.2 — Alpha / Experimental: PC prompts, HUD localization, and overlay auto-hide",
-        "published_at": "2026-12-18T17:10:56Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.2",
-        "prerelease": false,
-        "draft": false
-      },
-      {
-        "tag_name": "v0.1.1",
-        "name": "v0.1.1 — PC controls, overlay, and from-source host",
-        "published_at": "2026-12-18T15:31:15Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.1",
-        "prerelease": false,
-        "draft": false
-      }
-    ]
+    "source": "untracked",
+    "latest": null,
+    "items": []
   },
   "tracked": {
     "source": "git ls-files",
-    "file_count": 168,
-    "text_file_count": 156,
+    "file_count": 169,
+    "text_file_count": 157,
     "binary_file_count": 12,
-    "line_count": 40289,
+    "line_count": 40975,
     "modules": [
       {
         "id": "recompiler",
@@ -206,10 +174,10 @@
         "id": "coverage-ci",
         "label": "Coverage dashboard / CI",
         "description": "Static coverage dashboard, deterministic generator, and GitHub Pages workflow.",
-        "file_count": 6,
-        "text_file_count": 6,
+        "file_count": 7,
+        "text_file_count": 7,
         "binary_file_count": 0,
-        "line_count": 2736,
+        "line_count": 3431,
         "coverage_status": "untracked",
         "coverage": null
       },
@@ -220,7 +188,7 @@
         "file_count": 32,
         "text_file_count": 20,
         "binary_file_count": 12,
-        "line_count": 1212,
+        "line_count": 1203,
         "coverage_status": "untracked",
         "coverage": null
       }
@@ -235,6 +203,20 @@
     "covered_lines": null,
     "total_lines": null,
     "note": "No per-library coverage manifest is tracked. Per-module coverage is reported as untracked; file and line counts are verified from git ls-files."
+  },
+  "overall": {
+    "status": "untracked",
+    "percent": null,
+    "covered_lines": null,
+    "total_lines": null,
+    "modules_tracked": 0,
+    "modules_total": 14,
+    "label": "Coverage manifest untracked",
+    "detail": "0 of 14 modules tracked",
+    "note": "No measured coverage manifest is committed; no percentage is shown.",
+    "manifest_path": "docs/coverage-manifest.json",
+    "manifest_tracked": false,
+    "svg_path": "docs/dashboard/data/overall-progress.svg"
   },
   "milestones": [
     {

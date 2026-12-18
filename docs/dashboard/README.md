@@ -3,9 +3,10 @@
 Static progress view for *The Warriors Recomp*, published with GitHub Pages at
 <https://neck0l.github.io/warriors-recomp/>.
 
-The page reads `data/coverage.json`, which is generated at deploy time from the
-checked-out commit by `scripts/generate_coverage_dashboard.py`. The generator
-reads only tracked repository metadata:
+The page reads `data/coverage.json` and the overall progress bar shown in the
+README is `data/overall-progress.svg`. Both are generated at deploy time from
+the checked-out commit by `scripts/generate_coverage_dashboard.py`. The
+generator reads only tracked repository metadata:
 
 - `git ls-files` paths and tracked file contents for per-module file and line
   counts (binary files are counted as files, not lines);
@@ -24,8 +25,8 @@ generated JSON before uploading the Pages artifact.
 From the repository root:
 
 ```sh
-python scripts/generate_coverage_dashboard.py
-python scripts/generate_coverage_dashboard.py --validate docs/dashboard/data/coverage.json
+python scripts/generate_coverage_dashboard.py --out docs/dashboard/data/coverage.json --svg docs/dashboard/data/overall-progress.svg
+python scripts/generate_coverage_dashboard.py --validate docs/dashboard/data/coverage.json --svg docs/dashboard/data/overall-progress.svg
 python -m http.server 8000 --directory docs/dashboard
 ```
 
@@ -39,6 +40,26 @@ No per-library coverage manifest is tracked at this time. Every module is
 therefore reported with `coverage_status: "untracked"` and `coverage: null`.
 Missing coverage is never rendered as 0% or 100%, and no completed counts are
 invented.
+
+## Overall progress
+
+`coverage.json` includes an `overall` summary computed from the optional
+committed manifest:
+
+- Without measured entries: `status: "untracked"`, `percent: null`,
+  `covered_lines: null`, `total_lines: null`, `modules_tracked: 0`, and
+  `modules_total` equal to the number of tracked module groups. The SVG bar is
+  hatched and empty, labeled `Coverage manifest untracked` with
+  `0 of 14 modules tracked` (or the current module total). No percentage is
+  shown.
+- With measured entries: `percent` is `round(covered_lines / total_lines * 100,
+  1)` over the measured entries, `status` is `partial` or `complete`, and the
+  SVG bar fills to that percentage. `modules_tracked` counts modules with
+  measured entries; unmeasured modules stay untracked.
+
+The committed `data/overall-progress.svg` is a snapshot generated from the
+previous commit; the Pages workflow regenerates and validates both files from
+the checked-out commit before deployment.
 
 ### Optional manifest schema
 

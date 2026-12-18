@@ -81,6 +81,16 @@
       throw new Error("missing tracked module list");
     }
     if (!data.coverage || !Array.isArray(data.milestones) || !data.rules) throw new Error("missing coverage, milestones, or rules");
+    if (!data.overall || typeof data.overall !== "object") throw new Error("missing overall coverage summary");
+    if (["untracked", "partial", "complete"].indexOf(data.overall.status) === -1) {
+      throw new Error("invalid overall coverage status");
+    }
+    if (data.overall.status === "untracked" && data.overall.percent !== null) {
+      throw new Error("untracked overall coverage must not carry a percentage");
+    }
+    if (typeof data.overall.label !== "string" || typeof data.overall.detail !== "string" || typeof data.overall.note !== "string") {
+      throw new Error("incomplete overall coverage summary");
+    }
     if (typeof data.rules.stub_noop_rule !== "string" || !data.rules.stub_noop_rule) {
       throw new Error("missing stub/no-op rule");
     }
@@ -169,6 +179,27 @@
 
     $("snapshot-note").textContent =
       "Commit " + commit.short_sha + " on " + commit.ref + " · " + formatDateTime(commit.date);
+  }
+
+  function renderOverall(data) {
+    var overall = data.overall;
+    var panel = $("overall-panel");
+    panel.classList.remove("is-untracked", "is-partial", "is-complete");
+    panel.classList.add("is-" + overall.status);
+    $("overall-heading").textContent = overall.label;
+    $("overall-detail").textContent = overall.detail;
+    $("overall-note").textContent = overall.note;
+    var bar = $("overall-bar");
+    var fill = $("overall-fill");
+    var untracked = overall.status === "untracked" || overall.percent === null || overall.percent === undefined;
+    bar.classList.toggle("is-untracked", untracked);
+    if (untracked) {
+      fill.style.width = "0%";
+    } else {
+      var pct = Math.max(0, Math.min(100, Number(overall.percent)));
+      fill.style.width = pct.toFixed(2) + "%";
+    }
+    bar.setAttribute("aria-label", "Overall coverage: " + overall.label + " — " + overall.detail);
   }
 
   function renderRules(data) {
@@ -516,6 +547,7 @@
       coverage.manifest_tracked
         ? "Coverage manifest " + coverage.manifest_path + " is tracked; " + fmt(coverage.modules_measured) + " of " + fmt(coverage.modules_total) + " modules have measured entries."
         : "No coverage manifest is tracked at " + coverage.manifest_path + "; every module is reported as untracked.",
+      "Overall coverage: " + data.overall.label + " (" + data.overall.detail + "). " + data.overall.note,
       data.releases.source === "github-api"
         ? "Release metadata was read from the GitHub Releases API; git tags remain the source for released tags."
         : "GitHub release metadata is untracked for this snapshot (optional lookup unavailable or offline); released tags still come from git.",
@@ -557,6 +589,7 @@
     var data = state.data;
     renderHeaderLinks(data);
     renderStatusCards(data);
+    renderOverall(data);
     renderRules(data);
     renderLegend(data);
     renderTreemap();

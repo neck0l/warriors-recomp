@@ -30,13 +30,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Generate coverage data
+      - name: Generate coverage data and overall progress SVG
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python scripts/generate_coverage_dashboard.py --out docs/dashboard/data/coverage.json
+        run: python scripts/generate_coverage_dashboard.py --out docs/dashboard/data/coverage.json --svg docs/dashboard/data/overall-progress.svg
 
-      - name: Validate coverage data
-        run: python scripts/generate_coverage_dashboard.py --validate docs/dashboard/data/coverage.json --against-repo
+      - name: Validate coverage data and overall progress SVG
+        run: python scripts/generate_coverage_dashboard.py --validate docs/dashboard/data/coverage.json --svg docs/dashboard/data/overall-progress.svg --against-repo
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

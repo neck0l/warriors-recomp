@@ -24,13 +24,22 @@ import sys
 import tempfile
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape as xml_escape
 
 SCHEMA_VERSION = 1
 DEFAULT_REPO_SLUG = "neck0l/warriors-recomp"
 MANIFEST_PATH = "docs/coverage-manifest.json"
 ROADMAP_PATH = "ROADMAP.md"
+OVERALL_SVG_PATH = "docs/dashboard/data/overall-progress.svg"
+OVERALL_SVG_WIDTH = 760
+OVERALL_SVG_HEIGHT = 108
+OVERALL_BAR_X = 24
+OVERALL_BAR_Y = 68
+OVERALL_BAR_W = 712
+OVERALL_BAR_H = 16
 STUB_NOOP_RULE = (
     "Unimplemented or partial modules are labeled partial or untracked and are "
     "never counted as complete. No dummy or empty functions, no-op shims, "
@@ -260,6 +269,12 @@ def is_int(value: Any) -> bool:
 
 def is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def format_percent(percent: float) -> str:
+    if abs(percent - round(percent)) < 1e-9:
+        return f"{int(round(percent))}%"
+    return f"{percent:.1f}%"
 
 
 def run_git(root: Path, args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[bytes]:
@@ -540,7 +555,7 @@ def build_tracked_section(
     tracked: list[str],
     manifest_tracked: bool,
     manifest: dict[str, Any] | None,
-) -> tuple[dict[str, Any], dict[str, Any]]:
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     for path in tracked:
         reason = forbidden_path_reason(path)
         if reason:
@@ -666,7 +681,51 @@ def build_tracked_section(
         "total_lines": measured_total if measured else None,
         "note": note,
     }
-    return tracked_section, coverage_section
+    modules_total = len(modules)
+    if overall_status == "untracked":
+        overall_section = {
+            "status": "untracked",
+            "percent": None,
+            "covered_lines": None,
+            "total_lines": None,
+            "modules_tracked": 0,
+            "modules_total": modules_total,
+            "label": "Coverage manifest untracked",
+            "detail": f"0 of {modules_total} modules tracked",
+            "note": (
+                "No measured coverage manifest entries are committed; no percentage is shown."
+                if manifest_tracked
+                else "No measured coverage manifest is committed; no percentage is shown."
+            ),
+            "manifest_path": MANIFEST_PATH,
+            "manifest_tracked": manifest_tracked,
+            "svg_path": OVERALL_SVG_PATH,
+        }
+    else:
+        percent = round((measured_covered / measured_total) * 100.0, 1)
+        pct_text = format_percent(percent)
+        overall_section = {
+            "status": overall_status,
+            "percent": percent,
+            "covered_lines": measured_covered,
+            "total_lines": measured_total,
+            "modules_tracked": measured,
+            "modules_total": modules_total,
+            "label": f"{pct_text} complete" if overall_status == "complete" else f"{pct_text} measured",
+            "detail": (
+                f"{measured} of {modules_total} modules tracked · "
+                f"{measured_covered:,} / {measured_total:,} lines"
+            ),
+            "note": (
+                "All tracked modules have complete measured entries in docs/coverage-manifest.json."
+                if overall_status == "complete"
+                else "Measured from docs/coverage-manifest.json; unmeasured modules stay untracked."
+            ),
+            "manifest_path": MANIFEST_PATH,
+            "manifest_tracked": manifest_tracked,
+            "svg_path": OVERALL_SVG_PATH,
+        }
+    return tracked_section, coverage_section, overall_section
 
 
 def build_milestones(root: Path, tracked: list[str], git_meta: dict[str, Any], slug: str) -> list[dict[str, Any]]:
@@ -705,6 +764,50 @@ def build_milestones(root: Path, tracked: list[str], git_meta: dict[str, Any], s
     return milestones
 
 
+def render_overall_svg(data: dict[str, Any]) -> str:
+    overall = data["overall"]
+    commit = data["commit"]
+    status = overall["status"]
+    percent = overall["percent"]
+    label = overall["label"]
+    detail = overall["detail"]
+    note = overall["note"]
+    accent = {"untracked": "#6f7b8a", "partial": "#1e5f8a", "complete": "#1c6b49"}[status]
+    w, h = OVERALL_SVG_WIDTH, OVERALL_SVG_HEIGHT
+    bx, by, bw, bh = OVERALL_BAR_X, OVERALL_BAR_Y, OVERALL_BAR_W, OVERALL_BAR_H
+    mono = "ui-monospace, 'Cascadia Mono', Consolas, monospace"
+    serif = "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif"
+    sans = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="overall-title overall-desc">',
+        f'  <title id="overall-title">Overall coverage: {xml_escape(label)} — {xml_escape(detail)}</title>',
+        f'  <desc id="overall-desc">{xml_escape(note)}</desc>',
+        "  <defs>",
+        '    <pattern id="overall-hatch-pattern" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)">',
+        '      <rect width="8" height="8" fill="#e3e7ec"/>',
+        '      <line x1="0" y1="0" x2="0" y2="8" stroke="#aeb7c2" stroke-width="2"/>',
+        "    </pattern>",
+        "  </defs>",
+        f'  <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="10" fill="#fbfaf6" stroke="#d6d0c2"/>',
+        f'  <rect x="1" y="1" width="5" height="{h - 2}" rx="2" fill="{accent}"/>',
+        f'  <text x="24" y="26" font-family="{mono}" font-size="10" letter-spacing="1.2" fill="#5c6877">OVERALL COVERAGE</text>',
+        f'  <text x="24" y="52" font-family="{serif}" font-size="22" font-weight="600" fill="#1b2430">{xml_escape(label)}</text>',
+        f'  <text x="{w - 24}" y="26" text-anchor="end" font-family="{mono}" font-size="11" fill="#33404f">{xml_escape(detail)}</text>',
+        f'  <text x="{w - 24}" y="46" text-anchor="end" font-family="{mono}" font-size="10" fill="#5c6877">commit {xml_escape(commit["short_sha"])}</text>',
+        f'  <rect id="overall-track" x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="8" fill="#e7e2d6" stroke="#d6d0c2"/>',
+    ]
+    if status == "untracked":
+        parts.append(f'  <rect id="overall-hatch" x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="8" fill="url(#overall-hatch-pattern)"/>')
+    else:
+        fill_w = round(bw * float(percent) / 100.0, 2)
+        parts.append(f'  <rect id="overall-fill" x="{bx}" y="{by}" width="{fill_w}" height="{bh}" rx="8" fill="{accent}"/>')
+    parts.append(
+        f'  <text x="24" y="99" font-family="{sans}" font-size="10" fill="#5c6877">{xml_escape(note)}</text>'
+    )
+    parts.append("</svg>")
+    return "\n".join(parts) + "\n"
+
+
 def generate(root: Path, *, offline: bool = False) -> dict[str, Any]:
     root = root.resolve()
     tracked = tracked_paths(root)
@@ -714,7 +817,7 @@ def generate(root: Path, *, offline: bool = False) -> dict[str, Any]:
 
     module_ids = {m["id"] for m in MODULE_DEFS}
     manifest_tracked, manifest = load_manifest(root, tracked, module_ids)
-    tracked_section, coverage_section = build_tracked_section(root, tracked, manifest_tracked, manifest)
+    tracked_section, coverage_section, overall_section = build_tracked_section(root, tracked, manifest_tracked, manifest)
     milestones = build_milestones(root, tracked, git_meta, slug)
 
     data: dict[str, Any] = {
@@ -744,6 +847,7 @@ def generate(root: Path, *, offline: bool = False) -> dict[str, Any]:
         "releases": releases,
         "tracked": tracked_section,
         "coverage": coverage_section,
+        "overall": overall_section,
         "milestones": milestones,
         "rules": {
             "stub_noop_rule": STUB_NOOP_RULE,
@@ -921,6 +1025,51 @@ def validate_data(data: Any) -> None:
             else:
                 _require(coverage["status"] == "partial", "coverage.status must be partial when any module is partial or untracked")
 
+    overall = data.get("overall")
+    _require(isinstance(overall, dict), "overall must be an object")
+    for key in (
+        "status", "percent", "covered_lines", "total_lines", "modules_tracked",
+        "modules_total", "label", "detail", "note", "manifest_path",
+        "manifest_tracked", "svg_path",
+    ):
+        _require(key in overall, f"overall missing {key}")
+    _require(overall["status"] == coverage["status"], "overall.status must match coverage.status")
+    _require(overall["manifest_path"] == MANIFEST_PATH, "overall.manifest_path mismatch")
+    _require(overall["manifest_tracked"] == coverage["manifest_tracked"], "overall.manifest_tracked mismatch")
+    _require(overall["svg_path"] == OVERALL_SVG_PATH, "overall.svg_path mismatch")
+    _require(is_int(overall["modules_tracked"]) and overall["modules_tracked"] == measured, "overall.modules_tracked mismatch")
+    _require(is_int(overall["modules_total"]) and overall["modules_total"] == len(modules), "overall.modules_total mismatch")
+    for key in ("label", "detail", "note"):
+        _require(isinstance(overall[key], str) and overall[key].strip() != "", f"overall.{key} must be a non-empty string")
+    if overall["status"] == "untracked":
+        _require(overall["percent"] is None, "overall.percent must be null when untracked")
+        _require(overall["covered_lines"] is None and overall["total_lines"] is None, "overall line totals must be null when untracked")
+        _require(overall["modules_tracked"] == 0, "overall.modules_tracked must be 0 when untracked")
+        _require(overall["label"] == "Coverage manifest untracked", "overall.label mismatch when untracked")
+        _require(overall["detail"] == f"0 of {len(modules)} modules tracked", "overall.detail mismatch when untracked")
+        expected_note = (
+            "No measured coverage manifest entries are committed; no percentage is shown."
+            if coverage["manifest_tracked"]
+            else "No measured coverage manifest is committed; no percentage is shown."
+        )
+        _require(overall["note"] == expected_note, "overall.note mismatch when untracked")
+    else:
+        _require(is_number(overall["percent"]) and 0.0 <= float(overall["percent"]) <= 100.0, "overall.percent out of range")
+        expected_percent = round((measured_covered / measured_total) * 100.0, 1)
+        _require(abs(float(overall["percent"]) - expected_percent) < 0.05, "overall.percent mismatch")
+        _require(overall["covered_lines"] == measured_covered and overall["total_lines"] == measured_total, "overall line totals mismatch")
+        pct_text = format_percent(float(overall["percent"]))
+        expected_label = f"{pct_text} complete" if overall["status"] == "complete" else f"{pct_text} measured"
+        _require(overall["label"] == expected_label, "overall.label mismatch")
+        expected_detail = f"{measured} of {len(modules)} modules tracked · {measured_covered:,} / {measured_total:,} lines"
+        _require(overall["detail"] == expected_detail, "overall.detail mismatch")
+        expected_note = (
+            "All tracked modules have complete measured entries in docs/coverage-manifest.json."
+            if overall["status"] == "complete"
+            else "Measured from docs/coverage-manifest.json; unmeasured modules stay untracked."
+        )
+        _require(overall["note"] == expected_note, "overall.note mismatch")
+
     milestones = data.get("milestones")
     _require(isinstance(milestones, list) and len(milestones) > 0, "milestones must be a non-empty list")
     seen_milestones: set[str] = set()
@@ -946,6 +1095,43 @@ def validate_data(data: Any) -> None:
     _require(isinstance(rules, dict), "rules must be an object")
     _require(rules.get("stub_noop_rule") == STUB_NOOP_RULE, "rules.stub_noop_rule mismatch")
     _require(isinstance(rules.get("coverage_rule"), str) and rules["coverage_rule"].strip() != "", "rules.coverage_rule must be non-empty")
+
+
+def validate_overall_svg(path: Path, data: dict[str, Any]) -> None:
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CoverageError(f"cannot read {path}: {exc}") from exc
+    for pattern in FORBIDDEN_JSON_PATTERNS:
+        if pattern.search(raw):
+            raise CoverageError(f"validation failed: forbidden artifact/path pattern in {path}")
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as exc:
+        raise CoverageError(f"validation failed: malformed SVG in {path}: {exc}") from exc
+    _require(root.tag.endswith("svg"), f"{path} root element must be svg")
+    overall = data["overall"]
+    commit = data["commit"]
+    text_all = " ".join(t.strip() for t in root.itertext() if t and t.strip())
+    for needle in (overall["label"], overall["detail"], overall["note"], f"commit {commit['short_sha']}"):
+        _require(needle in text_all, f"{path} missing expected text: {needle!r}")
+    ids = {elem.get("id"): elem for elem in root.iter() if elem.get("id")}
+    _require("overall-track" in ids, f"{path} missing overall-track")
+    if overall["status"] == "untracked":
+        _require("overall-fill" not in ids, f"{path} must not contain a fill bar when coverage is untracked")
+        _require("overall-hatch" in ids, f"{path} must contain a hatched empty bar when coverage is untracked")
+        _require("%" not in text_all, f"{path} must not show a percentage when coverage is untracked")
+    else:
+        _require("overall-fill" in ids, f"{path} missing overall-fill for measured coverage")
+        _require("overall-hatch" not in ids, f"{path} must not show the untracked hatch when coverage is measured")
+        expected_w = round(OVERALL_BAR_W * float(overall["percent"]) / 100.0, 2)
+        actual_raw = ids["overall-fill"].get("width")
+        try:
+            actual_w = float(actual_raw) if actual_raw is not None else None
+        except ValueError:
+            actual_w = None
+        _require(actual_w is not None and abs(actual_w - expected_w) < 0.05, f"{path} fill width does not match overall.percent")
+        _require(format_percent(float(overall["percent"])) in text_all, f"{path} missing percent label")
 
 
 def validate_against_repo(root: Path, data: dict[str, Any]) -> None:
@@ -983,10 +1169,9 @@ def load_json_strict(path: Path) -> Any:
         raise CoverageError(f"malformed JSON in {path}: {exc}") from exc
 
 
-def write_json(path: Path, data: dict[str, Any]) -> None:
-    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+def write_text_atomic(path: Path, text: str, *, prefix: str, suffix: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".coverage-", suffix=".json", dir=str(path.parent))
+    fd, tmp_name = tempfile.mkstemp(prefix=prefix, suffix=suffix, dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
@@ -999,10 +1184,27 @@ def write_json(path: Path, data: dict[str, Any]) -> None:
         raise
 
 
+def write_json(path: Path, data: dict[str, Any]) -> None:
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    write_text_atomic(path, text, prefix=".coverage-", suffix=".json")
+
+
+def write_svg(path: Path, text: str) -> None:
+    write_text_atomic(path, text, prefix=".overall-", suffix=".svg")
+
+
+def resolve_path(root: Path, value: str | None, default: Path) -> Path:
+    if value is None:
+        return default
+    path = Path(value)
+    return path if path.is_absolute() else root / path
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate or validate coverage dashboard data from tracked repository metadata.")
     parser.add_argument("--repo-root", default=None, help="Repository root (default: parent of scripts/)")
     parser.add_argument("--out", default="docs/dashboard/data/coverage.json", help="Output JSON path relative to repo root")
+    parser.add_argument("--svg", default=None, help="Output SVG path relative to repo root (default: overall-progress.svg beside --out)")
     parser.add_argument("--validate", metavar="PATH", default=None, help="Validate an existing JSON file instead of generating")
     parser.add_argument("--against-repo", action="store_true", help="With --validate, also compare counts against git ls-files")
     parser.add_argument("--offline", action="store_true", help="Skip the optional GitHub Releases lookup")
@@ -1011,34 +1213,40 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.repo_root).resolve() if args.repo_root else repo_root_default()
     try:
         if args.validate:
-            data_path = Path(args.validate)
-            if not data_path.is_absolute():
-                data_path = root / data_path
+            data_path = resolve_path(root, args.validate, root / "docs/dashboard/data/coverage.json")
             data = load_json_strict(data_path)
             validate_data(data)
+            svg_path = resolve_path(root, args.svg, data_path.parent / "overall-progress.svg")
+            validate_overall_svg(svg_path, data)
             if args.against_repo:
                 validate_against_repo(root, data)
             tracked = data["tracked"]
+            overall = data["overall"]
             print(
                 "coverage data OK: "
                 f"commit={data['commit']['short_sha']} files={tracked['file_count']} "
                 f"lines={tracked['line_count']} modules={len(tracked['modules'])} "
-                f"coverage={data['coverage']['status']}"
+                f"coverage={overall['status']} overall={overall['label']!r} "
+                f"svg={svg_path}"
             )
             return 0
 
         data = generate(root, offline=args.offline)
-        out_path = Path(args.out)
-        if not out_path.is_absolute():
-            out_path = root / out_path
+        out_path = resolve_path(root, args.out, root / "docs/dashboard/data/coverage.json")
+        svg_path = resolve_path(root, args.svg, out_path.parent / "overall-progress.svg")
         write_json(out_path, data)
+        write_svg(svg_path, render_overall_svg(data))
+        validate_overall_svg(svg_path, data)
         tracked = data["tracked"]
+        overall = data["overall"]
         print(
             "wrote coverage data: "
             f"{out_path} commit={data['commit']['short_sha']} files={tracked['file_count']} "
             f"lines={tracked['line_count']} modules={len(tracked['modules'])} "
-            f"coverage={data['coverage']['status']} releases={data['releases']['source']}"
+            f"coverage={overall['status']} overall={overall['label']!r} "
+            f"releases={data['releases']['source']}"
         )
+        print(f"wrote overall progress SVG: {svg_path}")
         return 0
     except CoverageError as exc:
         print(f"error: {exc}", file=sys.stderr)
