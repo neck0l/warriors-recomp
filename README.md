@@ -64,15 +64,18 @@ If a setup or pause screen asks for **A** while the overlay says `PC GAMEPLAY`, 
 
 ## How this differs from other ports
 
-| Area | This build |
-|---|---|
-| **Target disc** | Original Xbox **EUR/PAL** release: `default.xbe` SHA-1 `1126266F440762D00303760C23990C3278025797`, Title ID `5454009B`, 50 Hz PAL pacing, `bik_pal` movies. NTSC/USA ports target a different XBE, region, and hash. |
-| **Build approach** | Both `Warriors.exe` (host) and `Warriors.dll` (recompiled game code) are built from source in one tree. The release archive ships the source-built host and tooling, not an unmodified prebuilt host; `Warriors.dll` is built locally from your own XBE. |
-| **PC controls and UI** | Explicit `F1` gameplay mouse-look capture (`Esc` frees the cursor), `LMB` attack, `RMB` lock-on/aim, `WASD` movement, mouse-driven menus, and a toggleable ImGui key/mouse overlay (`F4`), instead of bare gamepad-style mappings. |
+Checked 2026-12-18. **Unchecked** means not audited here, not a claim about current upstream state.
 
-- **`Matt-code-d/TheWarriorsRecomp`** — upstream EUR base (v0.1.5-alpha). It has initial keyboard/mouse input, but not this explicit PC layout, mouse-driven menus, or ImGui overlay.
-- **`Antriksh1984/TheWarriors-XBERecomp`** — targets the NTSC/USA XBE, so it uses a different region and hash.
-- **HLE/runtime projects** — run the Xbox image through an emulation or runtime layer; they are not static recompilation.
+| Project | Base / version | Build / host pipeline | EUR/PAL/audio | Controls / UI |
+|---|---|---|---|---|
+| **This repo (v0.1.1)** | Derived from `Matt-code-d/TheWarriorsRecomp` `ab1d106` (v0.1.5-alpha EUR), plus the local PC layer | `Warriors.exe` and `Warriors.dll` built from source in one CMake/Ninja tree; Clang 22.1.0-rc3 + LLD 22.1.0 with an `llvm-ar` shim to MSVC `lib.exe`, matching LLVM resource headers, and `clang_rt.builtins-x86_64`; release archive ships the source-built host and tooling, no DLL | EUR `default.xbe` SHA-1 `1126266F440762D00303760C23990C3278025797`, Title ID `5454009B`; 50 Hz PAL pacing; `bik_pal`; DirectSound/XAudio2 mixing log-verified, not listened to | F1 capture / Esc release, LMB attack, RMB lock-on/aim, WASD, mouse menus and look, toggleable ImGui key/mouse overlay (F4) |
+| **`Matt-code-d/TheWarriorsRecomp`** | Starting reference snapshot, v0.1.5-alpha EUR, head `ab1d106` at check; not a one-for-one description of this repo | Upstream source/build scripts and alpha package; this repo's clean from-source host build, toolchain fixes, and host-only release layout are local | Same EUR target family; v0.1.5-alpha is alpha with known graphics/audio polish gaps. No newer commits or releases on upstream main at check; other branches or forks **unchecked** | Initial keyboard/mouse support exists upstream; this explicit layout, mouse-driven menus, and ImGui overlay are local additions. Other upstream input work **unchecked** |
+| **`TGP482/XboxXBERecomp` / SDK forks** | SDK here is the copy vendored in the `ab1d106` tree; TGP482 main `9fe39bb` (MIT) checked 2026-12-18, diff against this copy **unchecked** | Host, SDK, and `src/game` hooks are coupled; treat other forks as separate branches, not raw drop-in equivalents | Renderer/audio/timing follow each fork's SDK, D3D12/XAudio2/DirectSound path, and game hooks; newer TGP482 work is not claimed merged here; other forks' audio **unchecked** | No shared PC input/overlay contract across forks; F1/RMB/F4 behavior here is local |
+| **`Antriksh1984/TheWarriors-XBERecomp`** | Separate project, v0.2.0-alpha, head `1d0c8c7` checked 2026-12-18 | Also static recompilation; builds `Warriors.dll` on first start; how its shipped host was produced **unchecked** | NTSC/USA `default.xbe` SHA-1 `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`, not EUR `1126266F...`; not the 50 Hz `bik_pal` target. Audio/timing internals **unchecked** | Its README lists mouse camera, key prompts, remapping, and an F10 settings panel; different from this F1/LMB/RMB/F4 overlay. Detailed behavior **unchecked** |
+
+- **Other NTSC/USA builds:** different region and XBE hash, not the EUR `5454009B` 50 Hz `bik_pal` path; pipelines, audio, controls, and licenses **unchecked**.
+- **HLE/runtime projects:** run the Xbox image through an emulation or runtime layer rather than ahead-of-time static recompilation; region, audio, control, and license details **unchecked**.
+- **Licensing here:** MIT source (upstream Matt-code-d MIT and SDK MIT/third-party notices), with no ISO, XBE, WAD, BIK, XWB/XSB, generated C++, or `Warriors.dll` in the repo or host archive; bring your own legally obtained EUR disc. `Antriksh1984/TheWarriors-XBERecomp` has no GitHub-recognized license file (checked 2026-12-18), and its README says no game assets or code ship; its exact terms and other projects' terms are **unchecked**.
 
 ## Technical notes
 
