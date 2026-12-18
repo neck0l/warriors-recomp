@@ -6,6 +6,7 @@ This repository holds the Windows host, the PC input/prompt/overlay layer, and t
 
 - One branch, one purpose. Keep a fix, feature, or documentation change scoped to its branch and milestone; do not bundle unrelated edits, formatting churn, or drive-by refactors.
 - No cosmetic or AI-generated rewrites, and no unverified tweaks. If you cannot explain what changed, why it is needed, and how it was tested, do not open a pull request.
+- No fake stubs or shortcut workarounds. Do not add dummy or empty functions, hardcoded `return true`/`return 0` bypasses, placeholder TODOs, or mocked runtime paths just to make a build or test pass. Partial or unimplemented modules must be labeled as such in code and in the pull request.
 - Match the target branch and milestone. Do not mix work from an experimental branch into `main` or into an unrelated branch unless a maintainer asks for it.
 - Keep pull requests small enough to review. Split independent changes.
 
