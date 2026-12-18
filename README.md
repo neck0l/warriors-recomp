@@ -1,9 +1,9 @@
 # The Warriors Recomp
 
-**Alpha / experimental (v0.1.2).** A native Windows recompilation of *The Warriors* (original Xbox, European disc) with a real keyboard + mouse layer, on-screen PC prompts, and a host built from source. Bring your own legally obtained EUR copy. Expect rough edges, visual/audio quirks, and unfinished alpha-era areas.
+**Alpha / experimental (v0.1.3).** A native Windows recompilation of *The Warriors* (original Xbox, European disc) with a keyboard and mouse layer, rewritten PC prompts, and a host built from source. Bring your own legally obtained EUR copy. Expect rough edges, visual and audio quirks, and unfinished alpha-era areas.
 
 ![The Warriors title screen with the PC menus overlay](docs/media/01-title-and-menus.png)
-*Title screen (v0.1.2 candidate smoke capture, overlay already auto-hidden). PRESS START now reads PRESS ENTER; the overlay shows for 10 seconds at startup and F4 brings it back.*
+*Title screen (capture from the v0.1.2 build; v0.1.3 keeps the same title and menu layout). PRESS START reads PRESS ENTER. The overlay shows for 10 seconds at startup, then F4 brings it back.*
 
 ![Coney Island tutorial with the rewritten prompt and WASD highlighted](docs/media/02-coney-island.png)
 *Coney Island tutorial: the game prompt is rewritten to "Use WASD to move. Move into the yellow marker." and WASD highlights while moving.*
@@ -15,14 +15,14 @@
 *Holding RMB locks on / aims (RT); the overlay header and border turn gold and the target ring appears.*
 
 ![PC controls reference](docs/media/05-pc-controls.png)
-*Menus use Enter for OK and Backspace for back. Gameplay captures the mouse with F1. The overlay shows for 10 seconds at startup, then auto-hides; F4 toggles it anytime.*
+*Menus use Enter for OK and Backspace for back. The v0.1.2 diagram shows manual F1 capture; v0.1.3 adds automatic capture in focused 3D gameplay, with Esc or F1 to free the cursor. The overlay shows for 10 seconds at startup, then auto-hides. F4 toggles it at any time.*
 
 ![Build pipeline diagram](docs/media/06-build-pipeline.png)
 *What ships and what stays local. The host archive contains no game code or game data.*
 
 ## Download and run
 
-1. Download **[Warriors-v0.1.2-host.zip](https://github.com/neck0l/warriors-recomp/releases/download/v0.1.2/Warriors-v0.1.2-host.zip)** and extract the whole archive. Keep `compiler\` beside `Warriors.exe`.
+1. Download **[Warriors-v0.1.3-host.zip](https://github.com/neck0l/warriors-recomp/releases/download/v0.1.3/Warriors-v0.1.3-host.zip)** and extract the whole archive. Keep `compiler\` beside `Warriors.exe`.
 2. Put your legally obtained European disc image in `assets\` (for example `assets\Warriors_EUR.iso`). Extracted EUR files containing `default.xbe` also work.
 3. Double-click **`Warriors.exe`**. On first launch it reads `default.xbe` from your dump, builds `Warriors.dll` on your PC, and shows a progress window. Press **Enter** or click **Start** when *The game is ready* appears.
 
@@ -32,7 +32,7 @@ The PC overlay appears for **10 seconds** at startup, then hides automatically. 
 
 ## Controls
 
-Press **F1** once you are in the world to capture the mouse. **Esc** or **F1** frees the cursor. **F4** toggles the overlay.
+The mouse is captured automatically when the game window is focused and you are in 3D gameplay. **Esc** or **F1** frees the cursor and pauses automatic capture. **F1** captures the mouse again. If the window loses focus, capture is released and pending look, wheel, and E input is cleared. **F4** toggles the overlay.
 
 | Input | Gameplay (mouse captured) |
 |---|---|
@@ -41,10 +41,10 @@ Press **F1** once you are in the world to capture the mouse. **Esc** or **F1** f
 | **LMB** | Attack — X light attack |
 | **RMB** (hold) | Lock-on / aim — RT target |
 | **F1** | Toggle mouse capture |
-| **Esc** | Free the cursor |
+| **Esc** | Free the cursor; pause automatic capture |
 | **F4** | Toggle on-screen overlay |
 | Space | Action — jump, climb, mug, steal (Y) |
-| E | Grab / throw (B) |
+| E | Grab / throw (B). During a live `Get Weapon`, `Swap Weapons`, `Steal`, or `$20 For Flash` prompt, E acts as Y for that press and the prompt shows `[E]`. |
 | R or middle mouse | Heavy attack / charge (A) |
 | Shift | Sprint / let go of target (LT) |
 | F / Q / Z | Block / white / both triggers |
@@ -57,9 +57,11 @@ If a setup or pause screen asks for **A** while the overlay says `PC GAMEPLAY`, 
 
 ## Notes and known quirks
 
-- **Overlay and settings.** `settings.toml` beside the exe exposes `mouse_sensitivity` (0.1–5.0), `pc_hints`, `pc_overlay_seconds` (default `10.0`; `0` keeps the overlay on until F4), `keyboard_controls`, and `fps_cap`. Leave `fps_cap = 50` for European PAL timing.
-- **What was tested.** A clean v0.1.2 candidate smoke run covered boot, `PRESS ENTER`, 10-second overlay auto-hide (logged once at 10.382 s), F4 show/hide toggles, profile flow, the Coney Island tutorial prompt, F1 raw mouse-look, WASD movement, LMB attack, RMB lock-on, Esc release, and a clean exit. Full mission completion, minigames, multi-hour sessions, and audio by ear were not tested.
-- **Final menu tweak.** The last change makes Enter confirm (OK) and Backspace go back in menus, with `[Enter] ok` / `[Backspace] back` prompts. It was compiled cleanly into the final binaries below, but was **not** re-run in-game after that change; manual verification is pending.
+- **Overlay and settings.** `settings.toml` beside the exe exposes `mouse_sensitivity` (0.1–5.0), `pc_hints`, `pc_overlay_seconds` (default `10.0`; `0` keeps the overlay visible until F4), `keyboard_controls`, and `fps_cap`. Leave `fps_cap = 50` for European PAL timing.
+- **What was tested in v0.1.3.** The final clean binaries passed a scripted boot, menu, and tutorial smoke run: overlay auto-hide, Enter menu advance, profile load, tutorial prompt rewrite, automatic capture on entering 3D gameplay, focus-loss release with pending input cleared, Esc release/pause of automatic capture, F1 recapture, and clean exit. The log had 952 lines and 0 error-like lines. Full missions, minigames, multi-hour sessions, and audio by ear were not tested.
+- **E context limitation.** The E remap follows the live HUD action prompt (`Get Weapon`, `Swap Weapons`, `Steal`, `$20 For Flash`, plus localized labels). It does not read `player + 0x600` directly. Unlabelled ground pickups handled only by the `CfgPickupIsAction` fallback may still require Space. Live pickup, steal, and Flash-buy states were not manually verified in v0.1.3.
+- **Flash prompt wording and status.** Flash-use prompts now name Right Arrow and no longer show the contradictory `([Left])` tag. The fix compiled cleanly but was not exercised live in the hurt/dealer state.
+- **Car-radio mouse assist.** Not included in v0.1.3. The active unscrew state was not pinned, so mouse-rotation assist is quarantined; existing WASD input is unchanged.
 - **In-game text and bindings.** Tutorial hints, button tags, menu glyphs, and controller-disconnect prompts are rewritten at draw time to PC keys. Legacy PS2 save copy and baked non-text art are not rewritten. Bindings are fixed in this build; there is no rebinding screen.
 - **Audio and visuals.** Still alpha underneath: some light coronas and audio polish differ from the Xbox original. PAL 50 Hz pacing and DirectSound mixing were checked in logs, not by listening.
 - **Antivirus warnings.** The exe is unsigned, and building a DLL on first launch can look suspicious to heuristic scanners. Source is in this repository; the host-only archive is the official download.
@@ -71,7 +73,7 @@ Checked 2026-12-18. **Unchecked** means not audited here, not a claim about curr
 
 | Project | Base / version | Build / host pipeline | EUR/PAL/audio | Controls / UI |
 |---|---|---|---|---|
-| **This repo (v0.1.2, alpha/experimental)** | Derived from `Matt-code-d/TheWarriorsRecomp` `ab1d106` (v0.1.5-alpha EUR), plus the local PC layer | `Warriors.exe` and `Warriors.dll` built from source in one CMake/Ninja tree; Clang 22.1.0-rc3 + LLD 22.1.0 with an `llvm-ar` shim to MSVC `lib.exe`, matching LLVM resource headers, and `clang_rt.builtins-x86_64`; release archive ships the source-built host and tooling, no DLL | EUR `default.xbe` SHA-1 `1126266F440762D00303760C23990C3278025797`, Title ID `5454009B`; 50 Hz PAL pacing; `bik_pal`; DirectSound/XAudio2 mixing log-verified, not listened to | F1 capture / Esc release, LMB attack, RMB lock-on/aim, WASD, Enter/Backspace menus, rewritten in-game PC prompts, toggleable ImGui overlay (10 s startup, then F4) |
+| **This repo (v0.1.3, alpha/experimental)** | Derived from `Matt-code-d/TheWarriorsRecomp` `ab1d106` (v0.1.5-alpha EUR), plus the local PC layer | `Warriors.exe` and `Warriors.dll` built from source in one CMake/Ninja tree; Clang 22.1.0-rc3 + LLD 22.1.0 with an `llvm-ar` shim to MSVC `lib.exe`, matching LLVM resource headers, and `clang_rt.builtins-x86_64`; release archive ships the source-built host and tooling, no DLL | EUR `default.xbe` SHA-1 `1126266F440762D00303760C23990C3278025797`, Title ID `5454009B`; 50 Hz PAL pacing; `bik_pal`; DirectSound/XAudio2 mixing log-verified, not listened to | Auto capture in focused 3D gameplay with Esc/F1 release, LMB attack, RMB lock-on/aim, WASD, Enter/Backspace menus, context E for pickup/steal/Flash buy, rewritten PC prompts, toggleable ImGui overlay (10 s startup, then F4); car-radio mouse assist quarantined |
 | **`Matt-code-d/TheWarriorsRecomp`** | Starting reference snapshot, v0.1.5-alpha EUR, head `ab1d106` at check; not a one-for-one description of this repo | Upstream source/build scripts and alpha package; this repo's clean from-source host build, toolchain fixes, and host-only release layout are local | Same EUR target family; v0.1.5-alpha is alpha with known graphics/audio polish gaps. No newer commits or releases on upstream main at check; other branches or forks **unchecked** | Initial keyboard/mouse support exists upstream; this explicit layout, Enter/Backspace mouse menus, prompt rewriting, and ImGui overlay are local additions. Other upstream input work **unchecked** |
 | **`TGP482/XboxXBERecomp` / SDK forks** | SDK here is the copy vendored in the `ab1d106` tree; TGP482 main `9fe39bb` (MIT) checked 2026-12-18, diff against this copy **unchecked** | Host, SDK, and `src/game` hooks are coupled; treat other forks as separate branches, not raw drop-in equivalents | Renderer/audio/timing follow each fork's SDK, D3D12/XAudio2/DirectSound path, and game hooks; newer TGP482 work is not claimed merged here; other forks' audio **unchecked** | No shared PC input/overlay contract across forks; F1/RMB/F4 behavior here is local |
 | **`Antriksh1984/TheWarriors-XBERecomp`** | Separate project, v0.2.0-alpha, head `1d0c8c7` checked 2026-12-18 | Also static recompilation; builds `Warriors.dll` on first start; how its shipped host was produced **unchecked** | NTSC/USA `default.xbe` SHA-1 `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`, not EUR `1126266F...`; not the 50 Hz `bik_pal` target. Audio/timing internals **unchecked** | Its README lists mouse camera, key prompts, remapping, and an F10 settings panel; different from this F1/LMB/RMB/F4 overlay. Detailed behavior **unchecked** |
@@ -84,14 +86,14 @@ Checked 2026-12-18. **Unchecked** means not audited here, not a claim about curr
 
 ### Host build
 
-`Warriors.exe` is built from the source in this repository. The clean Ninja build completed **492 of 492 steps with 0 errors**. There were 77 compiler warning lines, all in bundled third-party code (Dear ImGui 72, SDL3 5); the host, SDK runtime, PC layer, and generated game-code units had none.
+`Warriors.exe` is built from the source in this repository. The clean Ninja build completed **494 of 494 steps with 0 errors**. There were 77 compiler warning lines, all in bundled third-party code (Dear ImGui 72, SDL3 5). The host, SDK runtime, PC layer, and generated game-code units had none.
 
 | Module | Bytes | SHA-256 |
 |---|---:|---|
-| `Warriors.exe` (shipped in the host archive) | 5,436,928 | `9662189689c75434a91223b41f8019085b1bae30aaaaf39e284c4245f27835cd` |
-| `Warriors.dll` (clean development build, not shipped) | 15,513,088 | `94ec276e02a8ba7df9b9d53349db0e1ad1d04dbfc3380999efa679edf5510da7` |
+| `Warriors.exe` (shipped in the host archive) | 5,451,264 | `bf7db4f657e76b036196584b13146461ecc42cef635166c0d716da3f590c5cbc` |
+| `Warriors.dll` (clean development build, not shipped) | 15,513,600 | `efa7dc0ec98f118b3d903ea35d295c76d3112f52842428d4597f30ee4e5b5f9f` |
 
-The release archive's own checksum is in `SHA256SUMS.txt` on the [v0.1.2 release page](https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.2).
+The release archive's checksum is in `SHA256SUMS.txt` on the [v0.1.3 release page](https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3).
 
 ### From-source build and toolchain fixes
 
@@ -111,13 +113,13 @@ Code generation for the EUR `default.xbe` (title `5454009B`, entry `00347897`, k
 
 ### Verification snapshot
 
-- **v0.1.2 candidate smoke (immediately before the final Enter/Backspace menu tweak; binaries `598f032f…` / `ef0d0471…`):**
-  - D3D12 on an AMD Radeon RX 7900 XTX, `XC_LANGUAGE=1`, 919 log lines, **0 error-like lines**, clean exit code 0.
-  - Title prompt rewritten `PRESS START -> PRESS ENTER` at 20.321 s; overlay auto-hid once at 10.382 s after 10.0 s; F4 logged shown → hidden → shown at 25.020 / 26.154 / 27.286 s.
-  - Coney Island tutorial prompt rewritten to `Use WASD to move. Move into the yellow marker.` at 46.041 s; F1 captured the mouse at 47.883 s; 52 raw input events and 25 look conversions (raw `600` → stick `32767`, raw `-600` → stick `-32767`); camera image diff 10.441; WASD movement image diff 10.272; LMB and RMB traces fired; Esc released the cursor at 55.774 s.
-  - PAL timing median 50.0 Hz (last five samples 50.0, 43.6, 50.2, 50.0, 50.2); DirectSound mix nonzero in 58 of 100 samples (max peak 0.1041). Log-level check only.
-- **Final binaries:** the clean rebuild after that smoke adds only the Enter-confirm / Backspace-back menu mapping and label changes; it was not re-run in-game here (manual check pending).
-- **Host-only first run:** the host archive layout with no DLL was validated on v0.1.1 (built `Warriors.dll` locally from the ISO in about 19 seconds, 129 generated units, 0 errors/warnings, reached D3D12 and exited cleanly). v0.1.2 uses the same compiler/layout with the updated host exe.
+- **v0.1.3 clean build and smoke (final binaries):**
+  - Clean build: 494 of 494 steps, 0 errors, 77 third-party warning lines; 27,262 mapped functions, 621 unimplemented-instruction traps, none in `.text`.
+  - Scripted boot, menu, and tutorial run on the final binaries. Overlay auto-hid at 10.5 s, Enter advanced the title/menu/profile flow, and the tutorial prompt rewrote to `Use WASD to move. Move into the yellow marker.`
+  - Automatic capture engaged on entering 3D gameplay. Synthetic `WM_ACTIVATE(WA_INACTIVE)` and `WM_KILLFOCUS` released capture and logged cleared pending input. Esc freed the cursor and paused auto-capture; F1 recaptured the mouse. Process exited cleanly (`Exit (0)`), with 952 log lines and 0 error-like lines.
+  - Not exercised live in v0.1.3: Flash-use prompt display, E pickup/steal/Flash-buy actions, car-radio minigame, full missions, minigames, long sessions, and audio by ear. Log: `out\v013\test_run\logs\warriors.log` in the build workspace; not in Git.
+- **Earlier v0.1.2 smoke (shared mouse-look/action code):** candidate build `598f032f…` / `ef0d0471…` verified F1 raw mouse-look (52 raw events, camera diff 10.441), WASD movement diff 10.272, LMB/RMB traces, RMB lock-on overlay, PAL timing median 50.0 Hz, and DirectSound mixing nonzero in 58 of 100 samples (max peak 0.1041, log-level only). That smoke ran immediately before the final Enter/Backspace menu mapping change.
+- **Host-only first run:** the host archive layout with no DLL was validated on v0.1.1 (built `Warriors.dll` locally from the ISO in about 19 seconds, 129 generated units, 0 errors and warnings, reached D3D12, exited cleanly). v0.1.3 uses the same compiler and layout with the updated host executable; it was not separately re-extracted for a first-run build check.
 
 ### Bring your own disc and license boundary
 

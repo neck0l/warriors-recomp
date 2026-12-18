@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "common/pc_context.h"
 #include "core/input.h"
 #include "core/log.h"
 
@@ -70,6 +71,7 @@ void PcOverlay(double fps) {
     const bool captured = input::MouseCaptured();
     const bool lock_on = captured && Held(VK_RBUTTON);
     const bool any_move = Held('W') || Held('A') || Held('S') || Held('D');
+    const bool e_action = pcx::EActionContextActive();
 
     std::vector<Chip> chips;
     std::string title;
@@ -81,7 +83,7 @@ void PcOverlay(double fps) {
             {"WASD", "Move", any_move},
             {"Mouse", "Look", false},
             {"Space", "Action / Jump", Held(VK_SPACE)},
-            {"E", "Grab / Throw", Held('E')},
+            {"E", e_action ? "Pickup / Steal / Buy" : "Grab / Throw", Held('E')},
             {"R", "Heavy / Charge", Held('R') || Held(VK_MBUTTON)},
             {"Shift", "Sprint / Release", Held(VK_LSHIFT) || Held(VK_RSHIFT)},
             {"F", "Block", Held('F')},

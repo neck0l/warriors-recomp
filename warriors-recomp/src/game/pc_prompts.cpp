@@ -13,6 +13,7 @@
 #include <unordered_set>
 
 #include "app/app.h"
+#include "common/pc_context.h"
 #include "core/input.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
@@ -364,7 +365,167 @@ std::string StripColorTags(const std::string& s) {
     return out;
 }
 
+thread_local bool tl_e_action = false;
+
+// Flash use is D-pad Right (VK_RIGHT in input.cpp). The disc strings splice "right on the
+// D-pad"/"right directional button" together with a stale <DL> (left) tag, which showed
+// "Press Right Arrow ([Left])". Fix every localized variant before tag substitution.
+void FixFlashPrompts(std::string& s) {
+    // English
+    ReplaceAll(s, "Press right on the D-pad (<DL>) to take Flash and heal yourself.",
+               "Press Right Arrow to take Flash and heal yourself.");
+    ReplaceAll(s, "Press the  right directional button (<DL>) to take Flash and heal yourself.",
+               "Press Right Arrow to take Flash and heal yourself.");
+    ReplaceAll(s, "Press the right directional button (<DL>) to take Flash and heal yourself.",
+               "Press Right Arrow to take Flash and heal yourself.");
+    ReplaceAll(s, "Press the right directional button (<DL>)", "Press Right Arrow");
+    ReplaceAll(s, "Press the right directional button to use the flash and heal yourself.",
+               "Press Right Arrow to use the flash and heal yourself.");
+    ReplaceSmart(s, "Press the Right Arrow", "Press Right Arrow");
+    // Spanish
+    ReplaceL1(s, "Presionar a la derecha en el mando de dirección¬(<DL>) para tomar flash y curarte.",
+              "Presionar la flecha derecha para tomar flash y curarte.");
+    ReplaceL1(s, "Presionar a la izquierda en el mando de dirección para usar el flash y curarte.",
+              "Presionar la flecha derecha para usar el flash y curarte.");
+    ReplaceL1(s, "Presionar a la derecha en el mando de dirección para usar el flash y curarte.",
+              "Presionar la flecha derecha para usar el flash y curarte.");
+    ReplaceL1(s, "Pulsa el botón de dirección derecho¬(<DL>) para tomar flash y curarte.",
+              "Pulsa la flecha derecha para tomar flash y curarte.");
+    ReplaceL1(s, "Pulsa el botón de dirección derecho (<DL>) para tomar flash y curarte.",
+              "Pulsa la flecha derecha para tomar flash y curarte.");
+    ReplaceL1(s, "Pulsa elbotón de dirección derecho para usar la flash y curarte.",
+              "Pulsa la flecha derecha para usar el flash y curarte.");
+    ReplaceL1(s, "Pulsa el botón de dirección derecho para usar la flash y curarte.",
+              "Pulsa la flecha derecha para usar el flash y curarte.");
+    ReplaceL1(s, "Has conseguido flash. Pulsa el botón de dirección derecho",
+              "Has conseguido flash. Pulsa la flecha derecha");
+    ReplaceL1(s, "Has conseguido flash. Pulsa elbotón de dirección derecho",
+              "Has conseguido flash. Pulsa la flecha derecha");
+    // German
+    ReplaceL1(s, "Drücke Rechts auf dem Steuerkreuz (<DL>)", "Drücke die rechte Pfeiltaste");
+    ReplaceL1(s, "Drücke Rechts auf dem Steuerkreuz", "Drücke die rechte Pfeiltaste");
+    ReplaceL1(s, "Drücke die rechte Richtungstaste (<DL>)", "Drücke die rechte Pfeiltaste");
+    ReplaceL1(s, "Drücke die rechte Richtungstaste", "Drücke die rechte Pfeiltaste");
+    ReplaceL1(s, "Drücke die Richtungstaste Rechts", "Drücke die rechte Pfeiltaste");
+    ReplaceL1(s, "Richtungstaste Rechts", "rechte Pfeiltaste");
+    ReplaceL1(s, " (<DL>), um Flash zu nehmen und dich zu heilen.", ", um Flash zu nehmen und dich zu heilen.");
+    // French
+    ReplaceL1(s, "bouton multidirectionnel à droite (<DL>)", "flèche droite");
+    ReplaceL1(s, "bouton multidirectionnel à droite", "flèche droite");
+    ReplaceL1(s, "touche directionnelle droite (<DL>)", "flèche droite");
+    ReplaceL1(s, "touche directionnelle droite", "flèche droite");
+    ReplaceSmart(s, "Appuie sur le flèche droite", "Appuie sur la flèche droite");
+    ReplaceL1(s, " (<DL>) pour prendre du Flash et te soigner.", " pour prendre du Flash et te soigner.");
+    // Italian
+    ReplaceL1(s, "Premi destra sul tasto direzionale (<DL>)", "Premi la freccia destra");
+    ReplaceL1(s, "Premi destra sul tasto direzionale", "Premi la freccia destra");
+    ReplaceL1(s, "tasto direzionale destra (<DL>)", "freccia destra");
+    ReplaceL1(s, "tasto direzionale destra", "freccia destra");
+    ReplaceL1(s, "tasto direzionale destro", "freccia destra");
+    ReplaceL1(s, "Premi il tasto direzionale destro", "Premi la freccia destra");
+    ReplaceL1(s, "Premi il freccia destra", "Premi la freccia destra");
+    ReplaceL1(s, " (<DL>) per utilizzare la dose di flash e curarti.", " per utilizzare la dose di flash e curarti.");
+    // Safety net: any remaining Flash-use sentence must never show the left key.
+    if (FindCI(s, "flash", 0) != std::string::npos || FindCI(s, "curarti", 0) != std::string::npos ||
+        FindCI(s, "curarte", 0) != std::string::npos) {
+        ReplaceAll(s, " (<DL>)", " ");
+        ReplaceAll(s, "¬(<DL>)", " ");
+        if (s.find("<DL>") != std::string::npos)
+            ReplaceAll(s, "<DL>", "<DR>");
+    }
+}
+
+// Pickup/steal tutorial lines that still name the Y button (<T>) should name E.
+void FixPickupKeys(std::string& s) {
+    if (s.find("<T>") == std::string::npos) return;
+    static const char* kPhrases[] = {
+        "Press <T> to pick up a bottle.",
+        "Smash the cabinets and press <T> to grab the items.",
+        "Smash the car window and press <T> to start stealing the car radio.",
+        "Move over to the bats and press <T> to pick one up.",
+        "Tienes que romper los armarios y presionar <T> para coger los objetos.",
+        "Rompe los armarios y pulsa <T> para coger los objetos.",
+        "Tienes que romper la ventana del coche y presionar <T> para robar la radio.",
+        "Rompe la ventana del coche y pulsa <T> para robar la radio.",
+        "Presionar <T> sobre el bate para recogerlo.",
+        "Ponte sobre el bate y pulsa <T> para recogerlo.",
+        "Schlag die Schaukästen ein und drücke <T>, um die Objekte aufzunehmen.",
+        "Schlag das Autofenster ein und drücke <T>, um mit dem Stehlen des Radios zu beginnen.",
+        "Brise la fenêtre de la voiture et appuie sur <T> pour commencer à démonter l'autoradio.",
+        "Avance vers les battes et appuie sur <T> pour en prendre une.",
+        "Rompi il finestrino dell'auto e premi <T> per iniziare a rubare l'autoradio.",
+    };
+    for (const char* p : kPhrases) {
+        const std::string phrase(p);
+        if (FindCI(s, phrase, 0) != std::string::npos) {
+            ReplaceAll(s, "<T>", "[E]");
+            return;
+        }
+    }
+}
+
+// Strip every <...> formatting tag (not just <COLOR>) and trim; used to recognize the
+// engine's live HUD action labels ("<CENTER>...<ST>... Get Weapon" -> "Get Weapon").
+std::string BareActionText(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (size_t i = 0; i < s.size();) {
+        if (s[i] == '<') {
+            const size_t close = s.find('>', i + 1);
+            if (close != std::string::npos) {
+                i = close + 1;
+                continue;
+            }
+        }
+        out.push_back(s[i++]);
+    }
+    std::string trimmed;
+    trimmed.reserve(out.size());
+    bool space = false;
+    for (unsigned char c : out) {
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == 0xAC) {
+            space = !trimmed.empty();
+            continue;
+        }
+        if (space) {
+            trimmed.push_back(' ');
+            space = false;
+        }
+        trimmed.push_back(char(c));
+    }
+    return trimmed;
+}
+
+bool EqualsCI(const std::string& a, const char* b) {
+    const size_t n = std::strlen(b);
+    if (a.size() != n) return false;
+    for (size_t i = 0; i < n; i++)
+        if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
+    return true;
+}
+
+bool IsEActionLabelRaw(const std::string& raw) {
+    const std::string bare = BareActionText(raw);
+    if (bare.empty() || bare.size() > 64) return false;
+    static const char* kLabels[] = {
+        "Get Weapon", "Swap Weapons", "Steal", "$20 For Flash",
+        "Coger arma", "Cambiar armas", "Robar", "20 $ por flash",
+        "Waffe nehmen", "Waffen tauschen", "Stehlen", "$20 für Flash",
+        "Prendre une arme", "Echanger les armes", "Voler", "20$ pour du Flash",
+        "Prendi arma", "Cambia armi", "Ruba", "$20 per flash",
+    };
+    for (const char* l : kLabels) {
+        if (EqualsCI(bare, l)) return true;
+        // Non-ASCII localized labels are kept in Latin-1 by GuestString.
+        const std::string latin = ToLatin1(l);
+        if (bare == latin) return true;
+    }
+    return false;
+}
+
 std::string RewriteCore(std::string s) {
+    FixFlashPrompts(s);
+    FixPickupKeys(s);
     // --- Full tutorial sentences -------------------------------------------------
     ReplaceAll(s, "The left thumbstick controls movement. Move it to move into the yellow marker.",
                "Use WASD to move. Move into the yellow marker.");
@@ -671,6 +832,7 @@ std::string RewriteText(std::string s) {
 }
 
 std::string RewriteCached(const std::string& text, bool captured) {
+    if (IsEActionLabelRaw(text)) pcx::NoteActionPrompt();
     std::string key;
     key.reserve(text.size() + 1);
     key.push_back(captured ? '1' : '0');
@@ -717,6 +879,7 @@ void RewriteObjectField(uint32_t obj, uint32_t field, uint32_t& original, bool& 
     LogTraceRaw("object", va);
     const std::string text = GuestString(va);
     if (text.empty()) return;
+    if (IsEActionLabelRaw(text)) tl_e_action = true;
     std::string out = RewriteCached(text, input::MouseCaptured());
     if (out == text) return;
     const uint32_t copy = CopyToGuest(out);
@@ -735,10 +898,13 @@ void TextWithPrompts(X86Context& ctx, uint8_t* base) {
     const uint32_t obj = ctx.ecx;
     uint32_t orig[3] = {};
     bool changed = false;
+    const bool old_e_action = tl_e_action;
+    tl_e_action = false;
     RewriteObjectField(obj, kText, orig[0], changed);
     RewriteObjectField(obj, kTextBack, orig[1], changed);
     RewriteObjectField(obj, kShown, orig[2], changed);
     Original(ctx, base);
+    tl_e_action = old_e_action;
     if (changed) {
         W32(obj + kText, orig[0]);
         W32(obj + kTextBack, orig[1]);
@@ -759,14 +925,22 @@ void RunWithPrompts(X86Context& ctx, uint8_t* base) {
     const uint32_t flags = R32(esp + kFlags);
     uint32_t new_str = 0, new_len = 0, new_flags = flags;
     bool changed = false;
+    const bool old_e_action = tl_e_action;
+    tl_e_action = false;
     if (str) {
         LogTraceRaw("run", str, len);
+        const std::string raw_run = GuestString(str, len, 256);
+        if (IsEActionLabelRaw(raw_run)) {
+            tl_e_action = true;
+            pcx::NoteActionPrompt();
+        }
         const bool one_glyph = len == 1 || (len == kWhole && G<uint8_t>(str) != 0 && G<uint8_t>(str + 1) == 0);
         if (one_glyph) {
             const uint8_t glyph = G<uint8_t>(str);
             const int control = ControlForGlyph(glyph);
             if (control >= 0) {
-                const std::string key = KeyFor(static_cast<Ctrl>(control));
+                const std::string key = (tl_e_action && control == int(Ctrl::Y)) ? std::string("[E]")
+                                                                                  : KeyFor(static_cast<Ctrl>(control));
                 if (!key.empty()) {
                     new_str = CopyToGuest(key);
                     if (new_str) {
@@ -795,12 +969,14 @@ void RunWithPrompts(X86Context& ctx, uint8_t* base) {
     }
     if (!changed) {
         Original(ctx, base);
+        tl_e_action = old_e_action;
         return;
     }
     W32(esp + kString, new_str);
     if (len != kWhole) W32(esp + kLength, new_len);
     if (new_flags != flags) W32(esp + kFlags, new_flags);
     Original(ctx, base);
+    tl_e_action = old_e_action;
     W32(esp + kString, str);
     if (len != kWhole) W32(esp + kLength, len);
     if (new_flags != flags) W32(esp + kFlags, flags);
@@ -825,7 +1001,8 @@ X86_HOST_EXPORT void PcPromptTagGlyph(X86Context& ctx, uint8_t* base) {
     if (!Enabled() || !word) return;
     const int control = ControlForTag(ctx.edi);
     if (control < 0) return;
-    const std::string key = KeyFor(static_cast<Ctrl>(control));
+    const std::string key = (tl_e_action && control == int(Ctrl::Y)) ? std::string("[E]")
+                                                                      : KeyFor(static_cast<Ctrl>(control));
     if (key.empty() || key.size() > 64) return;
     std::memcpy(HostPtr(word), key.c_str(), key.size() + 1);
     W32(ctx.esi + kIconSet, 0xFFFFFFFFu);

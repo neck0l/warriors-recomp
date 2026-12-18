@@ -1,6 +1,6 @@
 # Build and verification notes
 
-Build details and test results behind the **v0.1.2 alpha / experimental** release. It is a PC keyboard/mouse build of the MIT-licensed `warriors-recomp` source (upstream `Matt-code-d/TheWarriorsRecomp` at `ab1d106`, plus the local PC layer described in [PROVENANCE.md](PROVENANCE.md)).
+Build details and test results behind the **v0.1.3 alpha / experimental** release. It is a PC keyboard/mouse build of the MIT-licensed `warriors-recomp` source (upstream `Matt-code-d/TheWarriorsRecomp` at `ab1d106`, plus the local PC layer described in [PROVENANCE.md](PROVENANCE.md)).
 
 ## Clean build
 
@@ -34,14 +34,14 @@ The slim upstream compiler bundle ships `clang.exe` and `lld-link.exe` without `
 
 ### Result
 
-- Clean Ninja build after `clean` (627 built files removed): **492 of 492 steps, exit 0, 0 errors, 0 FAILED**.
-- Compiler warnings: **77 warning lines**, all in bundled third-party sources — 72 in Dear ImGui (`_deps/imgui-src`) and 5 in SDL3 (`_deps/sdl3-src`). There were no warnings in the host, SDK runtime, PC layer, or generated game-code units.
+- Clean Ninja build after `clean` (629 built files removed): **494 of 494 steps, exit 0, 0 errors, 0 FAILED**.
+- Compiler warnings: **77 warning lines**, all in bundled third-party sources: 72 in Dear ImGui (`_deps/imgui-src`) and 5 in SDL3 (`_deps/sdl3-src`). There were no warnings in the host, SDK runtime, PC layer, or generated game-code units.
 - Code generation for the EUR `default.xbe`: title `5454009B`, entry `00347897`, kernel thunk `0040FB20`; 128 partitions, **27,262 mapped functions**, and **621 unimplemented-instruction trap sites**, all in library sections with none in `.text`.
 
 | Module | Bytes | SHA-256 | Origin |
 |---|---:|---|---|
-| `Warriors.exe` | 5,436,928 | `9662189689c75434a91223b41f8019085b1bae30aaaaf39e284c4245f27835cd` | Host + PC layer, built from this tree |
-| `Warriors.dll` (development build, not shipped) | 15,513,088 | `94ec276e02a8ba7df9b9d53349db0e1ad1d04dbfc3380999efa679edf5510da7` | Recompiled from the EUR XBE during the clean build |
+| `Warriors.exe` | 5,451,264 | `bf7db4f657e76b036196584b13146461ecc42cef635166c0d716da3f590c5cbc` | Host + PC layer, built from this tree |
+| `Warriors.dll` (development build, not shipped) | 15,513,600 | `efa7dc0ec98f118b3d903ea35d295c76d3112f52842428d4597f30ee4e5b5f9f` | Recompiled from the EUR XBE during the clean build |
 
 The host release archive ships `Warriors.exe` and the compiler/toolchain only. It does not ship `Warriors.dll`; each player builds their own DLL locally from their own XBE.
 
@@ -53,13 +53,27 @@ The host-only layout (host + compiler without `work/`, no `Warriors.dll`, no `hd
 - `compiler/work/Warriors/` held 267 files (201.4 MB); `logs/compile.log` had 0 errors/warnings; `warriors.log` had 92 lines with 0 errors.
 - The exact v0.1.1 zip re-extracted to a clean folder also built its DLL in 19.0 s, reached D3D12 with the overlay active, logged 0 errors, and exited 0.
 
-The v0.1.2 host archive uses the same compiler/layout with the updated host executable. It was not separately re-extracted and run for first-start build verification.
+The v0.1.3 host archive uses the same compiler and layout with the updated host executable. It was not separately re-extracted for first-start build verification.
 
 ## Verification
 
-### v0.1.2 release-candidate smoke
+### v0.1.3 clean-build smoke
 
-Run on the clean candidate binaries immediately before the final Enter/Backspace menu mapping change (`Warriors.exe` `598f032f…`, `Warriors.dll` `ef0d0471…`) with `XBE_PC_TRACE=1`, 1920x1200 display:
+Run on the final clean binaries (`Warriors.exe` `bf7db4f6…`, `Warriors.dll` `efa7dc0e…`) with `XBE_PC_TRACE=1` and `XBE_PROMPT_TRACE=1`:
+
+- Boot/title: `PRESS START` rewrote to `PRESS ENTER`; Enter advanced the title, story, profile-manager, and profile-selection screens.
+- Overlay auto-hidden at 10.502 s after the 10.0 s startup timer.
+- Entered the Coney Island tutorial without moving the player. Tutorial prompt rewrote to `Use WASD to move. Move into the yellow marker.` at 73.061 s.
+- Automatic capture engaged when the game entered focused 3D gameplay (`pc: auto-capture engaged`, `pc: mouse captured`). It released and re-engaged during load/camera transitions before settling in the tutorial.
+- Synthetic focus loss (`WM_ACTIVATE` with `WA_INACTIVE`, then `WM_KILLFOCUS`) logged `pc: focus lost - mouse released, pending input cleared`. The process stayed focused for the test, so the game re-captured on the next poll. A real Alt+Tab foreground change was not exercised by this script.
+- Esc logged `pc: Esc -> free cursor (auto-capture paused)` and released the cursor. No automatic recapture occurred while paused. F1 logged `pc: mouse captured` again.
+- Window close logged `pc: mouse capture lost` and `Exit (0)`.
+- Log: 952 lines, 0 error-like lines. The log is at `out\v013\test_run\logs\warriors.log` in the build workspace and is not committed.
+- Not exercised live: Flash-use prompt display, E pickup/steal/Flash-buy actions, car-radio minigame, full missions, long sessions, audio by ear.
+
+### Earlier v0.1.2 release-candidate smoke
+
+Run on the clean candidate binaries immediately before the v0.1.2 Enter/Backspace menu mapping change (`Warriors.exe` `598f032f…`, `Warriors.dll` `ef0d0471…`) with `XBE_PC_TRACE=1`, 1920x1200 display:
 
 - Boot/title: `pc prompt: 'PRESS START' -> 'PRESS ENTER'` at 20.321 s.
 - Overlay: first call at 0.344 s (`auto_hide=10.0s`); **auto-hidden once at 10.382 s** after 10.0 s; F4 logs `shown` → `hidden` → `shown` at 25.020 / 26.154 / 27.286 s; overlay stayed visible afterward.
@@ -69,11 +83,11 @@ Run on the clean candidate binaries immediately before the final Enter/Backspace
 - Esc released the mouse at 55.774 s; window closed via WM_CLOSE; process exit code 0.
 - 919 log lines, **0 error-like lines**; PAL timing median 50.0 Hz (last five samples 50.0, 43.6, 50.2, 50.0, 50.2); DirectSound mix nonzero in 58 of 100 samples (max peak 0.1041). Log-level audio check only.
 
-The final clean rebuild after that smoke added the **Enter = OK / Backspace = Back** menu mapping and label changes (plus overlay chip wording). It compiled cleanly (492/492, 0 errors) and produced the final hashes above, but was **not re-run in-game** after that change; manual verification is pending.
+The v0.1.2 final rebuild after that smoke added the **Enter = OK / Backspace = Back** menu mapping and label changes (plus overlay chip wording). It compiled cleanly (492/492, 0 errors) but was not re-run in-game at the time.
 
 ### Screenshots in docs/media
 
-The four gameplay captures come from the v0.1.2 candidate smoke run; `05-pc-controls.png` and `06-build-pipeline.png` are diagrams updated for v0.1.2.
+The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-controls.png` and `06-build-pipeline.png` are diagrams from v0.1.2. They were not regenerated for v0.1.3; the README captions note the automatic-capture change.
 
 - `01-title-and-menus.png`: title with overlay re-shown via F4; shows `PRESS ENTER`, `Enter Confirm / OK`, `Backspace Back`.
 - `02-coney-island.png`: Coney Island tutorial, prompt `Use WASD to move. Move into the yellow marker.`, `WASD` highlighted.
@@ -82,18 +96,24 @@ The four gameplay captures come from the v0.1.2 candidate smoke run; `05-pc-cont
 
 ### Not verified
 
+- Live Flash-use prompt display in the hurt or dealer state.
+- Live E pickup, steal, and Flash-buy actions; unlabelled ground pickups through the `CfgPickupIsAction` fallback.
+- Car-radio mouse assist (quarantined; not implemented).
 - Full mission completion, all minigames, and multi-hour stability.
 - Audio by ear.
 - Gamepad input and the upstream WPF launcher (launcher not included).
-- The final Enter-confirm / Backspace-back menu behavior after the last source change.
-- Non-English prompt rules were audited at the word-row level; the live run exercised English only.
+- Non-English prompt rules were audited at the word-row level; live runs exercised English only.
 - Legacy PS2 memory-card save copy and non-text/baked art were not rewritten.
 
-## Prompt layer notes
+## Prompt and input layer notes
 
 - `warriors-recomp/src/game/pc_prompts.cpp` hooks the text parser (`[[hook]] at 0x000E2F05` -> `PcPromptTagGlyph`), text object draw/measure (`X86_FUNC(sub_000E3B50)`, `X86_FUNC(sub_000E3CD0)`), and front-end run draw/measure (`X86_FUNC(sub_00096660)`, `X86_FUNC(sub_000964A0)`).
-- Rewritten strings are allocated in guest system memory at draw/measure time; disc Lua chunks and localization tables stay read-only.
+- Rewritten strings are allocated in guest system memory at draw/measure time. Disc Lua chunks and localization tables stay read-only.
 - Inventory: 503 Lua chunks scanned, 67 prompt-bearing chunks, 1,321 rows (1,099 tag rows, 222 word rows; 211 word rows rewritten, 10 legacy PS2 save-copy rows quarantined, 1 narrative false positive). Tag table at VA `0x45A610` (raw offset `0x44D590`).
+- Flash-use fixes cover the TT_13 tutorial line and Flash pickup popup in English, Spanish, German, French, and Italian. The composed strings now name Right Arrow and remove the stale `<DL>` tag.
+- Context E matches the live HUD action label (`Get Weapon`, `Swap Weapons`, `Steal`, `$20 For Flash`, and localized equivalents) with a 350 ms timeout, and overrides the `<ST>` action tag to `[E]` while active. The gate follows the prompt state, not a direct read of `player + 0x600`; unlabelled ground pickups through `CfgPickupIsAction` may still need Space.
+- `warriors-recomp/src/common/pc_context.{h,cpp}` stores action-prompt and gameplay timestamps. `warriors-recomp/src/game/pc_context_hooks.cpp` wraps `sub_0016D8D0` (world update) and `sub_0003EEC0` (camera update, port 0). Focused 3D gameplay auto-captures in `input.cpp`; `WM_KILLFOCUS` / `WM_ACTIVATE(WA_INACTIVE)` release capture and clear pending look, wheel, and E state. Esc sets a manual-free latch; F1 toggles capture and clears or sets that latch.
+- Car-radio mouse assist is not implemented. The active unscrew state hook was not pinned; WASD remains the only minigame input.
 
 ## Ghidra and symbol notes
 

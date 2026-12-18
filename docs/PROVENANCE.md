@@ -14,13 +14,17 @@ The upstream WPF launcher, old local research notes, scratch build scripts, and 
 
 Relative to upstream `ab1d106`:
 
-- `warriors-recomp/sdk/runtime/core/input.cpp` (plus a comment update in `input.h`): explicit F1 mouse-capture toggle; cursor-free menu mapping (LMB=A, RMB=B, wheel=D-pad); captured gameplay mapping (mouse look, WASD, LMB=X, RMB=RT, Space=Y, E=B, R/MMB=A, Shift=LT, F/Q/Z/c/v, Enter, Tab); optional `XBE_PC_TRACE` logging.
-- `warriors-recomp/sdk/runtime/app/app.h` and `settings.cpp`: `mouse_sensitivity` and `pc_hints` settings.
-- `warriors-recomp/src/common/pc_overlay.cpp`: ImGui control overlay with keycap chips, held-key highlighting, and the gold `LOCK-ON / AIM` state.
+- `warriors-recomp/sdk/runtime/core/input.cpp`: automatic mouse capture in focused 3D gameplay; release and pending-input clear on `WM_KILLFOCUS` / `WM_ACTIVATE(WA_INACTIVE)`; F1 manual toggle; Esc release with auto-capture pause; cursor-free Enter/Backspace menu mapping; captured gameplay mapping (mouse look, WASD, LMB=X, RMB=RT, Space=Y, E=B unless a live pickup/steal/Flash-buy action label is active, R/MMB=A, Shift=LT, F/Q/Z/C/V, Enter, Tab); optional `XBE_PC_TRACE` logging.
+- `warriors-recomp/src/common/pc_context.h`, `pc_context.cpp`: action-prompt timestamp, world-update timestamp, camera timestamp, and `In3DGameplay()` query.
+- `warriors-recomp/src/game/pc_context_hooks.cpp`: whole-function hooks on `sub_0016D8D0` (world update) and `sub_0003EEC0` (camera stick update, port 0).
+- `warriors-recomp/src/game/pc_prompts.cpp`: runtime PC prompt and HUD rewriting; Flash-use prompt fixes (Right Arrow, no `<DL>` left tag); `[E]` HUD action tags and pickup/steal tutorial prompts for allowed action labels; action-label tracking for the input gate.
+- `warriors-recomp/sdk/runtime/app/app.h` and `settings.cpp`: `mouse_sensitivity`, `pc_hints`, and `pc_overlay_seconds` settings.
+- `warriors-recomp/src/common/pc_overlay.cpp`: ImGui control overlay with keycap chips, held-key highlighting, context E label, startup auto-hide, and the gold `LOCK-ON / AIM` state.
 - `warriors-recomp/src/common/game_info.cpp`: registers `PcOverlay` as the host UI callback.
+- `warriors-recomp/src/game/game_code.cpp`: first-run progress labels and Enter/Esc/Space handling.
 - Documentation, screenshots, and the clean-build toolchain notes.
 
-No auto-capture hook is present. A temporary world-tick hook was tested and removed because it also fired on the 3D title background.
+Car-radio mouse assist is not implemented. The active unscrew-state hook was not pinned; WASD input is unchanged. The E context gate follows the live HUD action prompt rather than reading `player + 0x600` directly; unlabelled ground pickups through `CfgPickupIsAction` may still need Space.
 
 ## What is never committed or uploaded
 
@@ -36,10 +40,10 @@ No auto-capture hook is present. A temporary world-tick hook was tested and remo
 
 ## What the release archive contains
 
-Release `v0.1.2` (alpha/experimental) attaches two files:
+Release `v0.1.3` (alpha/experimental) attaches two files:
 
-1. `Warriors-v0.1.2-host.zip`
-   - `Warriors.exe` — built from the source in this repository; SHA-256 `9662189689c75434a91223b41f8019085b1bae30aaaaf39e284c4245f27835cd`
+1. `Warriors-v0.1.3-host.zip`
+   - `Warriors.exe` — built from the source in this repository; SHA-256 `bf7db4f657e76b036196584b13146461ecc42cef635166c0d716da3f590c5cbc`
    - `compiler/` — `xbe_recomp.exe`, `clang.exe`, `lld-link.exe`, `Warriors.lib`, XDK configs, support headers, and runtime DLLs, **without** `work/`
    - `fsr/`, Visual C++ runtime DLLs, `language.cfg`, `settings.toml`, `LICENSE`, `LICENSES.md`, `THIRD_PARTY.txt`, `LLVM-LICENSE.txt`, `HOW_TO_RUN.md`, and an empty `assets/` folder
 2. `SHA256SUMS.txt`

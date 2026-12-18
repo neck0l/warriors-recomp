@@ -23,6 +23,7 @@
 #include <SDL3/SDL.h>
 
 #include "app/app.h"
+#include "common/pc_context.h"
 #include "core/log.h"
 
 namespace input {
@@ -35,9 +36,13 @@ bool g_sdl = false;
 SDL_Gamepad* g_pads[4] = {};
 
 // ---- mouse capture / look (port 0) ----
-// PC layout: F1 captures the mouse for gameplay (mouse look, LMB = attack/X, RMB = target/lock-on/RT, WASD = move);
-// with the cursor free (menus) LMB = confirm/A, RMB = back/B, wheel = up/down. Esc frees the cursor.
+// PC layout: focused 3D gameplay captures the mouse automatically. F1 toggles capture; Esc or F1 frees
+// the cursor and pauses auto-capture. In gameplay: mouse look, WASD, LMB = attack/X, RMB =
+// target/lock-on/RT. With the cursor free: LMB = confirm/A, RMB = back/B, wheel = up/down.
 std::atomic<bool> g_captured{false};
+bool g_auto_captured = false;  // capture was engaged automatically by focused 3D gameplay
+bool g_manual_free = false;    // Esc / F1 escape hatch: do not auto-recapture until F1/re-entering gameplay
+bool g_e_down = false, g_e_context = false;  // E press latched as context Y action vs normal B grab/throw
 bool g_raw_registered = false;
 int g_acc_dx = 0, g_acc_dy = 0;
 float g_look_x = 0.f, g_look_y = 0.f;
@@ -117,6 +122,18 @@ void ResetLook() {
     g_last_frame = -1.0;
 }
 
+void ClearWheel() {
+    g_wheel_up_until.store(0, std::memory_order_relaxed);
+    g_wheel_down_until.store(0, std::memory_order_relaxed);
+}
+
+void ClearPendingInput() {
+    ResetLook();
+    ClearWheel();
+    g_e_down = false;
+    g_e_context = false;
+}
+
 void EnsureRawInput(HWND hwnd) {
     if (g_raw_registered || !hwnd) return;
     RAWINPUTDEVICE rid{};
@@ -137,7 +154,7 @@ void SetCaptured(HWND hwnd, bool on) {
     if (on) {
         if (!hwnd || !IsWindow(hwnd)) return;
         EnsureRawInput(hwnd);
-        ResetLook();
+        ClearPendingInput();
         g_captured.store(true);
         // Win32 may re-enter WndProc from these calls — lock is recursive on purpose.
         SetCapture(hwnd);
@@ -153,11 +170,47 @@ void SetCaptured(HWND hwnd, bool on) {
         LOGR("pc: mouse captured - mouse look active (F1 or Esc frees cursor)");
     } else {
         g_captured.store(false);
-        ResetLook();
+        ClearPendingInput();
         ClipCursor(nullptr);
         if (GetCapture() == hwnd) ReleaseCapture();
         ShowCursorFully();
         LOGR("pc: mouse released - cursor free");
+    }
+}
+
+void FocusLost(HWND hwnd) {
+    const bool was = g_captured.load(std::memory_order_relaxed);
+    SetCaptured(hwnd, false);
+    g_auto_captured = false;
+    ClearPendingInput();
+    if (was) LOGR("pc: focus lost - mouse released, pending input cleared");
+}
+
+void UpdateAutoCapture(HWND hwnd) {
+    if (!app::Get().keyboard_controls) return;
+    if (!hwnd || !IsWindow(hwnd)) return;
+    const bool focused = GetForegroundWindow() == hwnd && !IsIconic(hwnd);
+    if (!focused) {
+        if (g_captured.load(std::memory_order_relaxed)) SetCaptured(hwnd, false);
+        g_auto_captured = false;
+        return;
+    }
+    const bool gameplay = pcx::In3DGameplay();
+    if (!gameplay) {
+        if (g_captured.load(std::memory_order_relaxed) && g_auto_captured) {
+            SetCaptured(hwnd, false);
+            LOGR("pc: auto-capture released (left focused 3D gameplay)");
+        }
+        g_auto_captured = false;
+        g_manual_free = false;  // re-arm when gameplay starts again
+        return;
+    }
+    if (!g_captured.load(std::memory_order_relaxed) && !g_manual_free) {
+        SetCaptured(hwnd, true);
+        if (g_captured.load(std::memory_order_relaxed)) {
+            g_auto_captured = true;
+            LOGR("pc: auto-capture engaged (focused 3D gameplay)");
+        }
     }
 }
 
@@ -277,8 +330,15 @@ void MergeKeyboardMouse(int port, Pad& p) {
     if (lmb) OrAnalog(p.analog[2], 0xFF);                                        // X: light attack
     if (rmb) OrAnalog(p.analog[7], 0xFF);                                        // RT: target / lock-on / aim
     if (mmb || KeyDown('R')) OrAnalog(p.analog[0], 0xFF);                        // A: heavy attack / charge
-    if (KeyDown(VK_SPACE)) OrAnalog(p.analog[3], 0xFF);                          // Y: action (jump, climb, mug, steal)
-    if (KeyDown('E')) OrAnalog(p.analog[1], 0xFF);                               // B: grab / throw
+    // E is Y only while the live HUD action prompt is Get Weapon / Swap Weapons / Steal /
+    // $20 For Flash. Latch the choice for the whole press so it cannot flip mid-hold.
+    const bool e_down = KeyDown('E');
+    if (e_down && !g_e_down) g_e_context = pcx::EActionContextActive();
+    if (!e_down) g_e_context = false;
+    g_e_down = e_down;
+    const bool e_as_action = e_down && g_e_context;
+    if (KeyDown(VK_SPACE) || e_as_action) OrAnalog(p.analog[3], 0xFF);           // Y: action (Space always)
+    if (e_down && !e_as_action) OrAnalog(p.analog[1], 0xFF);                     // B: grab / throw
     if (KeyDown('F')) OrAnalog(p.analog[4], 0xFF);                               // Black: block
     if (KeyDown('Q')) OrAnalog(p.analog[5], 0xFF);                               // White
     if (KeyDown(VK_LSHIFT) || KeyDown(VK_RSHIFT) || KeyDown('Z')) OrAnalog(p.analog[6], 0xFF);  // LT: sprint / let go
@@ -296,7 +356,9 @@ void MergeKeyboardMouse(int port, Pad& p) {
         edge("LMB -> X light attack", lmb, last_l);
         edge("RMB -> RT target/lock-on", rmb, last_r);
         edge("Space -> Y action", KeyDown(VK_SPACE), last_space);
-        edge("E -> B grab/throw", KeyDown('E'), last_e);
+        if (e_down && !last_e)
+            LOGR("pc trace: E -> %s", e_as_action ? "Y context action (pickup/steal/buy)" : "B grab/throw");
+        last_e = e_down;
     }
 
     int16_t mx = 0, my = 0;
@@ -349,11 +411,11 @@ bool HandleWindowMessage(void* hwnd_v, unsigned msg, std::uintptr_t wp, std::int
             break;
 
         case WM_ACTIVATE:
-            if (LOWORD(wp) == WA_INACTIVE) SetCaptured(hwnd, false);
+            if (LOWORD(wp) == WA_INACTIVE) FocusLost(hwnd);
             break;
 
         case WM_KILLFOCUS:
-            SetCaptured(hwnd, false);
+            FocusLost(hwnd);
             break;
 
         case WM_CAPTURECHANGED:
@@ -361,7 +423,8 @@ bool HandleWindowMessage(void* hwnd_v, unsigned msg, std::uintptr_t wp, std::int
             // ReleaseCapture again (that would recurse forever / deadlock on a non-recursive mutex).
             if (g_captured.load() && reinterpret_cast<HWND>(lp) != hwnd) {
                 g_captured.store(false);
-                ResetLook();
+                ClearPendingInput();
+                g_auto_captured = false;
                 ClipCursor(nullptr);
                 ShowCursorFully();
                 LOGR("pc: mouse capture lost");
@@ -390,7 +453,16 @@ bool HandleWindowMessage(void* hwnd_v, unsigned msg, std::uintptr_t wp, std::int
 
         case WM_KEYDOWN:
             if (wp == VK_F1 && (lp & (1 << 30)) == 0) {
-                SetCaptured(hwnd, !g_captured.load());
+                if (g_captured.load()) {
+                    SetCaptured(hwnd, false);
+                    g_auto_captured = false;
+                    g_manual_free = true;
+                    LOGR("pc: F1 -> free cursor (auto-capture paused)");
+                } else {
+                    SetCaptured(hwnd, true);
+                    g_manual_free = false;
+                    g_auto_captured = g_captured.load() && pcx::In3DGameplay();
+                }
                 return true;
             }
             if (wp == VK_F4 && (lp & (1 << 30)) == 0) {
@@ -400,7 +472,12 @@ bool HandleWindowMessage(void* hwnd_v, unsigned msg, std::uintptr_t wp, std::int
             }
             // Escape frees the cursor while captured; never forwarded to the title.
             if (wp == VK_ESCAPE) {
-                if ((lp & (1 << 30)) == 0 && g_captured.load()) SetCaptured(hwnd, false);
+                if ((lp & (1 << 30)) == 0 && g_captured.load()) {
+                    SetCaptured(hwnd, false);
+                    g_auto_captured = false;
+                    g_manual_free = true;
+                    LOGR("pc: Esc -> free cursor (auto-capture paused)");
+                }
                 return true;
             }
             break;
@@ -439,6 +516,7 @@ Pad Poll(int port) {
     {
         std::lock_guard lock(g_lock);
         UpdatePads();
+        if (port == 0) UpdateAutoCapture(static_cast<HWND>(app::Window()));
         if (SDL_Gamepad* pad = port >= 0 && port < 4 ? g_pads[port] : nullptr) {
             p.connected = true;
             constexpr SDL_GamepadButton kButtons[] = {

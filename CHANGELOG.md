@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.3 — 2026-12-18 (alpha / experimental)
+
+PC input and prompt changes on top of v0.1.2. Treat this release as alpha/experimental: visual and audio quirks and unfinished edge cases remain.
+
+- **Flash-use prompts:** rewrote the composed Flash-use strings in English, Spanish, German, French, and Italian so they name Right Arrow (`VK_RIGHT`). Removed the stale `<DL>` left tag that produced the contradictory `Press Right Arrow ([Left])` wording. A fallback maps any remaining `<DL>` in a Flash-use sentence to `<DR>`.
+- **Context E:** while the live HUD action prompt is `Get Weapon`, `Swap Weapons`, `Steal`, or `$20 For Flash` (or a localized equivalent), `E` sends Y for that press and the HUD action tag renders `[E]`. Outside those prompts `E` stays B (grab/throw). `Space` remains Y in all contexts. Static pickup/steal tutorial lines now use `[E]`; the overlay E chip changes label while the context is active.
+  - The gate follows the live HUD action prompt, not a direct read of `player + 0x600`. Unlabelled ground pickups handled only by the `CfgPickupIsAction` fallback may still require Space.
+- **Automatic focus capture:** the mouse is captured automatically in focused 3D gameplay. `WM_KILLFOCUS` and `WM_ACTIVATE(WA_INACTIVE)` release capture and clear pending look, wheel, and E state. Leaving 3D gameplay releases automatic capture. `Esc` frees the cursor and pauses automatic capture; `F1` toggles capture and recaptures. `Enter` confirm, `Backspace` back, and F4 overlay auto-hide remain unchanged.
+- **Car-radio mouse assist:** quarantined. The active unscrew state was not cleanly identified, so no mouse-rotation assist is included. Existing WASD input is unchanged.
+- **Clean build:** 494 of 494 steps, 0 errors. 77 compiler warning lines, all in bundled Dear ImGui (72) and SDL3 (5). 27,262 mapped functions, 621 unimplemented-instruction traps, none in `.text`.
+- **Smoke test:** scripted boot, menu flow, and tutorial on the final binaries. Overlay auto-hid at 10.5 s; automatic capture engaged on entering 3D gameplay; synthetic focus-loss messages released capture and cleared pending input; Esc freed the cursor and paused auto-capture; F1 recaptured; exit 0. Log: 952 lines, 0 error-like lines. Live Flash prompt display, E pickup/steal/Flash-buy actions, and the car-radio minigame were not reached.
+- **Final modules:** `Warriors.exe` 5,451,264 bytes SHA-256 `bf7db4f657e76b036196584b13146461ecc42cef635166c0d716da3f590c5cbc`; `Warriors.dll` 15,513,600 bytes SHA-256 `efa7dc0ec98f118b3d903ea35d295c76d3112f52842428d4597f30ee4e5b5f9f`.
+
 ## v0.1.2 — 2026-12-18 (alpha / experimental)
 
 PC prompt and HUD localization pass on top of v0.1.1, plus menu and overlay UX fixes. Treat this release as alpha/experimental: visual/audio quirks and unfinished edge cases remain.
