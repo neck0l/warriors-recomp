@@ -1,5 +1,19 @@
 # The Warriors Recomp
 
+![The Warriors Recomp roadmap: v0.1.3 released, v0.1.4 in progress, with milestones for Quick Save / Quick Load, Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability](docs/assets/roadmap-banner.png)
+
+**Roadmap:** [ROADMAP.md](ROADMAP.md) — v0.1.3 is released, v0.1.4 is in progress, and the remaining milestones are tracked there.
+
+<table>
+  <tr>
+    <td><a href="docs/media/01-title-and-menus.png"><img src="docs/assets/thumbs/01-title-and-menus.jpg" width="150" alt="Title screen with the PC menus overlay"></a></td>
+    <td><a href="docs/media/02-coney-island.png"><img src="docs/assets/thumbs/02-coney-island.jpg" width="150" alt="Coney Island tutorial with the rewritten WASD prompt"></a></td>
+    <td><a href="docs/media/03-lmb-attack.png"><img src="docs/assets/thumbs/03-lmb-attack.jpg" width="150" alt="LMB light attack in the Coney Island tutorial"></a></td>
+    <td><a href="docs/media/04-rmb-lock-on.png"><img src="docs/assets/thumbs/04-rmb-lock-on.jpg" width="150" alt="RMB lock-on overlay with the target ring"></a></td>
+    <td><a href="docs/media/05-pc-controls.png"><img src="docs/assets/thumbs/05-pc-controls.jpg" width="150" alt="PC controls reference"></a></td>
+  </tr>
+</table>
+
 **Alpha / experimental (v0.1.3).** A native Windows recompilation of *The Warriors* (original Xbox, European disc) with a keyboard and mouse layer, rewritten PC prompts, and a host built from source. Bring your own legally obtained EUR copy. Expect rough edges, visual and audio quirks, and unfinished alpha-era areas.
 
 ![The Warriors title screen with the PC menus overlay](docs/media/01-title-and-menus.png)
