@@ -18,7 +18,7 @@ You must supply your own legally obtained European multi-language (`En,Fr,De,Es,
 
 ## Host-only release archive
 
-The GitHub Release ships **`Warriors-v0.1.1-host.zip`** only. It contains:
+The GitHub Release ships **`Warriors-v0.1.2-host.zip`** only (alpha/experimental). It contains:
 
 - `Warriors.exe`, built from the MIT-licensed source in this repository;
 - the compiler bundle (`compiler/` without `work/`) used to translate the player's own XBE on first launch;

@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.1.2 — 2026-12-18 (alpha / experimental)
+
+PC prompt and HUD localization pass on top of v0.1.1, plus menu and overlay UX fixes. Treat this release as alpha/experimental: visual/audio quirks and unfinished edge cases remain.
+
+- Added `src/game/pc_prompts.cpp`: rewrites gamepad wording in game text at draw/measure time and maps button tags/menu glyphs to the verified PC keys (`[LMB]`, `[RMB]`, `[WASD]`, `[R]`, `[E]`, `[Space]`, `[Shift]`, `[Q]`, `[C]`, `[V]`, arrows, `[Enter]`, `[Backspace]`); Lua/localization data on disc stays untouched.
+- Updated tutorial hints, trigger/stick wording, controller-disconnect/no-input messages, and direct START labels across the English, German, Spanish, French, and Italian string packs.
+- **Menu prompts:** cursor-free menus now show `Enter` for OK and `Backspace` for back (`[Enter] ok` / `[Backspace] back`). Enter confirms as a one-frame A edge and keeps its Start bit for title/Start prompts; Backspace maps to B/back and Back while captured. Mouse clicks still work where the game accepts them.
+- **Overlay auto-hide:** the PC overlay appears for 10 seconds at startup (`pc_overlay_seconds = 10.0`, configurable; `0` keeps it on), then hides cleanly. F4 shows/hides it at any time.
+- Overlay shows the full gameplay mapping (Q White, Z Rage, C Commands, V Camera Centre); first-run progress labels read `Start (Enter)`, `Exit (Esc)`, and `Delete compiler files, … MB (Space)`.
+- Added `XBE_PC_TRACE` raw-input/look logging (`pc raw input`, `pc look`).
+- Clean build: 492 steps, 0 errors, 77 third-party warning lines only (Dear ImGui 72, SDL3 5); 27,262 mapped functions, 621 unimplemented-instruction traps, 0 in `.text`.
+- Smoke-checked release candidate (immediately before the final Enter/Backspace menu mapping): boot, `PRESS ENTER`, overlay auto-hide at 10.382 s, F4 toggles, tutorial prompt rewrite, F1 raw mouse-look, WASD, LMB/RMB, Esc release, clean exit. The final binaries below add the Enter/Backspace menu mapping and were compiled cleanly, but were not re-run in-game afterward (manual check pending).
+- Final modules: `Warriors.exe` 5,436,928 bytes SHA-256 `9662189689c75434a91223b41f8019085b1bae30aaaaf39e284c4245f27835cd`; `Warriors.dll` 15,513,088 bytes SHA-256 `94ec276e02a8ba7df9b9d53349db0e1ad1d04dbfc3380999efa679edf5510da7`.
+
 ## v0.1.1 — 2026-12-18
 
 PC keyboard and mouse release, built from source on top of Matt-code-d/TheWarriorsRecomp `ab1d106` (EUR).

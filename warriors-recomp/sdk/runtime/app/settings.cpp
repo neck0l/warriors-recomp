@@ -66,6 +66,8 @@ void Load() {
     s.keyboard_controls = t["keyboard_controls"].value_or(s.keyboard_controls);
     s.mouse_sensitivity = std::clamp(float(t["mouse_sensitivity"].value_or(double(s.mouse_sensitivity))), 0.1f, 5.0f);
     s.pc_hints = t["pc_hints"].value_or(s.pc_hints);
+    s.pc_overlay_seconds =
+        std::clamp(float(t["pc_overlay_seconds"].value_or(double(s.pc_overlay_seconds))), 0.0f, 120.0f);
     s.invert_camera_y = t["invert_camera_y"].value_or(s.invert_camera_y);
     s.vibration = t["vibration"].value_or(s.vibration);
     s.filmic = t["filmic"].value_or(s.filmic);
@@ -154,6 +156,7 @@ toml::table Table() {
                   {"keyboard_controls", s.keyboard_controls},
                   {"mouse_sensitivity", double(s.mouse_sensitivity)},
                   {"pc_hints", s.pc_hints},
+                  {"pc_overlay_seconds", double(s.pc_overlay_seconds)},
                   {"invert_camera_y", s.invert_camera_y},
                   {"vibration", s.vibration},
                   {"custom_textures", s.custom_textures},

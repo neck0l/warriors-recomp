@@ -500,18 +500,18 @@ Layout Arrange(const RECT& client, int unit) {
     OffsetRect(&l.stage, 0, unit * 2);
     l.bar = {l.stage.left, l.stage.bottom + unit / 2, l.stage.right, l.stage.bottom + unit / 2 + unit};
     l.bottom = {l.bar.left, l.bar.bottom + unit / 2, l.bar.right, l.bar.bottom + unit / 2 + unit * 2};
-    l.exit = {l.bottom.right - unit * 8, l.bottom.top, l.bottom.right, l.bottom.bottom};
-    l.start = {l.exit.left - unit * 9, l.bottom.top, l.exit.left - unit, l.bottom.bottom};
+    l.exit = {l.bottom.right - unit * 9, l.bottom.top, l.bottom.right, l.bottom.bottom};
+    l.start = {l.exit.left - unit * 12, l.bottom.top, l.exit.left - unit, l.bottom.bottom};
     l.delete_toggle = {l.bottom.left, l.bottom.top, l.start.left - unit, l.bottom.bottom};
     return l;
 }
 
-// the ready page's buttons, with the controller button that presses each
+// the ready page's buttons, with the PC key that presses each
 void PaintChoices(HDC dc, const Layout& l, int unit) {
     FillBox(dc, l.start, kBarFull);
-    DrawLine(dc, l.start, L"Start (A)", kBackground, DT_CENTER);
+    DrawLine(dc, l.start, L"Start (Enter)", kBackground, DT_CENTER);
     FillBox(dc, l.exit, kBarEmpty);
-    DrawLine(dc, l.exit, L"Exit (B)", kText, DT_CENTER);
+    DrawLine(dc, l.exit, L"Exit (Esc)", kText, DT_CENTER);
     int middle = (l.delete_toggle.top + l.delete_toggle.bottom) / 2;
     RECT box{l.delete_toggle.left, middle - unit / 2, l.delete_toggle.left + unit, middle + unit / 2};
     FillBox(dc, box, kBarEmpty);
@@ -520,7 +520,7 @@ void PaintChoices(HDC dc, const Layout& l, int unit) {
     RECT label = l.delete_toggle;
     label.left += unit * 3 / 2;
     std::wstring megabytes = std::to_wstring(g_compiler_bytes >> 20);
-    DrawLine(dc, label, L"Delete the compiler files, " + megabytes + L" MB (X)", kText, DT_LEFT);
+    DrawLine(dc, label, L"Delete compiler files, " + megabytes + L" MB (Space)", kText, DT_LEFT);
 }
 
 void Paint(HDC dc, const RECT& client, int unit) {

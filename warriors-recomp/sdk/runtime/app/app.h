@@ -40,6 +40,7 @@ struct Settings {
     bool keyboard_controls = true;
     float mouse_sensitivity = 1.0f;  // mouse-look multiplier (0.1..5.0)
     bool pc_hints = true;            // on-screen PC control overlay (F4 toggles)
+    float pc_overlay_seconds = 10.0f;  // startup overlay time before auto-hide (0 = stays on)
     bool invert_camera_y = false;
     bool vibration = true;
     uint32_t aniso = 0;              // 0 as the game asks
@@ -67,6 +68,8 @@ struct Settings {
 Settings& Get();
 void Load();
 void Save();
+bool PcOverlayShown();     // includes the one-shot startup auto-hide
+void TogglePcOverlay();    // F4: show/hide now and persist pc_hints
 void LogSettings();  // every setting, as the settings file has them
 void LogSystem();    // the machine and the settings, at a run's start
 void ApplyDisplay();  // any thread

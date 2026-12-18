@@ -36,10 +36,10 @@ No auto-capture hook is present. A temporary world-tick hook was tested and remo
 
 ## What the release archive contains
 
-Release `v0.1.1` attaches two files:
+Release `v0.1.2` (alpha/experimental) attaches two files:
 
-1. `Warriors-v0.1.1-host.zip`
-   - `Warriors.exe` — built from the source in this repository; SHA-256 `71b1296bad4428456793624463f64b59dc80062e24361fb84f303c2733a8ffa3`
+1. `Warriors-v0.1.2-host.zip`
+   - `Warriors.exe` — built from the source in this repository; SHA-256 `9662189689c75434a91223b41f8019085b1bae30aaaaf39e284c4245f27835cd`
    - `compiler/` — `xbe_recomp.exe`, `clang.exe`, `lld-link.exe`, `Warriors.lib`, XDK configs, support headers, and runtime DLLs, **without** `work/`
    - `fsr/`, Visual C++ runtime DLLs, `language.cfg`, `settings.toml`, `LICENSE`, `LICENSES.md`, `THIRD_PARTY.txt`, `LLVM-LICENSE.txt`, `HOW_TO_RUN.md`, and an empty `assets/` folder
 2. `SHA256SUMS.txt`

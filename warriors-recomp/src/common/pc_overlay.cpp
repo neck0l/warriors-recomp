@@ -1,6 +1,7 @@
 // On-screen PC control prompts drawn as an ImGui overlay. It shows mouse-look/gameplay
 // controls while captured, menu controls while the cursor is free, and highlights the keys
-// currently held. F4 hides/shows the overlay.
+// currently held. It is shown for pc_overlay_seconds at startup, then auto-hides; F4 toggles
+// it at any time.
 #include <imgui.h>
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -33,21 +34,34 @@ bool Held(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
 float TextW(ImFont* f, float size, const char* s) { return f->CalcTextSizeA(size, FLT_MAX, 0.0f, s).x; }
 
+bool g_auto_armed = true;   // first overlay call sets the startup timer
+bool g_auto_hidden = false; // auto-hidden once; F4 clears this
+double g_auto_hide_at = -1.0;
+
 }  // namespace
 
 void PcOverlay(double fps) {
     (void)fps;
-    const app::Settings& st = app::Get();
+    app::Settings& st = app::Get();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* font = ImGui::GetFont();
     ImVec2 ds = ImGui::GetIO().DisplaySize;
+    const double now = ImGui::GetTime();
     static bool logged = false;
     if (!logged) {
         logged = true;
-        LOGR("pc overlay: first call font=%p dl=%p display=%.0fx%.0f hints=%d kb=%d", (void*)font, (void*)dl, ds.x,
-             ds.y, st.pc_hints ? 1 : 0, st.keyboard_controls ? 1 : 0);
+        LOGR("pc overlay: first call font=%p dl=%p display=%.0fx%.0f hints=%d kb=%d auto_hide=%.1fs", (void*)font,
+             (void*)dl, ds.x, ds.y, st.pc_hints ? 1 : 0, st.keyboard_controls ? 1 : 0, st.pc_overlay_seconds);
     }
-    if (!st.keyboard_controls || !st.pc_hints) return;
+    if (g_auto_armed) {
+        g_auto_armed = false;
+        if (st.pc_hints && st.pc_overlay_seconds > 0.0f) g_auto_hide_at = now + st.pc_overlay_seconds;
+    }
+    if (!g_auto_hidden && g_auto_hide_at > 0.0 && now >= g_auto_hide_at) {
+        g_auto_hidden = true;
+        LOGR("pc overlay: auto-hidden after %.1f s (F4 shows it again)", st.pc_overlay_seconds);
+    }
+    if (!st.keyboard_controls || !st.pc_hints || g_auto_hidden) return;
     if (!dl || !font) return;
     if (ds.x < 320.0f || ds.y < 200.0f) return;
 
@@ -71,19 +85,22 @@ void PcOverlay(double fps) {
             {"R", "Heavy / Charge", Held('R') || Held(VK_MBUTTON)},
             {"Shift", "Sprint / Release", Held(VK_LSHIFT) || Held(VK_RSHIFT)},
             {"F", "Block", Held('F')},
+            {"Q", "White", Held('Q')},
+            {"Z", "Rage", Held('Z')},
+            {"C", "Commands", Held('C')},
+            {"V", "Camera Centre", Held('V')},
             {"Enter", "Pause", Held(VK_RETURN)},
             {"Tab", "Back", Held(VK_TAB)},
             {"F1", "Free Cursor", false},
             {"F4", "Hints", false},
         };
     } else {
-        title = "PC MENUS  -  cursor free  -  F1: mouse-look gameplay";
+        title = "PC MENUS  -  cursor free  -  F1: capture mouse for gameplay";
         chips = {
-            {"LMB", "Select", Held(VK_LBUTTON)},
-            {"RMB", "Back", Held(VK_RBUTTON)},
+            {"Enter", "Confirm / OK", Held(VK_RETURN)},
+            {"Backspace", "Back", Held(VK_BACK)},
             {"Wheel", "Scroll", false},
             {"Arrows", "Navigate", Held(VK_UP) || Held(VK_DOWN) || Held(VK_LEFT) || Held(VK_RIGHT)},
-            {"Enter", "Start / Confirm", Held(VK_RETURN)},
             {"Space", "Confirm", Held(VK_SPACE)},
             {"F1", "Mouse Look / Play", false},
             {"F4", "Hints", false},
@@ -185,3 +202,21 @@ void PcOverlay(double fps) {
 }
 
 }  // namespace warriors
+
+namespace app {
+
+bool PcOverlayShown() {
+    const Settings& st = Get();
+    return st.keyboard_controls && st.pc_hints && !warriors::g_auto_hidden;
+}
+
+void TogglePcOverlay() {
+    const bool shown = PcOverlayShown();
+    warriors::g_auto_armed = false;
+    warriors::g_auto_hidden = false;
+    warriors::g_auto_hide_at = 0.0;
+    Get().pc_hints = !shown;
+    Save();
+}
+
+}  // namespace app

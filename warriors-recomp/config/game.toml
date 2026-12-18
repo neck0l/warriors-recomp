@@ -281,6 +281,11 @@ call = "FogSkipHitchPull"
 on_true = 0x0032A5E9
 on_false = 0x0032A5E9
 
+# PC prompts: replace button-tag glyphs with PC key names in the text parser (src/game/pc_prompts.cpp).
+[[hook]]
+at = 0x000E2F05
+call = "PcPromptTagGlyph"
+
 # argument locations in API order for functions a link time code generated library compiled with another
 # convention: a register (eax ebx ecx edx esi edi ebp) or "stack" for the next stack slot, which the callee pops
 [abi]

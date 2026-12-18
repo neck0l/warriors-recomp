@@ -1,6 +1,6 @@
-// Controllers through SDL; keyboard and mouse on port 0 (Win32).
-// F1 toggles mouse capture for gameplay; Esc releases it. Relative raw mouse deltas drive
-// the right stick without recentering the cursor.
+// Controllers through SDL; optional keyboard/mouse on port 0 (Win32).
+// Mouse look matches the usual PC capture model: click to capture, relative deltas, hidden
+// cursor — no SetCursorPos recenter (that left a frozen cursor in the middle of the window).
 #include "core/input.h"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -185,7 +185,7 @@ void UpdateMouseLook(int16_t& rx, int16_t& ry) {
 
     const float sens = app::Get().mouse_sensitivity;
     float inv = app::Get().invert_camera_y ? -1.f : 1.f;
-    // Screen y down; the game negates dy before using it as stick up.
+    // Screen y down → stick up is negative dy in WR (they negate dy).
     float tx = float(double(dx) / dt / kMouseFullSpeed) * sens;
     float ty = float(double(-dy) / dt / kMouseFullSpeed) * sens * inv;
     float alpha = kMouseSmooth > 0.f ? 1.f - std::exp(float(-dt / kMouseSmooth)) : 1.f;
@@ -193,6 +193,14 @@ void UpdateMouseLook(int16_t& rx, int16_t& ry) {
     g_look_y = std::clamp(g_look_y + (ty - g_look_y) * alpha, -1.f, 1.f);
     rx = StickFromLook(g_look_x);
     ry = StickFromLook(g_look_y);
+    if (g_trace && (dx || dy)) {
+        static int logged = 0;
+        if (logged < 160) {
+            logged++;
+            LOGR("pc look: raw=(%d,%d) look=(%.3f,%.3f) stick=(%d,%d) sens=%.2f", dx, dy, g_look_x, g_look_y, rx, ry,
+                 sens);
+        }
+    }
 }
 
 void MergeKeyboardMouse(int port, Pad& p) {
@@ -216,26 +224,48 @@ void MergeKeyboardMouse(int port, Pad& p) {
     if (KeyDown(VK_LEFT)) p.buttons |= 1u << 2;
     if (KeyDown(VK_RIGHT)) p.buttons |= 1u << 3;
     if (KeyDown(VK_RETURN)) p.buttons |= 1u << 4;
-    if (KeyDown(VK_BACK) || (captured && KeyDown(VK_TAB))) p.buttons |= 1u << 5;
+    if (captured && (KeyDown(VK_BACK) || KeyDown(VK_TAB))) p.buttons |= 1u << 5;
 
+    static bool enter_was_down = false;
+    const bool enter_raw = KeyDown(VK_RETURN);
     if (!captured) {
-        // Cursor/menu mode: LMB confirms (A), RMB backs (B), Space confirms, Shift backs, wheel scrolls.
-        if (KeyDown(VK_LBUTTON) || KeyDown(VK_SPACE)) OrAnalog(p.analog[0], 0xFF);
-        if (KeyDown(VK_RBUTTON) || KeyDown(VK_LSHIFT) || KeyDown(VK_RSHIFT)) OrAnalog(p.analog[1], 0xFF);
+        // Cursor/menu mode: Enter/Space/LMB confirm (A), Backspace/RMB/Shift back (B), wheel scrolls.
+        // Enter keeps its Start bit above for title/Start prompts. Its A confirm is edge-triggered so
+        // holding Enter on the title cannot auto-confirm the next menu.
+        const bool enter_now = enter_raw;
+        const bool enter = enter_now && !enter_was_down;
+        enter_was_down = enter_now;
+        const bool space = KeyDown(VK_SPACE);
+        const bool lmb = KeyDown(VK_LBUTTON);
+        const bool backspace = KeyDown(VK_BACK);
+        const bool rmb = KeyDown(VK_RBUTTON);
+        const bool shift = KeyDown(VK_LSHIFT) || KeyDown(VK_RSHIFT);
+        if (enter || space || lmb) OrAnalog(p.analog[0], 0xFF);
+        if (backspace || rmb || shift) OrAnalog(p.analog[1], 0xFF);
         if (g_trace) {
-            static bool last_l = false, last_r = false, last_u = false, last_d = false;
-            const bool l = KeyDown(VK_LBUTTON), r = KeyDown(VK_RBUTTON);
-            if (l && !last_l) LOGR("pc trace: LMB -> A (menu select)");
-            if (r && !last_r) LOGR("pc trace: RMB -> B (menu back)");
+            static bool last_a = false, last_b = false, last_u = false, last_d = false;
+            const bool a_down = enter || space || lmb;
+            const bool b_down = backspace || rmb || shift;
+            if (a_down && !last_a) {
+                if (enter) LOGR("pc trace: Enter -> A (menu confirm/OK)");
+                else if (space) LOGR("pc trace: Space -> A (menu confirm)");
+                else LOGR("pc trace: LMB -> A (menu click)");
+            }
+            if (b_down && !last_b) {
+                if (backspace) LOGR("pc trace: Backspace -> B (menu back)");
+                else if (rmb) LOGR("pc trace: RMB -> B (menu click back)");
+                else LOGR("pc trace: Shift -> B (menu back)");
+            }
             if (wheel_up && !last_u) LOGR("pc trace: wheel up -> D-pad up");
             if (wheel_down && !last_d) LOGR("pc trace: wheel down -> D-pad down");
-            last_l = l;
-            last_r = r;
+            last_a = a_down;
+            last_b = b_down;
             last_u = wheel_up;
             last_d = wheel_down;
         }
         return;
     }
+    enter_was_down = enter_raw;  // keep edge state in sync while captured
 
     // Captured gameplay: WASD move, mouse look, LMB attack, RMB target/lock-on.
     int16_t kx = AxisFromKeys(KeyDown('A'), KeyDown('D'));
@@ -364,10 +394,8 @@ bool HandleWindowMessage(void* hwnd_v, unsigned msg, std::uintptr_t wp, std::int
                 return true;
             }
             if (wp == VK_F4 && (lp & (1 << 30)) == 0) {
-                auto& s = app::Get();
-                s.pc_hints = !s.pc_hints;
-                app::Save();
-                LOGI("F4: pc_hints=%d", s.pc_hints ? 1 : 0);
+                app::TogglePcOverlay();
+                LOGR("pc overlay: F4 -> %s", app::PcOverlayShown() ? "shown" : "hidden");
                 return true;
             }
             // Escape frees the cursor while captured; never forwarded to the title.
@@ -392,6 +420,13 @@ bool HandleWindowMessage(void* hwnd_v, unsigned msg, std::uintptr_t wp, std::int
             if (!(m.usFlags & MOUSE_MOVE_ABSOLUTE)) {
                 g_acc_dx += m.lLastX;
                 g_acc_dy += m.lLastY;
+                if (g_trace) {
+                    static int logged = 0;
+                    if (logged < 160) {
+                        logged++;
+                        LOGR("pc raw input: dx=%d dy=%d", int(m.lLastX), int(m.lLastY));
+                    }
+                }
             }
             return false;  // still let DefWindowProc clean up
         }
