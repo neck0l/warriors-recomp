@@ -12,6 +12,9 @@ generator reads only tracked repository metadata:
   counts (binary files are counted as files, not lines);
 - commit SHA/date/ref and git tags;
 - `ROADMAP.md` for in-progress and not-complete milestones;
+- the required verified recompilation snapshot at
+  `docs/recompilation-manifest.json` (missing, malformed, mismatched, or
+  forbidden fields fail validation);
 - an optional committed coverage manifest at `docs/coverage-manifest.json`;
 - an optional GitHub Releases API lookup (skipped or marked `untracked` when no
   token is available or the request fails).
@@ -41,21 +44,46 @@ therefore reported with `coverage_status: "untracked"` and `coverage: null`.
 Missing coverage is never rendered as 0% or 100%, and no completed counts are
 invented.
 
+## Recompilation snapshot
+
+`coverage.json` includes a `recompilation` section copied from
+`docs/recompilation-manifest.json`. It is a verified build-stats snapshot from
+the v0.1.3 clean build, not a coverage percentage:
+
+- Target: EUR Xbox, Title ID `5454009B`, EUR XBE SHA-1
+  `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk
+  `0040FB20`.
+- Stats: 27,262 mapped functions, 128 partitions, 191 SEH functions, 3 EH
+  continuations, 621 unimplemented-instruction trap sites, 0 traps in `.text`,
+  and 621 traps in library sections.
+- Provenance: `v0.1.3 clean build`; sources `README.md`, `docs/BUILDING.md`,
+  `docs/PROVENANCE.md`, and `CHANGELOG.md`. The manifest stores counts,
+  addresses, and hashes only.
+
+The dashboard shows this snapshot in a separate **Recompilation snapshot**
+panel, and the overall headline reads
+`Recompiled: 27,262 functions mapped · Coverage measurement: untracked` while
+no measured coverage manifest is committed.
+
 ## Overall progress
 
 `coverage.json` includes an `overall` summary computed from the optional
-committed manifest:
+committed coverage manifest and the recompilation snapshot:
 
 - Without measured entries: `status: "untracked"`, `percent: null`,
-  `covered_lines: null`, `total_lines: null`, `modules_tracked: 0`, and
-  `modules_total` equal to the number of tracked module groups. The SVG bar is
-  hatched and empty, labeled `Coverage manifest untracked` with
-  `0 of 14 modules tracked` (or the current module total). No percentage is
-  shown.
+  `covered_lines: null`, `total_lines: null`, `modules_tracked: 0`,
+  `modules_total` equal to the number of tracked module groups, `label:
+  "Coverage measurement: untracked"`, and `detail: "No measured coverage
+  manifest committed"`. The SVG bar is hatched and empty; the headline reads
+  `Recompiled: 27,262 functions mapped · Coverage measurement: untracked`.
+  Recompiled code exists, but per-module measured coverage is not yet tracked.
+  No percentage is shown.
 - With measured entries: `percent` is `round(covered_lines / total_lines * 100,
   1)` over the measured entries, `status` is `partial` or `complete`, and the
-  SVG bar fills to that percentage. `modules_tracked` counts modules with
-  measured entries; unmeasured modules stay untracked.
+  SVG bar fills to that percentage. The headline becomes
+  `Recompiled: 27,262 functions mapped · Coverage measurement: NN% measured`
+  (or `100% complete`). `modules_tracked` counts modules with measured entries;
+  unmeasured modules stay untracked.
 
 The committed `data/overall-progress.svg` is a snapshot generated from the
 previous commit; the Pages workflow regenerates and validates both files from

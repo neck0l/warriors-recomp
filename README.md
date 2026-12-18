@@ -6,9 +6,9 @@
 
 **Coverage:** [Library & Recomp Coverage Progress](https://neck0l.github.io/warriors-recomp/) — tracked module file and line counts, commit/tag/release snapshot, and explicit `untracked` coverage status. Per-library coverage is untracked until a measured manifest is committed; see [ROADMAP.md](ROADMAP.md#library--recomp-coverage-progress).
 
-[![Overall coverage progress bar](docs/dashboard/data/overall-progress.svg)](https://neck0l.github.io/warriors-recomp/)
+[![Recompiled: 27,262 functions mapped · Coverage measurement: untracked](docs/dashboard/data/overall-progress.svg)](https://neck0l.github.io/warriors-recomp/)
 
-**Overall coverage:** [Coverage manifest untracked — 0 of 14 modules tracked](https://neck0l.github.io/warriors-recomp/). The 0–100% bar is generated from the optional committed coverage manifest; without one it stays untracked rather than showing a percentage.
+**Recompilation & coverage:** [Recompiled: 27,262 functions mapped · Coverage measurement: untracked](https://neck0l.github.io/warriors-recomp/). Recompiled code exists; per-module measured coverage is not yet tracked because no measured coverage manifest is committed. The 0–100% bar fills only when a real manifest is committed; no percentage is shown while coverage is untracked.
 
 <table>
   <tr>
@@ -111,6 +111,15 @@ The clean build used CMake 4.4.4 + Ninja with Clang 22.1.0-rc3 / LLD 22.1.0 and 
 With Visual Studio's Clang component installed, `warriors-recomp\build.bat` is the normal source build route. Full commands and results are in [docs/BUILDING.md](docs/BUILDING.md).
 
 Code generation for the EUR `default.xbe` (title `5454009B`, entry `00347897`, kernel thunk `0040FB20`) mapped 27,262 functions across 128 partitions. The 621 unimplemented-instruction trap sites are all in library sections; none are in `.text`.
+
+### Recompilation snapshot
+
+Verified build statistics from the v0.1.3 clean build, recorded in [docs/recompilation-manifest.json](docs/recompilation-manifest.json). These are recompilation counts, not a coverage percentage.
+
+- **Target:** EUR Xbox, Title ID `5454009B`, EUR XBE SHA-1 `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk `0040FB20`.
+- **Code generation:** **27,262 mapped functions** across **128 partitions**, **191 SEH functions**, and **3 EH continuations**.
+- **Trap sites:** **621 unimplemented-instruction trap sites**, all in library sections; **0 in `.text`**.
+- **Coverage measurement:** untracked. No measured per-module coverage manifest is committed, so no coverage percentage is shown.
 
 ### Ghidra and symbols
 

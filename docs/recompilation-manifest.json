@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "kind": "recompilation-build-stats",
+  "target": {
+    "region": "EUR",
+    "title_id": "5454009B",
+    "xbe_sha1": "1126266F440762D00303760C23990C3278025797",
+    "entry": "00347897",
+    "kernel_thunk": "0040FB20"
+  },
+  "stats": {
+    "mapped_functions": 27262,
+    "partitions": 128,
+    "seh_functions": 191,
+    "eh_continuations": 3,
+    "unimplemented_instruction_traps": 621,
+    "traps_in_text": 0,
+    "traps_in_library_sections": 621
+  },
+  "provenance": {
+    "snapshot": "v0.1.3 clean build",
+    "sources": [
+      "README.md",
+      "docs/BUILDING.md",
+      "docs/PROVENANCE.md",
+      "CHANGELOG.md"
+    ],
+    "notes": "Verified build-stats snapshot from the v0.1.3 clean build and recompiler output. Counts, addresses, and hashes only; no game code, XBE, ISO, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
+  }
+}

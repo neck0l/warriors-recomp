@@ -35,11 +35,32 @@ MANIFEST_PATH = "docs/coverage-manifest.json"
 ROADMAP_PATH = "ROADMAP.md"
 OVERALL_SVG_PATH = "docs/dashboard/data/overall-progress.svg"
 OVERALL_SVG_WIDTH = 760
-OVERALL_SVG_HEIGHT = 108
+OVERALL_SVG_HEIGHT = 124
 OVERALL_BAR_X = 24
-OVERALL_BAR_Y = 68
+OVERALL_BAR_Y = 82
 OVERALL_BAR_W = 712
 OVERALL_BAR_H = 16
+RECOMPILATION_MANIFEST_PATH = "docs/recompilation-manifest.json"
+RECOMPILATION_EXPECTED = {
+    "schema_version": 1,
+    "kind": "recompilation-build-stats",
+    "target": {
+        "region": "EUR",
+        "title_id": "5454009B",
+        "xbe_sha1": "1126266F440762D00303760C23990C3278025797",
+        "entry": "00347897",
+        "kernel_thunk": "0040FB20",
+    },
+    "stats": {
+        "mapped_functions": 27262,
+        "partitions": 128,
+        "seh_functions": 191,
+        "eh_continuations": 3,
+        "unimplemented_instruction_traps": 621,
+        "traps_in_text": 0,
+        "traps_in_library_sections": 621,
+    },
+}
 STUB_NOOP_RULE = (
     "Unimplemented or partial modules are labeled partial or untracked and are "
     "never counted as complete. No dummy or empty functions, no-op shims, "
@@ -550,11 +571,87 @@ def load_manifest(root: Path, tracked: list[str], module_ids: set[str]) -> tuple
     return True, manifest
 
 
+def parse_json_bytes(raw: bytes, label: str) -> Any:
+    def reject_constant(value: str) -> Any:
+        raise CoverageError(f"validation failed: non-finite JSON number in {label}: {value}")
+
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise CoverageError(f"{label} is not valid UTF-8: {exc}") from exc
+    try:
+        return json.loads(text, parse_constant=reject_constant)
+    except json.JSONDecodeError as exc:
+        raise CoverageError(f"malformed JSON in {label}: {exc}") from exc
+
+
+def validate_recompilation_manifest(manifest: Any) -> None:
+    _require(isinstance(manifest, dict), "recompilation manifest must be a JSON object")
+    _require(
+        set(manifest.keys()) == {"schema_version", "kind", "target", "stats", "provenance"},
+        "recompilation manifest has missing or unexpected top-level fields",
+    )
+    _require(manifest["schema_version"] == 1, "recompilation manifest schema_version must be 1")
+    _require(manifest["kind"] == RECOMPILATION_EXPECTED["kind"], "recompilation manifest kind mismatch")
+
+    target = manifest["target"]
+    _require(isinstance(target, dict), "recompilation manifest target must be an object")
+    _require(set(target.keys()) == set(RECOMPILATION_EXPECTED["target"].keys()), "recompilation manifest target fields mismatch")
+    for key, expected in RECOMPILATION_EXPECTED["target"].items():
+        _require(isinstance(target.get(key), str) and target[key] == expected, f"recompilation manifest target.{key} mismatch")
+
+    stats = manifest["stats"]
+    _require(isinstance(stats, dict), "recompilation manifest stats must be an object")
+    _require(set(stats.keys()) == set(RECOMPILATION_EXPECTED["stats"].keys()), "recompilation manifest stats fields mismatch")
+    for key, expected in RECOMPILATION_EXPECTED["stats"].items():
+        _require(is_int(stats.get(key)) and stats[key] == expected, f"recompilation manifest stats.{key} mismatch")
+    _require(
+        stats["traps_in_text"] + stats["traps_in_library_sections"] == stats["unimplemented_instruction_traps"],
+        "recompilation manifest trap totals must add up",
+    )
+
+    provenance = manifest["provenance"]
+    _require(isinstance(provenance, dict), "recompilation manifest provenance must be an object")
+    _require(set(provenance.keys()) == {"snapshot", "sources", "notes"}, "recompilation manifest provenance fields mismatch")
+    _require(isinstance(provenance["snapshot"], str) and provenance["snapshot"].strip() != "", "recompilation manifest provenance.snapshot must be non-empty")
+    sources = provenance["sources"]
+    _require(isinstance(sources, list) and len(sources) > 0, "recompilation manifest provenance.sources must be a non-empty list")
+    for idx, source in enumerate(sources):
+        _require(isinstance(source, str) and source.strip() != "", f"recompilation manifest provenance.sources[{idx}] must be non-empty")
+    notes = provenance["notes"]
+    _require(isinstance(notes, str) and notes.strip() != "", "recompilation manifest provenance.notes must be non-empty")
+    _require("not a coverage percentage" in notes.lower(), "recompilation manifest provenance.notes must state it is not a coverage percentage")
+    _scan_forbidden_strings(manifest, "recompilation-manifest")
+
+
+def load_recompilation_manifest(root: Path, tracked: list[str]) -> dict[str, Any]:
+    if RECOMPILATION_MANIFEST_PATH not in tracked:
+        raise CoverageError(f"{RECOMPILATION_MANIFEST_PATH} is not tracked; a verified recompilation snapshot manifest is required")
+    raw = read_tracked_file(root, RECOMPILATION_MANIFEST_PATH)
+    manifest = parse_json_bytes(raw, RECOMPILATION_MANIFEST_PATH)
+    validate_recompilation_manifest(manifest)
+    return manifest
+
+
+def build_recompilation_section(manifest: dict[str, Any]) -> dict[str, Any]:
+    stats = manifest["stats"]
+    return {
+        "manifest_path": RECOMPILATION_MANIFEST_PATH,
+        "kind": manifest["kind"],
+        "target": manifest["target"],
+        "stats": stats,
+        "provenance": manifest["provenance"],
+        "headline": f"Recompiled: {stats['mapped_functions']:,} functions mapped",
+        "not_coverage": "Recompilation build statistics, not a coverage percentage.",
+    }
+
+
 def build_tracked_section(
     root: Path,
     tracked: list[str],
     manifest_tracked: bool,
     manifest: dict[str, Any] | None,
+    recompiled_functions: int,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     for path in tracked:
         reason = forbidden_path_reason(path)
@@ -682,7 +779,18 @@ def build_tracked_section(
         "note": note,
     }
     modules_total = len(modules)
+    recompiled_label = f"Recompiled: {recompiled_functions:,} functions mapped"
     if overall_status == "untracked":
+        if manifest_tracked:
+            untracked_note = (
+                f"Recompiled code exists ({recompiled_functions:,} functions mapped); the tracked coverage manifest "
+                "has no measured module entries. Percentage unavailable until measured entries are committed."
+            )
+        else:
+            untracked_note = (
+                f"Recompiled code exists ({recompiled_functions:,} functions mapped); per-module measured coverage "
+                "is not yet tracked. Percentage unavailable until a real manifest is committed."
+            )
         overall_section = {
             "status": "untracked",
             "percent": None,
@@ -690,13 +798,11 @@ def build_tracked_section(
             "total_lines": None,
             "modules_tracked": 0,
             "modules_total": modules_total,
-            "label": "Coverage manifest untracked",
-            "detail": f"0 of {modules_total} modules tracked",
-            "note": (
-                "No measured coverage manifest entries are committed; no percentage is shown."
-                if manifest_tracked
-                else "No measured coverage manifest is committed; no percentage is shown."
-            ),
+            "label": "Coverage measurement: untracked",
+            "detail": "No measured coverage manifest committed",
+            "note": untracked_note,
+            "recompiled_label": recompiled_label,
+            "headline": f"{recompiled_label} · Coverage measurement: untracked",
             "manifest_path": MANIFEST_PATH,
             "manifest_tracked": manifest_tracked,
             "svg_path": OVERALL_SVG_PATH,
@@ -704,6 +810,7 @@ def build_tracked_section(
     else:
         percent = round((measured_covered / measured_total) * 100.0, 1)
         pct_text = format_percent(percent)
+        label = f"{pct_text} complete" if overall_status == "complete" else f"{pct_text} measured"
         overall_section = {
             "status": overall_status,
             "percent": percent,
@@ -711,7 +818,7 @@ def build_tracked_section(
             "total_lines": measured_total,
             "modules_tracked": measured,
             "modules_total": modules_total,
-            "label": f"{pct_text} complete" if overall_status == "complete" else f"{pct_text} measured",
+            "label": label,
             "detail": (
                 f"{measured} of {modules_total} modules tracked · "
                 f"{measured_covered:,} / {measured_total:,} lines"
@@ -721,6 +828,8 @@ def build_tracked_section(
                 if overall_status == "complete"
                 else "Measured from docs/coverage-manifest.json; unmeasured modules stay untracked."
             ),
+            "recompiled_label": recompiled_label,
+            "headline": f"{recompiled_label} · Coverage measurement: {label}",
             "manifest_path": MANIFEST_PATH,
             "manifest_tracked": manifest_tracked,
             "svg_path": OVERALL_SVG_PATH,
@@ -769,7 +878,7 @@ def render_overall_svg(data: dict[str, Any]) -> str:
     commit = data["commit"]
     status = overall["status"]
     percent = overall["percent"]
-    label = overall["label"]
+    headline = overall["headline"]
     detail = overall["detail"]
     note = overall["note"]
     accent = {"untracked": "#6f7b8a", "partial": "#1e5f8a", "complete": "#1c6b49"}[status]
@@ -780,7 +889,7 @@ def render_overall_svg(data: dict[str, Any]) -> str:
     sans = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"
     parts = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="overall-title overall-desc">',
-        f'  <title id="overall-title">Overall coverage: {xml_escape(label)} — {xml_escape(detail)}</title>',
+        f'  <title id="overall-title">Recompilation and coverage: {xml_escape(headline)} \u2014 {xml_escape(detail)}</title>',
         f'  <desc id="overall-desc">{xml_escape(note)}</desc>',
         "  <defs>",
         '    <pattern id="overall-hatch-pattern" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)">',
@@ -790,10 +899,10 @@ def render_overall_svg(data: dict[str, Any]) -> str:
         "  </defs>",
         f'  <rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="10" fill="#fbfaf6" stroke="#d6d0c2"/>',
         f'  <rect x="1" y="1" width="5" height="{h - 2}" rx="2" fill="{accent}"/>',
-        f'  <text x="24" y="26" font-family="{mono}" font-size="10" letter-spacing="1.2" fill="#5c6877">OVERALL COVERAGE</text>',
-        f'  <text x="24" y="52" font-family="{serif}" font-size="22" font-weight="600" fill="#1b2430">{xml_escape(label)}</text>',
-        f'  <text x="{w - 24}" y="26" text-anchor="end" font-family="{mono}" font-size="11" fill="#33404f">{xml_escape(detail)}</text>',
-        f'  <text x="{w - 24}" y="46" text-anchor="end" font-family="{mono}" font-size="10" fill="#5c6877">commit {xml_escape(commit["short_sha"])}</text>',
+        f'  <text x="24" y="24" font-family="{mono}" font-size="10" letter-spacing="1.2" fill="#5c6877">RECOMPILATION &amp; COVERAGE</text>',
+        f'  <text x="{w - 24}" y="24" text-anchor="end" font-family="{mono}" font-size="11" fill="#33404f">{xml_escape(detail)}</text>',
+        f'  <text x="{w - 24}" y="42" text-anchor="end" font-family="{mono}" font-size="10" fill="#5c6877">commit {xml_escape(commit["short_sha"])}</text>',
+        f'  <text x="24" y="66" font-family="{serif}" font-size="17" font-weight="600" fill="#1b2430">{xml_escape(headline)}</text>',
         f'  <rect id="overall-track" x="{bx}" y="{by}" width="{bw}" height="{bh}" rx="8" fill="#e7e2d6" stroke="#d6d0c2"/>',
     ]
     if status == "untracked":
@@ -802,7 +911,7 @@ def render_overall_svg(data: dict[str, Any]) -> str:
         fill_w = round(bw * float(percent) / 100.0, 2)
         parts.append(f'  <rect id="overall-fill" x="{bx}" y="{by}" width="{fill_w}" height="{bh}" rx="8" fill="{accent}"/>')
     parts.append(
-        f'  <text x="24" y="99" font-family="{sans}" font-size="10" fill="#5c6877">{xml_escape(note)}</text>'
+        f'  <text x="24" y="113" font-family="{sans}" font-size="10" fill="#5c6877">{xml_escape(note)}</text>'
     )
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
@@ -817,7 +926,15 @@ def generate(root: Path, *, offline: bool = False) -> dict[str, Any]:
 
     module_ids = {m["id"] for m in MODULE_DEFS}
     manifest_tracked, manifest = load_manifest(root, tracked, module_ids)
-    tracked_section, coverage_section, overall_section = build_tracked_section(root, tracked, manifest_tracked, manifest)
+    recompilation_manifest = load_recompilation_manifest(root, tracked)
+    recompilation_section = build_recompilation_section(recompilation_manifest)
+    tracked_section, coverage_section, overall_section = build_tracked_section(
+        root,
+        tracked,
+        manifest_tracked,
+        manifest,
+        recompilation_manifest["stats"]["mapped_functions"],
+    )
     milestones = build_milestones(root, tracked, git_meta, slug)
 
     data: dict[str, Any] = {
@@ -847,6 +964,7 @@ def generate(root: Path, *, offline: bool = False) -> dict[str, Any]:
         "releases": releases,
         "tracked": tracked_section,
         "coverage": coverage_section,
+        "recompilation": recompilation_section,
         "overall": overall_section,
         "milestones": milestones,
         "rules": {
@@ -1025,12 +1143,36 @@ def validate_data(data: Any) -> None:
             else:
                 _require(coverage["status"] == "partial", "coverage.status must be partial when any module is partial or untracked")
 
+    recompilation = data.get("recompilation")
+    _require(isinstance(recompilation, dict), "recompilation must be an object")
+    _require(
+        set(recompilation.keys()) == {"manifest_path", "kind", "target", "stats", "provenance", "headline", "not_coverage"},
+        "recompilation fields mismatch",
+    )
+    _require(recompilation["manifest_path"] == RECOMPILATION_MANIFEST_PATH, "recompilation.manifest_path mismatch")
+    _require(recompilation["kind"] == RECOMPILATION_EXPECTED["kind"], "recompilation.kind mismatch")
+    _require(isinstance(recompilation["target"], dict) and set(recompilation["target"].keys()) == set(RECOMPILATION_EXPECTED["target"].keys()), "recompilation.target fields mismatch")
+    for key, expected in RECOMPILATION_EXPECTED["target"].items():
+        _require(isinstance(recompilation["target"].get(key), str) and recompilation["target"][key] == expected, f"recompilation.target.{key} mismatch")
+    _require(isinstance(recompilation["stats"], dict) and set(recompilation["stats"].keys()) == set(RECOMPILATION_EXPECTED["stats"].keys()), "recompilation.stats fields mismatch")
+    for key, expected in RECOMPILATION_EXPECTED["stats"].items():
+        _require(is_int(recompilation["stats"].get(key)) and recompilation["stats"][key] == expected, f"recompilation.stats.{key} mismatch")
+    provenance = recompilation["provenance"]
+    _require(isinstance(provenance, dict) and set(provenance.keys()) == {"snapshot", "sources", "notes"}, "recompilation.provenance fields mismatch")
+    _require(isinstance(provenance["snapshot"], str) and provenance["snapshot"].strip() != "", "recompilation.provenance.snapshot must be non-empty")
+    _require(isinstance(provenance["sources"], list) and len(provenance["sources"]) > 0 and all(isinstance(s, str) and s.strip() != "" for s in provenance["sources"]), "recompilation.provenance.sources must be a non-empty list of strings")
+    _require(isinstance(provenance["notes"], str) and "not a coverage percentage" in provenance["notes"].lower(), "recompilation.provenance.notes must state it is not a coverage percentage")
+    mapped_functions = recompilation["stats"]["mapped_functions"]
+    recompiled_label = f"Recompiled: {mapped_functions:,} functions mapped"
+    _require(recompilation["headline"] == recompiled_label, "recompilation.headline mismatch")
+    _require(recompilation["not_coverage"] == "Recompilation build statistics, not a coverage percentage.", "recompilation.not_coverage mismatch")
+
     overall = data.get("overall")
     _require(isinstance(overall, dict), "overall must be an object")
     for key in (
         "status", "percent", "covered_lines", "total_lines", "modules_tracked",
-        "modules_total", "label", "detail", "note", "manifest_path",
-        "manifest_tracked", "svg_path",
+        "modules_total", "label", "detail", "note", "recompiled_label", "headline",
+        "manifest_path", "manifest_tracked", "svg_path",
     ):
         _require(key in overall, f"overall missing {key}")
     _require(overall["status"] == coverage["status"], "overall.status must match coverage.status")
@@ -1039,20 +1181,22 @@ def validate_data(data: Any) -> None:
     _require(overall["svg_path"] == OVERALL_SVG_PATH, "overall.svg_path mismatch")
     _require(is_int(overall["modules_tracked"]) and overall["modules_tracked"] == measured, "overall.modules_tracked mismatch")
     _require(is_int(overall["modules_total"]) and overall["modules_total"] == len(modules), "overall.modules_total mismatch")
-    for key in ("label", "detail", "note"):
+    for key in ("label", "detail", "note", "recompiled_label", "headline"):
         _require(isinstance(overall[key], str) and overall[key].strip() != "", f"overall.{key} must be a non-empty string")
+    _require(overall["recompiled_label"] == recompiled_label, "overall.recompiled_label mismatch")
     if overall["status"] == "untracked":
         _require(overall["percent"] is None, "overall.percent must be null when untracked")
         _require(overall["covered_lines"] is None and overall["total_lines"] is None, "overall line totals must be null when untracked")
         _require(overall["modules_tracked"] == 0, "overall.modules_tracked must be 0 when untracked")
-        _require(overall["label"] == "Coverage manifest untracked", "overall.label mismatch when untracked")
-        _require(overall["detail"] == f"0 of {len(modules)} modules tracked", "overall.detail mismatch when untracked")
+        _require(overall["label"] == "Coverage measurement: untracked", "overall.label mismatch when untracked")
+        _require(overall["detail"] == "No measured coverage manifest committed", "overall.detail mismatch when untracked")
         expected_note = (
-            "No measured coverage manifest entries are committed; no percentage is shown."
+            f"Recompiled code exists ({mapped_functions:,} functions mapped); the tracked coverage manifest has no measured module entries. Percentage unavailable until measured entries are committed."
             if coverage["manifest_tracked"]
-            else "No measured coverage manifest is committed; no percentage is shown."
+            else f"Recompiled code exists ({mapped_functions:,} functions mapped); per-module measured coverage is not yet tracked. Percentage unavailable until a real manifest is committed."
         )
         _require(overall["note"] == expected_note, "overall.note mismatch when untracked")
+        _require(overall["headline"] == f"{recompiled_label} \u00b7 Coverage measurement: untracked", "overall.headline mismatch when untracked")
     else:
         _require(is_number(overall["percent"]) and 0.0 <= float(overall["percent"]) <= 100.0, "overall.percent out of range")
         expected_percent = round((measured_covered / measured_total) * 100.0, 1)
@@ -1061,7 +1205,7 @@ def validate_data(data: Any) -> None:
         pct_text = format_percent(float(overall["percent"]))
         expected_label = f"{pct_text} complete" if overall["status"] == "complete" else f"{pct_text} measured"
         _require(overall["label"] == expected_label, "overall.label mismatch")
-        expected_detail = f"{measured} of {len(modules)} modules tracked · {measured_covered:,} / {measured_total:,} lines"
+        expected_detail = f"{measured} of {len(modules)} modules tracked \u00b7 {measured_covered:,} / {measured_total:,} lines"
         _require(overall["detail"] == expected_detail, "overall.detail mismatch")
         expected_note = (
             "All tracked modules have complete measured entries in docs/coverage-manifest.json."
@@ -1069,6 +1213,7 @@ def validate_data(data: Any) -> None:
             else "Measured from docs/coverage-manifest.json; unmeasured modules stay untracked."
         )
         _require(overall["note"] == expected_note, "overall.note mismatch")
+        _require(overall["headline"] == f"{recompiled_label} \u00b7 Coverage measurement: {expected_label}", "overall.headline mismatch")
 
     milestones = data.get("milestones")
     _require(isinstance(milestones, list) and len(milestones) > 0, "milestones must be a non-empty list")
@@ -1113,7 +1258,7 @@ def validate_overall_svg(path: Path, data: dict[str, Any]) -> None:
     overall = data["overall"]
     commit = data["commit"]
     text_all = " ".join(t.strip() for t in root.itertext() if t and t.strip())
-    for needle in (overall["label"], overall["detail"], overall["note"], f"commit {commit['short_sha']}"):
+    for needle in (overall["headline"], overall["detail"], overall["note"], f"commit {commit['short_sha']}"):
         _require(needle in text_all, f"{path} missing expected text: {needle!r}")
     ids = {elem.get("id"): elem for elem in root.iter() if elem.get("id")}
     _require("overall-track" in ids, f"{path} missing overall-track")

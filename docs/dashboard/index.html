@@ -49,8 +49,9 @@ python -m http.server 8000 --directory docs/dashboard</code></pre>
       <section id="overall-panel" class="overall-panel" aria-labelledby="overall-heading">
         <div class="overall-head">
           <div>
-            <p class="overall-eyebrow">Overall coverage</p>
-            <h2 id="overall-heading">Coverage manifest untracked</h2>
+            <p class="overall-eyebrow">Recompilation &amp; coverage</p>
+            <h2 id="overall-heading">Recompiled: 27,262 functions mapped</h2>
+            <p id="overall-status" class="overall-status">Coverage measurement: untracked</p>
           </div>
           <p id="overall-detail" class="overall-detail"></p>
         </div>
@@ -58,6 +59,15 @@ python -m http.server 8000 --directory docs/dashboard</code></pre>
           <div id="overall-fill" class="overall-fill"></div>
         </div>
         <p id="overall-note" class="overall-note"></p>
+      </section>
+
+      <section id="recompilation-panel" class="recompilation-panel" aria-labelledby="recompilation-heading">
+        <div class="section-head">
+          <h2 id="recompilation-heading">Recompilation snapshot</h2>
+          <p class="section-note">Verified build statistics from <code>docs/recompilation-manifest.json</code>; not a coverage percentage.</p>
+        </div>
+        <dl id="recompilation-stats" class="recompilation-stats"></dl>
+        <p id="recompilation-note" class="recompilation-note"></p>
       </section>
 
       <section class="rule-callout" aria-labelledby="rule-heading">

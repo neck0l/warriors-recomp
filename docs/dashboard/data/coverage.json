@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "3410eea7db1be5fc0d88fb25834f89f9512fbbb5",
-    "short_sha": "3410eea",
-    "date": "2026-12-18T21:46:41+01:00",
-    "ref": "main",
+    "sha": "ed5535cd2fccc65cc87e31b5091f5caeb103aa9a",
+    "short_sha": "ed5535c",
+    "date": "2026-12-18T21:46:47+01:00",
+    "ref": "docs/coverage-main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/3410eea7db1be5fc0d88fb25834f89f9512fbbb5"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/ed5535cd2fccc65cc87e31b5091f5caeb103aa9a"
   },
   "tags": {
     "latest": "v0.1.3",
@@ -27,48 +27,16 @@
     ]
   },
   "releases": {
-    "source": "github-api",
-    "latest": {
-      "tag_name": "v0.1.3",
-      "name": "v0.1.3 — Alpha / Experimental: context E, Flash prompt fixes, and auto-capture",
-      "published_at": "2026-12-18T18:03:14Z",
-      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
-      "prerelease": false,
-      "draft": false
-    },
-    "items": [
-      {
-        "tag_name": "v0.1.3",
-        "name": "v0.1.3 — Alpha / Experimental: context E, Flash prompt fixes, and auto-capture",
-        "published_at": "2026-12-18T18:03:14Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
-        "prerelease": false,
-        "draft": false
-      },
-      {
-        "tag_name": "v0.1.2",
-        "name": "v0.1.2 — Alpha / Experimental: PC prompts, HUD localization, and overlay auto-hide",
-        "published_at": "2026-12-18T17:10:56Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.2",
-        "prerelease": false,
-        "draft": false
-      },
-      {
-        "tag_name": "v0.1.1",
-        "name": "v0.1.1 — PC controls, overlay, and from-source host",
-        "published_at": "2026-12-18T15:31:15Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.1",
-        "prerelease": false,
-        "draft": false
-      }
-    ]
+    "source": "untracked",
+    "latest": null,
+    "items": []
   },
   "tracked": {
     "source": "git ls-files",
-    "file_count": 170,
-    "text_file_count": 158,
+    "file_count": 171,
+    "text_file_count": 159,
     "binary_file_count": 12,
-    "line_count": 40976,
+    "line_count": 41353,
     "modules": [
       {
         "id": "recompiler",
@@ -209,7 +177,7 @@
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
-        "line_count": 3432,
+        "line_count": 3770,
         "coverage_status": "untracked",
         "coverage": null
       },
@@ -217,10 +185,10 @@
         "id": "docs",
         "label": "Docs / repo metadata",
         "description": "README, roadmap, contributing, changelog, build and provenance docs, screenshots, licenses, and repo metadata.",
-        "file_count": 32,
-        "text_file_count": 20,
+        "file_count": 33,
+        "text_file_count": 21,
         "binary_file_count": 12,
-        "line_count": 1203,
+        "line_count": 1242,
         "coverage_status": "untracked",
         "coverage": null
       }
@@ -236,6 +204,38 @@
     "total_lines": null,
     "note": "No per-library coverage manifest is tracked. Per-module coverage is reported as untracked; file and line counts are verified from git ls-files."
   },
+  "recompilation": {
+    "manifest_path": "docs/recompilation-manifest.json",
+    "kind": "recompilation-build-stats",
+    "target": {
+      "region": "EUR",
+      "title_id": "5454009B",
+      "xbe_sha1": "1126266F440762D00303760C23990C3278025797",
+      "entry": "00347897",
+      "kernel_thunk": "0040FB20"
+    },
+    "stats": {
+      "mapped_functions": 27262,
+      "partitions": 128,
+      "seh_functions": 191,
+      "eh_continuations": 3,
+      "unimplemented_instruction_traps": 621,
+      "traps_in_text": 0,
+      "traps_in_library_sections": 621
+    },
+    "provenance": {
+      "snapshot": "v0.1.3 clean build",
+      "sources": [
+        "README.md",
+        "docs/BUILDING.md",
+        "docs/PROVENANCE.md",
+        "CHANGELOG.md"
+      ],
+      "notes": "Verified build-stats snapshot from the v0.1.3 clean build and recompiler output. Counts, addresses, and hashes only; no game code, XBE, ISO, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
+    },
+    "headline": "Recompiled: 27,262 functions mapped",
+    "not_coverage": "Recompilation build statistics, not a coverage percentage."
+  },
   "overall": {
     "status": "untracked",
     "percent": null,
@@ -243,9 +243,11 @@
     "total_lines": null,
     "modules_tracked": 0,
     "modules_total": 14,
-    "label": "Coverage manifest untracked",
-    "detail": "0 of 14 modules tracked",
-    "note": "No measured coverage manifest is committed; no percentage is shown.",
+    "label": "Coverage measurement: untracked",
+    "detail": "No measured coverage manifest committed",
+    "note": "Recompiled code exists (27,262 functions mapped); per-module measured coverage is not yet tracked. Percentage unavailable until a real manifest is committed.",
+    "recompiled_label": "Recompiled: 27,262 functions mapped",
+    "headline": "Recompiled: 27,262 functions mapped · Coverage measurement: untracked",
     "manifest_path": "docs/coverage-manifest.json",
     "manifest_tracked": false,
     "svg_path": "docs/dashboard/data/overall-progress.svg"

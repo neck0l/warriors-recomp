@@ -88,8 +88,20 @@
     if (data.overall.status === "untracked" && data.overall.percent !== null) {
       throw new Error("untracked overall coverage must not carry a percentage");
     }
-    if (typeof data.overall.label !== "string" || typeof data.overall.detail !== "string" || typeof data.overall.note !== "string") {
+    if (
+      typeof data.overall.label !== "string" ||
+      typeof data.overall.detail !== "string" ||
+      typeof data.overall.note !== "string" ||
+      typeof data.overall.recompiled_label !== "string" ||
+      typeof data.overall.headline !== "string"
+    ) {
       throw new Error("incomplete overall coverage summary");
+    }
+    if (!data.recompilation || typeof data.recompilation !== "object" || !data.recompilation.target || !data.recompilation.stats || !data.recompilation.provenance) {
+      throw new Error("missing recompilation snapshot");
+    }
+    if (typeof data.recompilation.headline !== "string" || typeof data.recompilation.not_coverage !== "string") {
+      throw new Error("incomplete recompilation snapshot");
     }
     if (typeof data.rules.stub_noop_rule !== "string" || !data.rules.stub_noop_rule) {
       throw new Error("missing stub/no-op rule");
@@ -173,7 +185,9 @@
     wrap.appendChild(makeCard({
       label: "Coverage manifest",
       value: coverage.status,
-      sub: fmt(coverage.modules_measured) + " of " + fmt(coverage.modules_total) + " modules measured",
+      sub: coverage.manifest_tracked
+        ? fmt(coverage.modules_measured) + " of " + fmt(coverage.modules_total) + " modules measured"
+        : "no measured manifest committed",
       tone: coverage.status
     }));
 
@@ -186,7 +200,8 @@
     var panel = $("overall-panel");
     panel.classList.remove("is-untracked", "is-partial", "is-complete");
     panel.classList.add("is-" + overall.status);
-    $("overall-heading").textContent = overall.label;
+    $("overall-heading").textContent = overall.recompiled_label;
+    $("overall-status").textContent = overall.label;
     $("overall-detail").textContent = overall.detail;
     $("overall-note").textContent = overall.note;
     var bar = $("overall-bar");
@@ -199,7 +214,38 @@
       var pct = Math.max(0, Math.min(100, Number(overall.percent)));
       fill.style.width = pct.toFixed(2) + "%";
     }
-    bar.setAttribute("aria-label", "Overall coverage: " + overall.label + " — " + overall.detail);
+    bar.setAttribute("aria-label", "Overall coverage: " + overall.headline + " — " + overall.detail);
+  }
+
+  function renderRecompilation(data) {
+    var recompilation = data.recompilation;
+    var target = recompilation.target;
+    var stats = recompilation.stats;
+    var provenance = recompilation.provenance;
+    var list = $("recompilation-stats");
+    clear(list);
+    var items = [
+      ["Target", target.region + " Xbox \u00b7 Title ID " + target.title_id, false],
+      ["EUR XBE SHA-1", target.xbe_sha1, true],
+      ["Entry", target.entry, false],
+      ["Kernel thunk", target.kernel_thunk, false],
+      ["Mapped functions", fmt(stats.mapped_functions), false],
+      ["Partitions", fmt(stats.partitions), false],
+      ["SEH functions", fmt(stats.seh_functions), false],
+      ["EH continuations", fmt(stats.eh_continuations), false],
+      ["Unimplemented-instruction trap sites", fmt(stats.unimplemented_instruction_traps), false],
+      ["Traps in .text", fmt(stats.traps_in_text), false],
+      ["Traps in library sections", fmt(stats.traps_in_library_sections), false]
+    ];
+    items.forEach(function (item) {
+      var wrap = el("div", "recompilation-stat" + (item[2] ? " is-wide" : ""));
+      wrap.appendChild(el("dt", null, item[0]));
+      wrap.appendChild(el("dd", null, item[1]));
+      list.appendChild(wrap);
+    });
+    var sources = Array.isArray(provenance.sources) ? provenance.sources.join(", ") : "";
+    $("recompilation-note").textContent =
+      provenance.notes + (sources ? " Sources: " + sources + "." : "");
   }
 
   function renderRules(data) {
@@ -547,7 +593,8 @@
       coverage.manifest_tracked
         ? "Coverage manifest " + coverage.manifest_path + " is tracked; " + fmt(coverage.modules_measured) + " of " + fmt(coverage.modules_total) + " modules have measured entries."
         : "No coverage manifest is tracked at " + coverage.manifest_path + "; every module is reported as untracked.",
-      "Overall coverage: " + data.overall.label + " (" + data.overall.detail + "). " + data.overall.note,
+      "Overall coverage: " + data.overall.headline + ". " + data.overall.detail + ". " + data.overall.note,
+      "Recompilation snapshot: " + data.recompilation.headline + ". " + data.recompilation.not_coverage,
       data.releases.source === "github-api"
         ? "Release metadata was read from the GitHub Releases API; git tags remain the source for released tags."
         : "GitHub release metadata is untracked for this snapshot (optional lookup unavailable or offline); released tags still come from git.",
@@ -590,6 +637,7 @@
     renderHeaderLinks(data);
     renderStatusCards(data);
     renderOverall(data);
+    renderRecompilation(data);
     renderRules(data);
     renderLegend(data);
     renderTreemap();

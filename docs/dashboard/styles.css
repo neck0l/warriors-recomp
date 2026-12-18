@@ -371,7 +371,23 @@ a.status-card:hover {
 }
 
 .overall-head h2 {
-  font-size: clamp(1.35rem, 2.6vw, 1.8rem);
+  font-size: clamp(1.3rem, 2.5vw, 1.7rem);
+}
+
+.overall-status {
+  margin: 0.2rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.overall-panel.is-partial .overall-status {
+  color: var(--accent-dark);
+}
+
+.overall-panel.is-complete .overall-status {
+  color: var(--complete);
 }
 
 .overall-detail {
@@ -416,6 +432,63 @@ a.status-card:hover {
   margin: 0.5rem 0 0;
   font-size: 0.84rem;
   color: var(--muted);
+}
+
+/* Recompilation snapshot */
+.recompilation-panel {
+  padding: 1rem 1.25rem 1.05rem;
+  background: var(--paper-alt);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--accent);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.recompilation-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.55rem 0.85rem;
+  margin: 0.65rem 0 0.5rem;
+}
+
+.recompilation-stat {
+  padding: 0.55rem 0.7rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.recompilation-stat dt {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.recompilation-stat dd {
+  margin: 0.15rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.recompilation-stat.is-wide {
+  grid-column: span 2;
+}
+
+.recompilation-note {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+@media (max-width: 520px) {
+  .recompilation-stat.is-wide {
+    grid-column: auto;
+  }
 }
 
 /* Rule callout */
