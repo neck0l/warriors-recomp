@@ -12,7 +12,7 @@
   <text x="24" y="26" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#5c6877">OVERALL COVERAGE</text>
   <text x="24" y="52" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif" font-size="22" font-weight="600" fill="#1b2430">Coverage manifest untracked</text>
   <text x="736" y="26" text-anchor="end" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="11" fill="#33404f">0 of 14 modules tracked</text>
-  <text x="736" y="46" text-anchor="end" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="10" fill="#5c6877">commit 78eb970</text>
+  <text x="736" y="46" text-anchor="end" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="10" fill="#5c6877">commit 3410eea</text>
   <rect id="overall-track" x="24" y="68" width="712" height="16" rx="8" fill="#e7e2d6" stroke="#d6d0c2"/>
   <rect id="overall-hatch" x="24" y="68" width="712" height="16" rx="8" fill="url(#overall-hatch-pattern)"/>
   <text x="24" y="99" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="10" fill="#5c6877">No measured coverage manifest is committed; no percentage is shown.</text>
