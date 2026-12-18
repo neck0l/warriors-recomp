@@ -14,7 +14,7 @@
   </tr>
 </table>
 
-**Alpha / experimental (v0.1.3).** A native Windows recompilation of *The Warriors* (original Xbox, European disc) with a keyboard and mouse layer, rewritten PC prompts, and a host built from source. Bring your own legally obtained EUR copy. Expect rough edges, visual and audio quirks, and unfinished alpha-era areas.
+**Alpha / experimental (v0.1.3).** A native Windows recompilation of *The Warriors* (original Xbox, European disc) with a keyboard and mouse layer, rewritten PC prompts, and a host built from source. Bring your own legally obtained EUR copy. Support for the North American (USA) Xbox dump is planned, not yet implemented. Expect rough edges, visual and audio quirks, and unfinished alpha-era areas.
 
 ![The Warriors title screen with the PC menus overlay](docs/media/01-title-and-menus.png)
 *Title screen (capture from the v0.1.2 build; v0.1.3 keeps the same title and menu layout). PRESS START reads PRESS ENTER. The overlay shows for 10 seconds at startup, then F4 brings it back.*

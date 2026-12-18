@@ -13,6 +13,7 @@ This document lists the remaining engineering work for The Warriors Recomp. The 
 | Audio Fixes | Not complete. |
 | 100% Code Coverage | Not complete. |
 | Native Playability | Not complete. |
+| USA game dump support | Planned; not implemented. |
 
 v0.1.3 covers boot, menus, and the Coney Island tutorial in a scripted smoke run. Full missions, minigames, long sessions, and audio by ear were not tested for that release; the known gaps are listed under [Notes and known quirks](README.md#notes-and-known-quirks).
 
@@ -64,5 +65,6 @@ Goal: full end-to-end playability of the native PC build.
 - Provide clean keyboard and mouse ergonomics, including consistent capture and release behavior and sensible defaults.
 - Reach menu parity with the console release so menus and prompts work correctly with PC input.
 - Make saves reliable: create, load, and preserve profile progress without corruption.
+- Add support for the North American (USA) Xbox game dump alongside the current EUR target: regional executable and data support, region-specific offsets and table handling, and validation against the USA dump.
 
-Status: not complete.
+Status: not complete. USA game dump support is planned and not implemented.
