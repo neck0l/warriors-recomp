@@ -144,3 +144,7 @@ Source is MIT-licensed, derived from [Matt-code-d/TheWarriorsRecomp](https://git
 ### Removing the port
 
 Delete the extracted folder. Nothing is installed to the registry or as a service; saves are in `hdd\` inside that folder. After a successful build, `compiler\` can be deleted if you do not plan to rebuild `Warriors.dll`.
+
+### Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for change scope, verification expectations, artifact hygiene, and release conventions.
