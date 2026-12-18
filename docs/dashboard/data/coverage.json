@@ -1,0 +1,335 @@
+{
+  "schema_version": 1,
+  "generated_by": "scripts/generate_coverage_dashboard.py",
+  "project": {
+    "name": "The Warriors Recomp",
+    "repo": "neck0l/warriors-recomp",
+    "repo_url": "https://github.com/neck0l/warriors-recomp",
+    "pages_url": "https://neck0l.github.io/warriors-recomp/",
+    "target": "EUR Xbox (Title ID 5454009B)",
+    "license": "MIT"
+  },
+  "commit": {
+    "sha": "77adfa01da23a387513a2a4c39c593ea98b320da",
+    "short_sha": "77adfa0",
+    "date": "2026-12-18T21:38:41+01:00",
+    "ref": "main",
+    "ref_type": "branch",
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/77adfa01da23a387513a2a4c39c593ea98b320da"
+  },
+  "tags": {
+    "latest": "v0.1.3",
+    "at_head": [],
+    "all": [
+      "v0.1.1",
+      "v0.1.2",
+      "v0.1.3"
+    ]
+  },
+  "releases": {
+    "source": "github-api",
+    "latest": {
+      "tag_name": "v0.1.3",
+      "name": "v0.1.3 — Alpha / Experimental: context E, Flash prompt fixes, and auto-capture",
+      "published_at": "2026-12-18T18:03:14Z",
+      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
+      "prerelease": false,
+      "draft": false
+    },
+    "items": [
+      {
+        "tag_name": "v0.1.3",
+        "name": "v0.1.3 — Alpha / Experimental: context E, Flash prompt fixes, and auto-capture",
+        "published_at": "2026-12-18T18:03:14Z",
+        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
+        "prerelease": false,
+        "draft": false
+      },
+      {
+        "tag_name": "v0.1.2",
+        "name": "v0.1.2 — Alpha / Experimental: PC prompts, HUD localization, and overlay auto-hide",
+        "published_at": "2026-12-18T17:10:56Z",
+        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.2",
+        "prerelease": false,
+        "draft": false
+      },
+      {
+        "tag_name": "v0.1.1",
+        "name": "v0.1.1 — PC controls, overlay, and from-source host",
+        "published_at": "2026-12-18T15:31:15Z",
+        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.1",
+        "prerelease": false,
+        "draft": false
+      }
+    ]
+  },
+  "tracked": {
+    "source": "git ls-files",
+    "file_count": 168,
+    "text_file_count": 156,
+    "binary_file_count": 12,
+    "line_count": 40289,
+    "modules": [
+      {
+        "id": "recompiler",
+        "label": "Recompiler / codegen",
+        "description": "Static x86 recompiler analysis and C++ code generation.",
+        "file_count": 8,
+        "text_file_count": 8,
+        "binary_file_count": 0,
+        "line_count": 2824,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "runtime-cpu",
+        "label": "Runtime CPU",
+        "description": "x86 context, dispatch, and freestanding headers.",
+        "file_count": 8,
+        "text_file_count": 8,
+        "binary_file_count": 0,
+        "line_count": 693,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "runtime-kernel",
+        "label": "Kernel / XBE",
+        "description": "Xbox kernel, memory, threads, file and disc I/O, crypto, and XBE headers.",
+        "file_count": 16,
+        "text_file_count": 16,
+        "binary_file_count": 0,
+        "line_count": 4856,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "runtime-gpu",
+        "label": "GPU / D3D12",
+        "description": "D3D12 backend, render thread, shaders, textures, vertices, and FSR helpers.",
+        "file_count": 19,
+        "text_file_count": 19,
+        "binary_file_count": 0,
+        "line_count": 12356,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "runtime-xdk",
+        "label": "XDK / D3D8 / HLE",
+        "description": "XDK libraries and HLE: D3D8, DirectSound, XAPI, XNet, Bink, CRT math, and DSP image.",
+        "file_count": 12,
+        "text_file_count": 12,
+        "binary_file_count": 0,
+        "line_count": 5460,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "runtime-audio",
+        "label": "Runtime audio",
+        "description": "Audio interface and XAudio2 backend.",
+        "file_count": 2,
+        "text_file_count": 2,
+        "binary_file_count": 0,
+        "line_count": 82,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "app-input",
+        "label": "App / input / core",
+        "description": "Host app lifecycle, settings, splash, handover, input, logging, and diagnostics.",
+        "file_count": 13,
+        "text_file_count": 13,
+        "binary_file_count": 0,
+        "line_count": 2782,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "game-hooks",
+        "label": "Game hooks",
+        "description": "EUR game hooks and adapters: D3D, DirectSound, timing, movies, prompts, context, draw distance, and XACT.",
+        "file_count": 9,
+        "text_file_count": 9,
+        "binary_file_count": 0,
+        "line_count": 1462,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "pc-layer",
+        "label": "PC layer / overlay",
+        "description": "Shared PC context, overlay, game info, and APU clock.",
+        "file_count": 5,
+        "text_file_count": 5,
+        "binary_file_count": 0,
+        "line_count": 355,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "sdk-harness",
+        "label": "SDK test harness",
+        "description": "Headless harness, reference renderer, null audio/backend, pad script, and compat headers.",
+        "file_count": 15,
+        "text_file_count": 15,
+        "binary_file_count": 0,
+        "line_count": 2000,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "sdk-config",
+        "label": "SDK config / templates / XDK data",
+        "description": "SDK CMake module, game template, XDK layout/signature TOML, game.toml, and build files.",
+        "file_count": 19,
+        "text_file_count": 19,
+        "binary_file_count": 0,
+        "line_count": 1621,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "tools-symbols",
+        "label": "Symbol / sync tools",
+        "description": "Symbol export, xbe2pe helper, and SDK sync tooling.",
+        "file_count": 4,
+        "text_file_count": 4,
+        "binary_file_count": 0,
+        "line_count": 1850,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "coverage-ci",
+        "label": "Coverage dashboard / CI",
+        "description": "Static coverage dashboard, deterministic generator, and GitHub Pages workflow.",
+        "file_count": 6,
+        "text_file_count": 6,
+        "binary_file_count": 0,
+        "line_count": 2736,
+        "coverage_status": "untracked",
+        "coverage": null
+      },
+      {
+        "id": "docs",
+        "label": "Docs / repo metadata",
+        "description": "README, roadmap, contributing, changelog, build and provenance docs, screenshots, licenses, and repo metadata.",
+        "file_count": 32,
+        "text_file_count": 20,
+        "binary_file_count": 12,
+        "line_count": 1212,
+        "coverage_status": "untracked",
+        "coverage": null
+      }
+    ]
+  },
+  "coverage": {
+    "manifest_path": "docs/coverage-manifest.json",
+    "manifest_tracked": false,
+    "status": "untracked",
+    "modules_measured": 0,
+    "modules_total": 14,
+    "covered_lines": null,
+    "total_lines": null,
+    "note": "No per-library coverage manifest is tracked. Per-module coverage is reported as untracked; file and line counts are verified from git ls-files."
+  },
+  "milestones": [
+    {
+      "id": "tag-v0.1.1",
+      "label": "v0.1.1",
+      "status": "released",
+      "date": "2026-12-18T16:29:52+01:00",
+      "source": "git-tag",
+      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.1",
+      "note": "Released tag."
+    },
+    {
+      "id": "tag-v0.1.2",
+      "label": "v0.1.2",
+      "status": "released",
+      "date": "2026-12-18T18:10:27+01:00",
+      "source": "git-tag",
+      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.2",
+      "note": "Released tag."
+    },
+    {
+      "id": "tag-v0.1.3",
+      "label": "v0.1.3",
+      "status": "released",
+      "date": "2026-12-18T19:02:58+01:00",
+      "source": "git-tag",
+      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
+      "note": "Latest release tag."
+    },
+    {
+      "id": "v0.1.4",
+      "label": "v0.1.4",
+      "status": "in_progress",
+      "date": null,
+      "source": "ROADMAP.md",
+      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "note": "In progress; not released."
+    },
+    {
+      "id": "exp-savestate",
+      "label": "Quick Save / Quick Load (exp/savestate)",
+      "status": "in_progress",
+      "date": null,
+      "source": "ROADMAP.md",
+      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "note": "In progress on exp/savestate; not complete."
+    },
+    {
+      "id": "graphics-rendering",
+      "label": "Graphics & Rendering",
+      "status": "not_complete",
+      "date": null,
+      "source": "ROADMAP.md",
+      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "note": "Not complete."
+    },
+    {
+      "id": "audio-fixes",
+      "label": "Audio Fixes",
+      "status": "not_complete",
+      "date": null,
+      "source": "ROADMAP.md",
+      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "note": "Not complete."
+    },
+    {
+      "id": "code-coverage",
+      "label": "100% Code Coverage",
+      "status": "not_complete",
+      "date": null,
+      "source": "ROADMAP.md",
+      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "note": "Not complete."
+    },
+    {
+      "id": "native-playability",
+      "label": "Native Playability",
+      "status": "not_complete",
+      "date": null,
+      "source": "ROADMAP.md",
+      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "note": "Not complete."
+    },
+    {
+      "id": "usa-game-dump",
+      "label": "USA game dump support",
+      "status": "not_complete",
+      "date": null,
+      "source": "ROADMAP.md",
+      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "note": "Planned; not implemented."
+    }
+  ],
+  "rules": {
+    "stub_noop_rule": "Unimplemented or partial modules are labeled partial or untracked and are never counted as complete. No dummy or empty functions, no-op shims, hardcoded return true/0 bypasses, placeholder TODOs, or mocked runtime paths are used to make builds or tests pass.",
+    "coverage_rule": "Coverage is untracked unless a committed manifest supplies measured line counts. Missing coverage is never rendered as 0% or 100%."
+  }
+}
