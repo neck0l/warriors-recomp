@@ -4,6 +4,8 @@
 
 **Roadmap:** [ROADMAP.md](ROADMAP.md) — v0.1.3 is released, v0.1.4 is in progress, and the remaining milestones are tracked there.
 
+**Coverage:** [Library & Recomp Coverage Progress](https://neck0l.github.io/warriors-recomp/) — tracked module file and line counts, commit/tag/release snapshot, and explicit `untracked` coverage status. Per-library coverage is untracked until a measured manifest is committed; see [ROADMAP.md](ROADMAP.md#library--recomp-coverage-progress).
+
 <table>
   <tr>
     <td><a href="docs/media/01-title-and-menus.png"><img src="docs/assets/thumbs/01-title-and-menus.jpg" width="150" alt="Title screen with the PC menus overlay"></a></td>
