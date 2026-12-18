@@ -273,13 +273,15 @@ void MergeKeyboardMouse(int port, Pad& p) {
     const bool wheel_up = now < g_wheel_up_until.load(std::memory_order_relaxed);
     const bool wheel_down = now < g_wheel_down_until.load(std::memory_order_relaxed);
     const bool esc_menu = now < g_esc_menu_until.load(std::memory_order_relaxed);
+    const bool gameplay = pcx::In3DGameplay();
 
-    // D-pad / Start / Back are common to menus and gameplay.
+    // D-pad / Start / Back are common to menus and gameplay. In active 3D gameplay Esc owns
+    // opening the pause/objectives/options menu; Enter must not send Start or menu A there.
     if (KeyDown(VK_UP) || wheel_up) p.buttons |= 1u << 0;
     if (KeyDown(VK_DOWN) || wheel_down) p.buttons |= 1u << 1;
     if (KeyDown(VK_LEFT)) p.buttons |= 1u << 2;
     if (KeyDown(VK_RIGHT)) p.buttons |= 1u << 3;
-    if (KeyDown(VK_RETURN) || esc_menu) p.buttons |= 1u << 4;
+    if ((KeyDown(VK_RETURN) && !gameplay) || esc_menu) p.buttons |= 1u << 4;
     if (captured && (KeyDown(VK_BACK) || KeyDown(VK_TAB))) p.buttons |= 1u << 5;
 
     static bool enter_was_down = false;
@@ -289,7 +291,7 @@ void MergeKeyboardMouse(int port, Pad& p) {
         // Enter keeps its Start bit above for title/Start prompts. Its A confirm is edge-triggered so
         // holding Enter on the title cannot auto-confirm the next menu.
         const bool enter_now = enter_raw;
-        const bool enter = enter_now && !enter_was_down;
+        const bool enter = enter_now && !enter_was_down && !gameplay;
         enter_was_down = enter_now;
         const bool space = KeyDown(VK_SPACE);
         const bool lmb = KeyDown(VK_LBUTTON);
