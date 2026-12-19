@@ -21,6 +21,7 @@
 #include "common/pc_context.h"
 #include "core/input.h"
 #include "core/log.h"
+#include "state/controller.h"
 
 namespace warriors {
 namespace {
@@ -62,12 +63,40 @@ void PcOverlay(double fps) {
         g_auto_hidden = true;
         LOGR("pc overlay: auto-hidden after %.1f s (F4 shows it again)", st.pc_overlay_seconds);
     }
-    if (!st.keyboard_controls || !st.pc_hints || g_auto_hidden) return;
     if (!dl || !font) return;
     if (ds.x < 320.0f || ds.y < 200.0f) return;
 
     const float s = std::clamp(ds.y / 900.0f, 0.8f, 2.6f);
     const float fs = std::max(13.0f, 15.0f * s);
+
+    // Savestate status toast: independent of pc_hints/auto-hide so F5/F6 feedback is always visible briefly.
+    {
+        const state::controller::Status status = state::controller::GetStatus();
+        if (state::controller::StatusIsRecent(status, state::controller::NowMs())) {
+            const std::string line = state::controller::FormatStatusLine(status);
+            if (!line.empty()) {
+                const float text_sz = fs * 0.95f;
+                const float pad_x = 12.0f * s, pad_y = 7.0f * s;
+                const float text_w = TextW(font, text_sz, line.c_str());
+                const float text_h = font->CalcTextSizeA(text_sz, FLT_MAX, 0.0f, line.c_str()).y;
+                const float w = text_w + 2.0f * pad_x;
+                const float h = text_h + 2.0f * pad_y;
+                const float x0 = (ds.x - w) * 0.5f;
+                const float y0 = 16.0f * s;
+                const ImU32 bg = IM_COL32(9, 10, 13, 210);
+                const ImU32 border = status.phase == state::controller::Phase::Error
+                                         ? IM_COL32(190, 44, 34, 230)
+                                         : (status.phase == state::controller::Phase::Saved ||
+                                            status.phase == state::controller::Phase::Loaded)
+                                               ? IM_COL32(120, 170, 110, 230)
+                                               : IM_COL32(236, 186, 64, 230);
+                dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), bg, 6.0f * s);
+                dl->AddRect(ImVec2(x0, y0), ImVec2(x0 + w, y0 + h), border, 6.0f * s, 0, 1.2f * s);
+                dl->AddText(font, text_sz, ImVec2(x0 + pad_x, y0 + pad_y), IM_COL32(240, 236, 226, 255), line.c_str());
+            }
+        }
+    }
+    if (!st.keyboard_controls || !st.pc_hints || g_auto_hidden) return;
     const bool captured = input::MouseCaptured();
     const bool lock_on = captured && Held(VK_RBUTTON);
     const bool any_move = Held('W') || Held('A') || Held('S') || Held('D');
@@ -95,6 +124,8 @@ void PcOverlay(double fps) {
             {"Tab", "Back", Held(VK_TAB)},
             {"F1", "Free Cursor", false},
             {"F4", "Hints", false},
+            {"F5", "Quick Save", false},
+            {"F6", "Quick Load", false},
         };
     } else {
         title = "PC MENUS  -  cursor free  -  F1: capture mouse for gameplay";
@@ -106,6 +137,8 @@ void PcOverlay(double fps) {
             {"Space", "Confirm", Held(VK_SPACE)},
             {"F1", "Mouse Look / Play", false},
             {"F4", "Hints", false},
+            {"F5", "Quick Save", false},
+            {"F6", "Quick Load", false},
         };
     }
 

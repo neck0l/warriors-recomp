@@ -27,6 +27,7 @@
 #include "gpu/backend.h"
 #include "image_symbols.h"
 #include "kernel/kernel.h"
+#include "state/controller.h"
 #include "xdk/dsound_host.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -128,7 +129,22 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (input::HandleWindowMessage(hwnd, msg, wp, lp)) return 0;
 
     // Host hotkeys before ImGui / game so F9 is never swallowed (D3D flip BitBlt is black — GPU path handles it).
+    if (msg == WM_KEYUP && (wp == VK_F5 || wp == VK_F6)) return 0;
     if (msg == WM_KEYDOWN) {
+        if (wp == VK_F5) {
+            if ((lp & (1 << 30)) == 0) {
+                const bool queued = state::controller::RequestQuickSave();
+                LOGI("F5: quick save requested%s", queued ? "" : " (rejected)");
+            }
+            return 0;
+        }
+        if (wp == VK_F6) {
+            if ((lp & (1 << 30)) == 0) {
+                const bool queued = state::controller::RequestQuickLoad();
+                LOGI("F6: quick load requested%s", queued ? "" : " (rejected)");
+            }
+            return 0;
+        }
         if (wp == VK_F3) {
             DumpThreads();
             return 0;
@@ -277,6 +293,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_Init(app::g_hwnd);
 
     input::Init();
+    state::controller::Init();
     if (app::kGame.window) app::kGame.window(app::g_hwnd);
     std::wstring hdd = app::Instance() > 1 ? L"hdd" + std::to_wstring(app::Instance()) : L"hdd";
     if (app::Instance())
@@ -293,6 +310,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         DispatchMessageW(&msg);
     }
     if (app::g_mode_changed) ChangeDisplaySettingsW(nullptr, 0);
+    state::controller::Shutdown();
     logx::Flush();
     kernel::Shutdown(0);
 }

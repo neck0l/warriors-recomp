@@ -184,16 +184,22 @@ void WorkerLoop(OutputState* st) {
     };
 
     auto suspend_after_abort = [&]() -> bool {
+        // Publish the suspended state before HostWorkerEnd: WaitUnwound returns as soon as HostWorkerEnd removes the
+        // participant, and a ResumeOutput immediately after WaitUnwound must see suspended/not-registered and latch
+        // resume_requested instead of observing the old registered state and returning while the worker parks.
+        {
+            std::lock_guard lk(st->mu);
+            st->suspended = true;
+            st->resume_requested = false;
+            st->worker_registered = false;
+            st->idle = true;
+            st->cv.notify_all();
+        }
         if (registered) {
             state::HostWorkerEnd(ctx);
             registered = false;
         }
         std::unique_lock lk(st->mu);
-        st->suspended = true;
-        st->resume_requested = false;
-        st->worker_registered = false;
-        st->idle = true;
-        st->cv.notify_all();
         for (;;) {
             st->cv.wait(lk, [&] { return st->stop || st->resume_requested || st->flush_requested; });
             if (st->stop) return false;
@@ -412,7 +418,9 @@ bool ResumeOutput(uint32_t timeout_ms) {
     std::unique_lock lk(st.mu);
     if (!st.started) return true;
     st.paused = false;
-    if (st.suspended) st.resume_requested = true;
+    // Sticky resume: a suspended or not-yet-registered worker must observe the request even if ResumeOutput races
+    // with the abort transition.
+    if (st.suspended || !st.worker_registered) st.resume_requested = true;
     st.cv.notify_all();
     if (!st.suspended && st.worker_registered) return true;
     return st.cv.wait_for(lk, std::chrono::milliseconds(timeout_ms),

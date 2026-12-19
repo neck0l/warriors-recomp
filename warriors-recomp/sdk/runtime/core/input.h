@@ -23,4 +23,9 @@ bool HandleWindowMessage(void* hwnd, unsigned msg, std::uintptr_t wp, std::intpt
 
 bool MouseCaptured();
 
+// Savestate load: clear pending look/wheel/E/Esc pulses and sync the menu-confirm edge to the physical Enter key so
+// a held Enter cannot fire a stale menu confirm after the load. Capture state (F1/Esc auto-capture) is left intact.
+void OnStateLoaded();
+void ClearPendingInputForLoad();  // alias for OnStateLoaded
+
 }  // namespace input
