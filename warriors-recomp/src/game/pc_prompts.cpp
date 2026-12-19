@@ -18,6 +18,8 @@
 #include "core/log.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
+#include "state/exec.h"
+#include "state/gamestate.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -889,8 +891,17 @@ void RewriteObjectField(uint32_t obj, uint32_t field, uint32_t& original, bool& 
     LogRewrite(text, out);
 }
 
+struct EActionReset {
+    bool prev;
+    EActionReset() : prev(tl_e_action) { tl_e_action = false; }
+    ~EActionReset() { tl_e_action = prev; }
+    EActionReset(const EActionReset&) = delete;
+    EActionReset& operator=(const EActionReset&) = delete;
+};
+
 template <void (*Original)(X86Context&, uint8_t*)>
 void TextWithPrompts(X86Context& ctx, uint8_t* base) {
+    state::HostOverrideScope host_override(ctx);
     if (!Enabled()) {
         Original(ctx, base);
         return;
@@ -898,13 +909,11 @@ void TextWithPrompts(X86Context& ctx, uint8_t* base) {
     const uint32_t obj = ctx.ecx;
     uint32_t orig[3] = {};
     bool changed = false;
-    const bool old_e_action = tl_e_action;
-    tl_e_action = false;
+    EActionReset e_action;
     RewriteObjectField(obj, kText, orig[0], changed);
     RewriteObjectField(obj, kTextBack, orig[1], changed);
     RewriteObjectField(obj, kShown, orig[2], changed);
     Original(ctx, base);
-    tl_e_action = old_e_action;
     if (changed) {
         W32(obj + kText, orig[0]);
         W32(obj + kTextBack, orig[1]);
@@ -915,6 +924,7 @@ void TextWithPrompts(X86Context& ctx, uint8_t* base) {
 // Front-end draw/measure runs: (string, length, ..., flags at the mapped slot).
 template <void (*Original)(X86Context&, uint8_t*), uint32_t kString, uint32_t kLength, uint32_t kFlags>
 void RunWithPrompts(X86Context& ctx, uint8_t* base) {
+    state::HostOverrideScope host_override(ctx);
     if (!Enabled()) {
         Original(ctx, base);
         return;
@@ -925,8 +935,7 @@ void RunWithPrompts(X86Context& ctx, uint8_t* base) {
     const uint32_t flags = R32(esp + kFlags);
     uint32_t new_str = 0, new_len = 0, new_flags = flags;
     bool changed = false;
-    const bool old_e_action = tl_e_action;
-    tl_e_action = false;
+    EActionReset e_action;
     if (str) {
         LogTraceRaw("run", str, len);
         const std::string raw_run = GuestString(str, len, 256);
@@ -969,14 +978,12 @@ void RunWithPrompts(X86Context& ctx, uint8_t* base) {
     }
     if (!changed) {
         Original(ctx, base);
-        tl_e_action = old_e_action;
         return;
     }
     W32(esp + kString, new_str);
     if (len != kWhole) W32(esp + kLength, new_len);
     if (new_flags != flags) W32(esp + kFlags, new_flags);
     Original(ctx, base);
-    tl_e_action = old_e_action;
     W32(esp + kString, str);
     if (len != kWhole) W32(esp + kLength, len);
     if (new_flags != flags) W32(esp + kFlags, flags);
@@ -1020,3 +1027,35 @@ X86_FUNC(sub_00096660) { RunWithPrompts<__imp__sub_00096660, 8, 0x2C, 0x18>(ctx,
 
 X86_EXTERN_FUNC(__imp__sub_000964A0);
 X86_FUNC(sub_000964A0) { RunWithPrompts<__imp__sub_000964A0, 4, 8, 0x10>(ctx, base); }  // run measure
+
+// M2 host state: guest VA copies (g_copies) become stale when guest memory rolls back, so clear them on load; the
+// pure text->text rewrite cache (g_rewrites) is memory-independent and kept. tl_e_action is per-thread transient.
+namespace {
+constexpr uint32_t kPromptModule = state::SnapshotChunkId('P', 'R', 'M', 'T');
+bool SavePrompts(std::vector<uint8_t>& out, std::string* error) {
+    return state::SaveHostModulePayload(kPromptModule, [](state::SnapshotWriter&) {}, out, error);
+}
+bool ValidatePrompts(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    (void)data;
+    if (size != 0) {
+        if (error) *error = "pc_prompts module must be empty";
+        return false;
+    }
+    return true;
+}
+bool PreparePrompts(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    return ValidatePrompts(data, size, nullptr, error);
+}
+bool RestorePrompts(const uint8_t* data, size_t size, std::string* error) {
+    if (!ValidatePrompts(data, size, nullptr, error)) return false;
+    {
+        std::lock_guard lock(g_cache_mu);
+        g_copies.clear();
+    }
+    tl_e_action = false;
+    return true;
+}
+const state::HostStateModule kPromptState = {kPromptModule, "pc-prompts", SavePrompts, ValidatePrompts, RestorePrompts,
+                                             nullptr, PreparePrompts, RestorePrompts};
+const bool kPromptRegistered = state::RegisterHostStateModule(&kPromptState);
+}  // namespace

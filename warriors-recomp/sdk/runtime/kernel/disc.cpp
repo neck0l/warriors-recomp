@@ -168,6 +168,22 @@ const Disc::Entry* Disc::Find(std::string_view path) const {
     return Find(parts);
 }
 
+const Disc::Entry* Disc::FindByIdentity(uint64_t offset, uint32_t size, bool dir, std::string_view name) const {
+    auto matches = [&](const Entry& e) {
+        return e.offset == offset && e.size == size && e.dir == dir && SameName(e.name, name);
+    };
+    if (matches(root_)) return &root_;
+    auto walk = [&](auto&& self, const Entry& folder) -> const Entry* {
+        for (const Entry& e : folder.children) {
+            if (matches(e)) return &e;
+            if (e.dir)
+                if (const Entry* hit = self(self, e)) return hit;
+        }
+        return nullptr;
+    };
+    return walk(walk, root_);
+}
+
 uint32_t Disc::Read(const Entry& file, uint64_t pos, void* out, uint32_t len) const {
     if (file.dir || pos >= file.size) return 0;
     return ReadAt(file.offset + pos, out, uint32_t(std::min<uint64_t>(len, file.size - pos)));

@@ -1,6 +1,13 @@
 #pragma once
 #include <cstdint>
+#include <string>
 #include <vector>
+
+#include "state/snapshot.h"
+
+namespace mem {
+struct GuestMemoryMap;
+}
 
 // The title's DSP effects image (XAudioDownloadEffectsImage) run on the host: the effects the image chains after the
 // voice processor, recognised by their code. Called under DirectSound's lock.
@@ -16,5 +23,10 @@ bool Loaded();
 void SetListener(const float* p);
 // frames of kBins interleaved: the voice processor's mix in, the speaker bins 0..5 out
 void Run(float* bins, uint32_t frames);
+
+// M3 savestate: effects, X memory buffers, reverb delay lines/parameters and reverb index.
+bool SaveState(state::SnapshotWriter& w, std::string* error);
+bool ValidateState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error);
+bool RestoreState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error);
 
 }  // namespace dsp

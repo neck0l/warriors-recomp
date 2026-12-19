@@ -43,6 +43,7 @@ std::atomic<bool> g_captured{false};
 bool g_auto_captured = false;  // capture was engaged automatically by focused 3D gameplay
 bool g_manual_free = false;    // Esc / F1 escape hatch: do not auto-recapture until F1/re-entering gameplay
 bool g_e_down = false, g_e_context = false;  // E press latched as context Y action vs normal B grab/throw
+bool g_enter_was_down = false;               // menu-confirm Enter edge state
 bool g_raw_registered = false;
 int g_acc_dx = 0, g_acc_dy = 0;
 float g_look_x = 0.f, g_look_y = 0.f;
@@ -134,6 +135,13 @@ void ClearPendingInput() {
     g_esc_menu_until.store(0, std::memory_order_relaxed);
     g_e_down = false;
     g_e_context = false;
+}
+
+// Edge-triggered menu confirm: a press only confirms when Enter was not already down on the previous poll.
+bool MenuEnterConfirm(bool enter_now, bool gameplay) {
+    const bool enter = enter_now && !g_enter_was_down && !gameplay;
+    g_enter_was_down = enter_now;
+    return enter;
 }
 
 void EnsureRawInput(HWND hwnd) {
@@ -284,15 +292,13 @@ void MergeKeyboardMouse(int port, Pad& p) {
     if ((KeyDown(VK_RETURN) && !gameplay) || esc_menu) p.buttons |= 1u << 4;
     if (captured && (KeyDown(VK_BACK) || KeyDown(VK_TAB))) p.buttons |= 1u << 5;
 
-    static bool enter_was_down = false;
     const bool enter_raw = KeyDown(VK_RETURN);
     if (!captured) {
         // Cursor/menu mode: Enter/Space/LMB confirm (A), Backspace/RMB/Shift back (B), wheel scrolls.
         // Enter keeps its Start bit above for title/Start prompts. Its A confirm is edge-triggered so
         // holding Enter on the title cannot auto-confirm the next menu.
         const bool enter_now = enter_raw;
-        const bool enter = enter_now && !enter_was_down && !gameplay;
-        enter_was_down = enter_now;
+        const bool enter = MenuEnterConfirm(enter_now, gameplay);
         const bool space = KeyDown(VK_SPACE);
         const bool lmb = KeyDown(VK_LBUTTON);
         const bool backspace = KeyDown(VK_BACK);
@@ -323,7 +329,7 @@ void MergeKeyboardMouse(int port, Pad& p) {
         }
         return;
     }
-    enter_was_down = enter_raw;  // keep edge state in sync while captured
+    g_enter_was_down = enter_raw;  // keep edge state in sync while captured
 
     // Captured gameplay: WASD move, mouse look, LMB attack, RMB target/lock-on.
     int16_t kx = AxisFromKeys(KeyDown('A'), KeyDown('D'));
@@ -401,6 +407,16 @@ void Init() {
 }
 
 bool MouseCaptured() { return g_captured.load(std::memory_order_relaxed); }
+
+void OnStateLoaded() {
+    std::lock_guard lock(g_lock);
+    ClearPendingInput();
+    // Sync the edge to the physical key: if Enter is still held across the load it cannot fire a stale confirm;
+    // after it is released a fresh press confirms normally. Capture/manual-free state is intentionally untouched.
+    g_enter_was_down = KeyDown(VK_RETURN);
+}
+
+void ClearPendingInputForLoad() { OnStateLoaded(); }
 
 bool HandleWindowMessage(void* hwnd_v, unsigned msg, std::uintptr_t wp, std::intptr_t lp) {
     if (!app::Get().keyboard_controls) return false;

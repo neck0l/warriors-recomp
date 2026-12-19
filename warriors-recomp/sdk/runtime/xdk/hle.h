@@ -4,6 +4,7 @@
 
 #include "image_symbols.h"
 #include "kernel/kernel.h"
+#include "state/exec.h"
 
 // Symbols are named in config/<image>.toml; the recompiler writes their addresses to image_symbols.h
 #define X86_CAT_(a, b) a##b
@@ -129,6 +130,7 @@ inline uint32_t Call(X86Context& ctx, uint32_t fn, const Map& m, std::initialize
     X86_EXTERN_FUNC(orig);                           \
     static void fn(X86Context& ctx, const A& a);     \
     X86_FUNC(guest) {                                \
+        ::state::HostOverrideScope x86_host_override(ctx); \
         fn(ctx, A{ctx});                             \
         orig(ctx, base);                             \
     }                                                \

@@ -24,6 +24,7 @@
 #include <fstream>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -36,6 +37,7 @@
 #include "core/diag.h"
 #include "core/log.h"
 #include "gpu/backend.h"
+#include "gpu/d3d12_state.h"
 #include "gpu/ext.h"
 #include "gpu/fsr_con.h"
 #include "gpu/shaders.h"
@@ -51,6 +53,7 @@ namespace gpu {
 namespace {
 
 constexpr int kFrames = 3;
+static_assert(kFrames == int(kD3d12StateFrames), "GPU state frame count mismatch");
 constexpr uint64_t kStaleFrames = 8;  // frames a target may go unused and still be read back
 constexpr uint64_t kUploadSize = 64ull << 20;
 // a draw starting with less than this left in the frame's ring waits for the GPU and starts the ring over
@@ -60,7 +63,7 @@ constexpr uint32_t kSamplerCount = 2048;
 constexpr uint32_t kRtvCount = 1024;
 constexpr uint32_t kDsvCount = 256;
 constexpr DXGI_FORMAT kBgra = DXGI_FORMAT_B8G8R8A8_UNORM;
-constexpr uint32_t kQueries = 8192;  // occlusion queries in flight, several frames of counted draws
+constexpr uint32_t kQueries = kD3d12StateQueries;  // occlusion queries in flight, several frames of counted draws
 constexpr uint32_t kNoQuery = ~0u;
 
 // F9 title-screen clip for the launcher HOME background
@@ -158,8 +161,8 @@ float4 psmain(O i) : SV_Target {
 
 // Depth is reversed in a 32 bit float buffer: 1 at the near clip, 0 at the far one, where a float keeps its finest
 // steps; a 24 bit buffer storing z / w lost the steps that told distant surfaces apart
-constexpr DXGI_FORMAT kDepthTypeless = DXGI_FORMAT_R32G8X24_TYPELESS;
-constexpr DXGI_FORMAT kDepthFormat = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+constexpr DXGI_FORMAT kDepthTypeless = kD3d12StateDepthTypeless;
+constexpr DXGI_FORMAT kDepthFormat = kD3d12StateDepthFormat;
 constexpr DXGI_FORMAT kDepthRead = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
 constexpr float kDepthFar = 0;
 
@@ -546,12 +549,6 @@ struct DrawBinds {
     uint32_t samplers = UINT32_MAX;
 };
 
-// the last targets EnsureTarget and FindTarget marked used, so target_used_ is written once a frame each
-struct UsedTarget {
-    uint32_t data = 0;
-    uint64_t frame = UINT64_MAX;
-};
-
 // a draw's shaders: what they are made from, their cache keys, the hashes Compile returned and the compiled blobs
 struct DrawShaders {
     bool prog = false;  // a vertex program, else the fixed function pipeline
@@ -591,6 +588,9 @@ public:
     void ClearReport() override { counted_.clear(); }
     // done once the list being recorded, the next fence value, has run
     void GetReport(uint32_t report) override { reports_.push_back({report, counted_, fence_value_ + 1}); }
+    bool CaptureState(state::SnapshotWriter& w, const mem::GuestMemoryMap* map, std::string* error) override;
+    bool ValidateState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) override;
+    bool RestoreState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) override;
 
     ID3D12Device* Device() override { return dev_.Get(); }
     ID3D12GraphicsCommandList* List() override { return cl_.Get(); }
@@ -786,7 +786,7 @@ private:
     bool TargetStale(uint32_t data) const;
     void ReleaseTarget(std::unordered_map<uint64_t, Target>::iterator it);
     bool CreateTargetResource(Target& t, const Surface& s);
-    bool CreateTargetView(Target& t);
+    bool CreateTargetView(Target& t, bool clear = true);
     // UploadTarget, then its step
     void UploadTarget(Target& t, const Surface& s);
     ComPtr<ID3D12Resource> CreatePixelTexture(const std::vector<uint8_t>& px, uint32_t pitch, uint32_t w, uint32_t h);
@@ -1259,8 +1259,8 @@ bool D3D12Backend::CreateTargetResource(Target& t, const Surface& s) {
                                                    IID_PPV_ARGS(&t.res)));
 }
 
-// a view from the free pool, cleared; false when the pool is empty
-bool D3D12Backend::CreateTargetView(Target& t) {
+// a view from the free pool, cleared unless restoring saved contents; false when the pool is empty
+bool D3D12Backend::CreateTargetView(Target& t, bool clear) {
     auto& pool = t.depth ? free_dsv_ : free_rtv_;
     if (pool.empty()) return false;
     t.view = pool.back();
@@ -1270,12 +1270,15 @@ bool D3D12Backend::CreateTargetView(Target& t) {
         dv.Format = kDepthFormat;
         dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
         dev_->CreateDepthStencilView(t.res.Get(), &dv, Cpu(dsv_heap_.Get(), t.view, dsv_inc_));
-        cl_->ClearDepthStencilView(Cpu(dsv_heap_.Get(), t.view, dsv_inc_),
-                                   D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, kDepthFar, 0, 0, nullptr);
+        if (clear)
+            cl_->ClearDepthStencilView(Cpu(dsv_heap_.Get(), t.view, dsv_inc_),
+                                       D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, kDepthFar, 0, 0, nullptr);
     } else {
         dev_->CreateRenderTargetView(t.res.Get(), nullptr, Cpu(rtv_heap_.Get(), t.view, rtv_inc_));
-        float black[4] = {0, 0, 0, 0};
-        cl_->ClearRenderTargetView(Cpu(rtv_heap_.Get(), t.view, rtv_inc_), black, 0, nullptr);
+        if (clear) {
+            float black[4] = {0, 0, 0, 0};
+            cl_->ClearRenderTargetView(Cpu(rtv_heap_.Get(), t.view, rtv_inc_), black, 0, nullptr);
+        }
     }
     return true;
 }
@@ -1344,11 +1347,7 @@ Target* D3D12Backend::EnsureTarget(const Surface& s, bool depth) {
 }
 
 void D3D12Backend::UpdateTargetUsed(uint32_t data) {
-    for (const UsedTarget& u : recent_used_) {
-        if (u.data == data && u.frame == frame_) return;
-    }
-    target_used_[data] = frame_;
-    recent_used_[recent_used_next_++ % recent_used_.size()] = {data, frame_};
+    if (D3d12RecordRecentTarget(recent_used_, recent_used_next_, data, frame_)) target_used_[data] = frame_;
 }
 
 bool D3D12Backend::BindTargets(const State& s) {
@@ -1872,7 +1871,10 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, ID3DBlob* vs,
     if (k.topo == uint32_t(Topology::Points)) ExpandPoints(d, k.sprite);
     ComPtr<ID3D12PipelineState> pso;
     g_perf.psos++;
-    if (FAILED(dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) LOGE("d3d12: pipeline creation failed");
+    HRESULT hr = dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso));
+    if (FAILED(hr))
+        LOGE("d3d12: pipeline creation failed hr=%08X device_removed=%08X", uint32_t(hr),
+             uint32_t(dev_->GetDeviceRemovedReason()));
     psos_[h] = pso;
     return pso.Get();
 }
@@ -3570,7 +3572,7 @@ void D3D12Backend::UploadGammaRamp() {
     constexpr uint32_t kRampBytes = 256 * 4;  // one BGRA texel per ramp entry
     ramp_dirty_ = false;
     Alloc a = Upload(kRampBytes + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
-    bool identity = true;
+    bool identity = true, zero = true;
     for (int i = 0; i < 256; i++) {
         uint8_t* p = a.cpu + i * 4;
         p[0] = ramp_[kRampBlue + i];
@@ -3579,7 +3581,8 @@ void D3D12Backend::UploadGammaRamp() {
         p[3] = 255;
         identity &= ramp_[kRampRed + i] == i && ramp_[kRampGreen + i] == i && ramp_[kRampBlue + i] == i;
     }
-    gamma_ = !identity;
+    for (int i = 0; i < 768; i++) zero &= ramp_[i] == 0;
+    gamma_ = !(identity || zero);
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_COPY_DEST);
     D3D12_TEXTURE_COPY_LOCATION dl{lut_.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
     D3D12_TEXTURE_COPY_LOCATION sl{a.res, D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
@@ -4478,6 +4481,322 @@ void D3D12Backend::Capture(Target& t, const char* tag, float mul) {
 void D3D12Backend::SetGamma(const uint8_t* ramp) {
     std::memcpy(ramp_, ramp, sizeof(ramp_));
     ramp_dirty_ = true;
+}
+
+bool D3D12Backend::CaptureState(state::SnapshotWriter& w, const mem::GuestMemoryMap* map, std::string* error) {
+    (void)map;
+    if (!dev_ || !cl_) {
+        if (error) *error = "renderer is not initialized";
+        return false;
+    }
+    Flush();
+    if (ramp_dirty_) {
+        UploadGammaRamp();
+        Flush();
+    }
+    SavedD3d12State s;
+    s.guest_w = guest_w_;
+    s.guest_h = guest_h_;
+    s.frame = frame_;
+    s.presents = presents_;
+    s.fence_value = fence_value_;
+    s.query_next = query_next_;
+    // Normalize the never-set zero ramp and identity ramps to the identity ramp; a non-identity ramp kept after
+    // Present (gamma_ false) is preserved with gamma=false.
+    D3d12NormalizeRampForSave(gamma_, ramp_, s.ramp, &s.gamma);
+    s.ramp_dirty = ramp_dirty_;
+    s.target_used.assign(target_used_.begin(), target_used_.end());
+    std::sort(s.target_used.begin(), s.target_used.end());
+    s.recent_used = recent_used_;
+    s.recent_used_next = D3d12NormalizeRecentCursor(recent_used_next_, s.recent_used.size());
+    for (size_t i = 0; i < kFrames + 1; i++) s.present_fence[i] = present_fence_[i].load();
+    s.presents_seen = presents_seen_.load();
+
+    std::vector<std::pair<uint64_t, Target*>> live;
+    for (auto& [key, t] : targets_)
+        if (t.res && t.data && !TargetStale(t.data)) live.emplace_back(key, &t);
+    std::sort(live.begin(), live.end(), [](auto& a, auto& b) { return a.first < b.first; });
+    struct PendingRaw {
+        size_t index;
+        ComPtr<ID3D12Resource> rb;
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp;
+        UINT64 bytes;
+    };
+    std::vector<PendingRaw> pending;
+    s.targets.reserve(live.size());
+    uint64_t total_raw = 0;
+    for (auto& [key, tp] : live) {
+        Target& t = *tp;
+        SavedTargetState ts;
+        ts.key = key;
+        ts.depth = t.depth;
+        ts.gw = t.gw;
+        ts.gh = t.gh;
+        ts.w = t.w;
+        ts.h = t.h;
+        ts.fmt = uint32_t(t.fmt);
+        ts.data = t.data;
+        ts.bytes = t.bytes;
+        ts.state = uint32_t(t.state);
+        ts.drawn = t.drawn;
+        ts.range = t.range;
+        ts.tag = t.tag;
+        ts.epoch = t.epoch;
+        ts.sig = t.sig;
+        ts.read = t.read;
+        if (ts.read.size() > (256u << 20)) {
+            if (error) *error = "GPU target read cache exceeds limit";
+            return false;
+        }
+        ts.desc = t.res->GetDesc();
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
+        UINT rows = 0;
+        UINT64 row_size = 0, bytes = 0;
+        dev_->GetCopyableFootprints(&ts.desc, 0, 1, 0, &fp, &rows, &row_size, &bytes);
+        uint32_t expect_raw = D3d12TargetRawBytes(ts.desc);
+        if (!bytes || bytes > kMaxSavedRawBytes || !expect_raw || bytes != expect_raw) {
+            if (error) *error = "GPU target raw readback size is invalid";
+            return false;
+        }
+        total_raw += bytes + ts.read.size();
+        if (total_raw > kMaxSavedTotalRawBytes) {
+            if (error) *error = "GPU target raw readback total exceeds limit";
+            return false;
+        }
+        ComPtr<ID3D12Resource> rb;
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_READBACK};
+        D3D12_RESOURCE_DESC bd = BufferDesc(bytes);
+        if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST,
+                                                 nullptr, IID_PPV_ARGS(&rb)))) {
+            if (error) *error = "GPU target readback buffer could not be created";
+            return false;
+        }
+        D3D12_RESOURCE_STATES saved_state = t.state;
+        Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        D3D12_TEXTURE_COPY_LOCATION dl{rb.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+        dl.PlacedFootprint = fp;
+        D3D12_TEXTURE_COPY_LOCATION sl{t.res.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
+        cl_->CopyTextureRegion(&dl, 0, 0, 0, &sl, nullptr);
+        Transition(t.res.Get(), t.state, saved_state);
+        pending.push_back({s.targets.size(), rb, fp, bytes});
+        s.targets.push_back(std::move(ts));
+    }
+    if (!pending.empty()) Flush();
+    for (auto& p : pending) {
+        uint8_t* ptr = nullptr;
+        D3D12_RANGE rr{0, size_t(p.bytes)};
+        if (FAILED(p.rb->Map(0, &rr, reinterpret_cast<void**>(&ptr)))) {
+            if (error) *error = "GPU target readback map failed";
+            return false;
+        }
+        s.targets[p.index].raw.assign(ptr, ptr + p.bytes);
+        D3D12_RANGE none{0, 0};
+        p.rb->Unmap(0, &none);
+    }
+    std::set<uint32_t> qidx;
+    for (auto& q : counted_) qidx.insert(q.index);
+    for (auto& rp : reports_)
+        for (auto& q : rp.queries) qidx.insert(q.index);
+    for (uint32_t idx : qidx) s.query_counts.emplace_back(idx, query_counts_ ? query_counts_[idx] : 0);
+    s.counted.reserve(counted_.size());
+    for (auto& q : counted_) s.counted.push_back({q.index, q.samples_per_pixel});
+    s.reports.reserve(reports_.size());
+    for (auto& rp : reports_) {
+        SavedReport sr;
+        sr.va = rp.va;
+        sr.fence = rp.fence;
+        for (auto& q : rp.queries) sr.queries.push_back({q.index, q.samples_per_pixel});
+        s.reports.push_back(std::move(sr));
+    }
+    return WriteD3d12State(w, s, error);
+}
+
+bool D3D12Backend::ValidateState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) {
+    SavedD3d12State s;
+    return ReadD3d12State(r, s, map, error);
+}
+
+bool D3D12Backend::RestoreState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) {
+    SavedD3d12State s;
+    if (!ReadD3d12State(r, s, map, error)) return false;
+    if (!dev_ || !cl_) {
+        if (error) *error = "renderer is not initialized";
+        return false;
+    }
+    const uint32_t live_frame_slot = uint32_t(frame_ % kFrames);
+    Flush();
+    size_t old_color = 0, old_depth = 0, new_color = 0, new_depth = 0;
+    for (auto& [key, t] : targets_) (t.depth ? old_depth : old_color)++;
+    for (auto& t : s.targets) (t.depth ? new_depth : new_color)++;
+    if (free_rtv_.size() + old_color < new_color || free_dsv_.size() + old_depth < new_depth) {
+        if (error) *error = "not enough target views to restore GPU targets";
+        return false;
+    }
+    // Allocate the occlusion-query resources before releasing live targets so a failure leaves live state untouched.
+    if (!s.query_counts.empty() && !EnsureQueries()) {
+        if (error) *error = "occlusion query resources are unavailable";
+        return false;
+    }
+    struct PendingTarget {
+        Target t;
+        ComPtr<ID3D12Resource> upload;
+    };
+    std::vector<PendingTarget> pending;
+    pending.reserve(s.targets.size());
+    for (auto& dto : s.targets) {
+        PendingTarget p;
+        Target& t = p.t;
+        t.depth = dto.depth;
+        t.gw = dto.gw;
+        t.gh = dto.gh;
+        t.w = dto.w;
+        t.h = dto.h;
+        t.fmt = DXGI_FORMAT(dto.fmt);
+        t.data = dto.data;
+        t.bytes = dto.bytes;
+        t.drawn = dto.drawn;
+        t.range = dto.range;
+        t.tag = dto.tag;
+        D3D12_RESOURCE_DESC desc = dto.desc;
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+        D3D12_CLEAR_VALUE cv{};
+        if (dto.depth) {
+            cv.Format = kDepthFormat;
+            cv.DepthStencil.Depth = kDepthFar;
+        } else {
+            cv.Format = DXGI_FORMAT(dto.fmt);
+        }
+        if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COPY_DEST, &cv,
+                                                 IID_PPV_ARGS(&t.res)))) {
+            if (error) *error = "GPU target resource could not be created";
+            return false;
+        }
+        D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp{};
+        UINT rows = 0;
+        UINT64 row_size = 0, bytes = 0;
+        dev_->GetCopyableFootprints(&desc, 0, 1, 0, &fp, &rows, &row_size, &bytes);
+        if (bytes != dto.raw.size()) {
+            if (error) *error = "GPU target raw upload size does not match its resource footprint";
+            return false;
+        }
+        D3D12_HEAP_PROPERTIES up{D3D12_HEAP_TYPE_UPLOAD};
+        D3D12_RESOURCE_DESC ubd = BufferDesc(bytes);
+        if (FAILED(dev_->CreateCommittedResource(&up, D3D12_HEAP_FLAG_NONE, &ubd, D3D12_RESOURCE_STATE_GENERIC_READ,
+                                                 nullptr, IID_PPV_ARGS(&p.upload)))) {
+            if (error) *error = "GPU target upload buffer could not be created";
+            return false;
+        }
+        uint8_t* ptr = nullptr;
+        if (FAILED(p.upload->Map(0, nullptr, reinterpret_cast<void**>(&ptr)))) {
+            if (error) *error = "GPU target upload buffer map failed";
+            return false;
+        }
+        std::memcpy(ptr, dto.raw.data(), dto.raw.size());
+        p.upload->Unmap(0, nullptr);
+        D3D12_TEXTURE_COPY_LOCATION dst{t.res.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
+        D3D12_TEXTURE_COPY_LOCATION src{p.upload.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+        src.PlacedFootprint = fp;
+        cl_->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+        t.state = D3D12_RESOURCE_STATE_COPY_DEST;
+        Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATES(dto.state));
+        pending.push_back(std::move(p));
+    }
+    if (!pending.empty()) Flush();
+
+    // Release old guest targets/views and clear derived caches before installing the restored targets.
+    for (auto& [key, t] : targets_) (t.depth ? free_dsv_ : free_rtv_).push_back(t.view);
+    targets_.clear();
+    target_used_.clear();
+    recent_used_ = {};
+    recent_used_next_ = 0;
+    bound_rt_ = bound_ds_ = draw_rt_ = draw_ds_ = nullptr;
+    textures_.clear();
+    pack_textures_.clear();
+    {
+        std::lock_guard lock(late_lock_);
+        late_.clear();
+    }
+    view_sets_.clear();
+    view_sets_frame_ = UINT64_MAX;
+    binds_ = {};
+    last_vsc_ = {};
+    last_vsc_gpu_ = 0;
+    last_dc_ = {};
+    last_dc_gpu_ = 0;
+    samplers_.clear();
+    smp_used_ = 0;
+    counted_.clear();
+    reports_.clear();
+    asm_ = Assembled{};
+    for (auto& f : frames_) {
+        f.srv = 0;
+        f.used = 0;
+        f.garbage.clear();
+    }
+
+    for (size_t i = 0; i < pending.size(); i++) {
+        const SavedTargetState& dto = s.targets[i];
+        Target& t = pending[i].t;
+        if (!CreateTargetView(t, false)) {
+            if (error) *error = "GPU target view could not be created";
+            return false;
+        }
+        t.epoch = DirtyEpoch(t.data);
+        t.sig = MemSig(t.data, t.bytes);
+        t.read = dto.read;
+        t.fb.Reset();
+        t.fb_state = D3D12_RESOURCE_STATE_COPY_DEST;
+        targets_[dto.key] = std::move(t);
+    }
+    for (auto& [data, frame] : s.target_used) target_used_[data] = frame;
+    recent_used_ = s.recent_used;
+    recent_used_next_ = D3d12NormalizeRecentCursor(s.recent_used_next, recent_used_.size());
+    guest_w_ = s.guest_w;
+    guest_h_ = s.guest_h;
+    frame_ = s.frame;
+    // The target uploads flushed on the frame slot live before the load. Rebind the command list to the restored
+    // frame slot so its allocator and fence bookkeeping stay paired; all earlier GPU work has completed. This must
+    // precede any gamma upload so that Flush() also submits on the restored slot.
+    uint32_t restored_slot = uint32_t(frame_ % kFrames);
+    if (restored_slot != live_frame_slot) {
+        frames_[restored_slot].alloc->Reset();
+        cl_->Reset(frames_[restored_slot].alloc.Get(), nullptr);
+    }
+    presents_ = s.presents;
+    uint64_t completed = fence_->GetCompletedValue();
+    if (s.fence_value > completed) {
+        queue_->Signal(fence_.Get(), s.fence_value);
+        WaitFence(s.fence_value);
+        completed = s.fence_value;
+    }
+    fence_value_ = std::max(s.fence_value, completed);
+    query_next_ = s.query_next;
+    presents_seen_.store(s.presents_seen);
+    for (size_t i = 0; i < kFrames + 1; i++)
+        present_fence_[i].store(i < s.present_fence.size() ? std::min(s.present_fence[i], completed) : 0);
+    counted_.reserve(s.counted.size());
+    for (auto& q : s.counted) counted_.push_back({q.index, q.samples_per_pixel});
+    for (auto& rp : s.reports) {
+        Report rep;
+        rep.va = rp.va;
+        rep.fence = rp.fence;
+        for (auto& q : rp.queries) rep.queries.push_back({q.index, q.samples_per_pixel});
+        reports_.push_back(std::move(rep));
+    }
+    for (auto& [idx, count] : s.query_counts)
+        if (idx < kQueries) const_cast<uint64_t*>(query_counts_)[idx] = count;
+    std::memcpy(ramp_, s.ramp, sizeof(ramp_));
+    ramp_dirty_ = s.ramp_dirty;
+    gamma_ = s.gamma;
+    if (gamma_) {
+        UploadGammaRamp();
+        Flush();
+    } else {
+        // gamma=false keeps the stored ramp (e.g. Present-cleared state) without uploading or applying it.
+        ramp_dirty_ = false;
+    }
+    Begin();
+    return true;
 }
 
 }  // namespace

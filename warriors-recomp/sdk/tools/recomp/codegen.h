@@ -53,6 +53,7 @@ private:
     uint32_t entry_ = 0;
     std::set<uint32_t> body_set_;
     std::set<uint32_t> labels_;
+    std::set<uint32_t> resume_points_;  // safepoint VAs emitted with labels for this function
     // cmp/test peephole
     struct Pending {
         bool valid = false;

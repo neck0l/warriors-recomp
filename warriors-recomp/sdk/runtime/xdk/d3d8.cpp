@@ -26,6 +26,9 @@
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
+#include "xdk/vblank_wait.h"
+#include "state/exec.h"
+#include "state/gamestate.h"
 
 using namespace kernel;
 
@@ -125,6 +128,7 @@ void SetSimple(uint32_t method, uint32_t v) {
 
 std::unordered_map<uint32_t, std::shared_ptr<gpu::VertexShader>> g_vs;
 std::unordered_map<uint32_t, std::shared_ptr<gpu::PixelShader>> g_ps;
+std::unordered_map<uint32_t, std::shared_ptr<gpu::PixelShader>> g_ps_made;  // library-inlined pixel shader objects
 std::array<uint32_t, 3> g_buffers{};  // front, back surfaces
 uint32_t g_buffer_count = 2;
 uint32_t g_depth = 0;
@@ -312,15 +316,21 @@ void SetFrameBuffers(const char* caller, uint32_t pp) {
 
 constexpr bool kVBlank = XDK_CDevice_VBlankCount != xdk::kUnknown && XDK_CDevice_VBlankEvent != xdk::kUnknown &&
                          XDK_CDevice_VBlankCallback != xdk::kUnknown;
+std::atomic<bool> g_vblank_started{false};
 
 // what the library's vertical blank interrupt leaves for the title: count, event, callback.
 // EUR PAL-I: 50 Hz, phase-locked to Pace via FrameClockWaitGuest (same epoch).
 void VerticalBlank(X86Context& ctx) {
+    struct ClearOnExit {
+        ~ClearOnExit() { g_vblank_started.store(false, std::memory_order_release); }
+    } clear;
     uint32_t info = mem::AllocSystem(12), shown = 0;
     LOGR("d3d: VBlank display=%u Hz (PAL sim %u, scale=%.3f), epoch locked with Pace", app::TargetDisplayHz(),
          app::kGuestRefreshHz, app::FrameTimeScale());
     for (;;) {
+        state::HostPausePoint(ctx);
         app::FrameClockWaitGuest();
+        state::HostPausePoint(ctx);
         uint32_t count = Dev(XDK_CDevice_VBlankCount) + 1, swaps = Dev(kDevSwapCount);
         SetDev(XDK_CDevice_VBlankCount, count);
         ObjectRef event = FromPointer(kDevice + XDK_CDevice_VBlankEvent);
@@ -343,6 +353,47 @@ void VerticalBlank(X86Context& ctx) {
 
 gpu::State& State() { return g_state; }
 std::recursive_mutex& Lock() { return g_lock; }
+bool VBlankWorkerStarted() { return g_vblank_started.load(std::memory_order_acquire); }
+void ResetVBlankWorker() { g_vblank_started.store(false, std::memory_order_release); }
+bool StartVBlankWorker() {
+    if (g_vblank_started.load(std::memory_order_acquire)) return true;
+    if (!kVBlank) return false;
+    g_vblank_started.store(true, std::memory_order_release);
+    if (!StartHostThread("vertical blank", VerticalBlank,
+                         [] { g_vblank_started.store(false, std::memory_order_release); })) {
+        g_vblank_started.store(false, std::memory_order_release);
+        return false;
+    }
+    return true;
+}
+
+bool GpuBackendAvailable() { return g_backend != nullptr; }
+
+bool CaptureGpuState(state::SnapshotWriter& w, std::string* error) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (!g_backend) {
+        if (error) *error = "GPU backend is not initialized";
+        return false;
+    }
+    return g_backend->CaptureState(w, nullptr, error);
+}
+
+bool ValidateGpuState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) {
+    if (!g_backend) {
+        if (error) *error = "GPU backend is not initialized";
+        return false;
+    }
+    return g_backend->ValidateState(r, map, error);
+}
+
+bool RestoreGpuState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (!g_backend) {
+        if (error) *error = "GPU backend is not initialized";
+        return false;
+    }
+    return g_backend->RestoreState(r, map, error);
+}
 
 }  // namespace d3d
 
@@ -383,9 +434,7 @@ HLE_STDCALL(Direct3D_CreateDevice, 6) {
         // notification event, signalled
         SetDev(XDK_CDevice_VBlankEvent, 0x00040000);
         SetDev(XDK_CDevice_VBlankEvent + 4, 1);
-        static bool started = false;
-        if (!started) StartHostThread("vertical blank", VerticalBlank);
-        started = true;
+        StartVBlankWorker();
     }
     ApplyDefaultStates(ctx);
     if (a[5]) W32(a[5], kDevice);
@@ -494,17 +543,9 @@ HLE_STDCALL(D3D_MakeRequestedSpace, 2) {
 }
 
 HLE_STDCALL(D3DDevice_BlockUntilVerticalBlank, 0) {
-    // Wait for the next blank (display-timed; dt hooks keep PAL game speed above 50 Hz).
-    app::NoteBlockUntilVBlank();
-    if (kVBlank) {
-        ObjectRef event = FromPointer(kDevice + XDK_CDevice_VBlankEvent);
-        // relative timeout in 100 ns units: one display frame
-        int64_t timeout = -int64_t(app::DisplayFrameUs()) * 10;
-        Wait({event}, false, timeout, false);
-    } else {
-        std::this_thread::sleep_for(std::chrono::microseconds(app::DisplayFrameUs()));
-    }
-    return 0;
+    // Wait for the next blank (display-timed; dt hooks keep PAL game speed above 50 Hz). The wait is recorded as an
+    // explicit replayable HLE host wait so a snapshot taken while a thread rests here can resume after load.
+    return BlockUntilVerticalBlankWait(ctx, int64_t(app::DisplayFrameUs()) * 1000, true);
 }
 // (status): D3DRASTER_STATUS {InVBlank, ScanLine} on the display frame clock.
 HLE_STDCALL(D3DDevice_GetRasterStatus, 1) {
@@ -1142,9 +1183,8 @@ HLE_STDCALL(D3DDevice_SetPixelShader, 1) {
         g_state.ps = it->second;
     } else if (XDK_PixelShader_Definition != xdk::kUnknown) {
         // made by library code the title inlined: the object points at its definition, handles are reused
-        static std::unordered_map<uint32_t, std::shared_ptr<gpu::PixelShader>> made;
         const void* def = HostPtr(R32(a[0] + XDK_PixelShader_Definition));
-        auto& ps = made[a[0]];
+        auto& ps = g_ps_made[a[0]];
         if (!ps || std::memcmp(ps->def, def, sizeof(ps->def))) {
             ps = std::make_shared<gpu::PixelShader>();
             ps->handle = a[0];
@@ -1259,6 +1299,11 @@ namespace {
 uint32_t g_im_prim = 0, g_im_mask = 0;  // open primitive, slots it wrote
 float g_im_attr[64];                    // 16 slots of x y z w
 std::vector<float> g_im_vertices;       // every slot per vertex
+struct MadeShader {
+    std::shared_ptr<gpu::VertexShader> from, vs;
+};
+std::map<std::pair<gpu::VertexShader*, uint32_t>, MadeShader> g_made;
+std::vector<float> g_packed;
 
 // visibility tests: depth passing pixels are counted while enabled, a report gets the count since the clear,
 // at a physical address in the first 16 MB
@@ -1272,18 +1317,13 @@ void ApplyVisibilityMethod(uint32_t m, uint32_t v) {
 
 // draws the open primitive: the slots it wrote are FLOAT4 inputs of the bound program, or of the fixed pipeline
 void EndPrimitive() {
-    struct Made {
-        std::shared_ptr<gpu::VertexShader> from, vs;
-    };
     // the render thread tells shaders apart by pointer: one object per program and slot set, the program kept alive
-    static std::map<std::pair<gpu::VertexShader*, uint32_t>, Made> made;
-    static std::vector<float> packed;
     uint32_t prim = g_im_prim, count = uint32_t(g_im_vertices.size() / 64), handle = g_state.vs_handle;
     g_im_prim = 0;
     if (!prim || !count) return;
     if (!(handle & 1) && (handle & 0xE) == 4) LOG_FIRST(1, "d3d: pretransformed immediate mode vertices are not supported");
     auto bound = g_state.vs, from = handle & 1 ? bound : nullptr;
-    Made& m = made[{from.get(), g_im_mask}];
+    MadeShader& m = g_made[{from.get(), g_im_mask}];
     if (!m.vs) {
         m.from = from;
         m.vs = std::make_shared<gpu::VertexShader>();
@@ -1297,13 +1337,13 @@ void EndPrimitive() {
                 m.vs->stream_stride[0] += 16;
             }
     }
-    packed.clear();
+    g_packed.clear();
     for (uint32_t v = 0; v < count; v++)
         for (uint32_t s = 0; s < 16; s++)
-            if (g_im_mask >> s & 1) packed.insert(packed.end(), &g_im_vertices[v * 64 + s * 4], &g_im_vertices[v * 64 + s * 4] + 4);
+            if (g_im_mask >> s & 1) g_packed.insert(g_packed.end(), &g_im_vertices[v * 64 + s * 4], &g_im_vertices[v * 64 + s * 4] + 4);
     g_state.vs = m.vs;
     g_state.vs_handle = handle | 1;
-    DrawUp(prim, count, packed.data(), m.vs->stream_stride[0]);
+    DrawUp(prim, count, g_packed.data(), m.vs->stream_stride[0]);
     g_state.vs = bound;
     g_state.vs_handle = handle;
 }
@@ -1530,3 +1570,683 @@ HLE_STDCALL(D3DDevice_End, 0) {
     SetDev(XDK_CDevice_Flags, Dev(XDK_CDevice_Flags) & ~0x1800u);
     return 0;
 }
+
+// M3 host state: the D3D8 layer's mirrored state, shader objects, buffers, scratch/up/immediate/program memory and
+// caches. The GPU chunk carries renderer resources; this module carries the D3D8-side state that feeds it.
+namespace {
+constexpr uint32_t kD3d8StateModule = state::SnapshotChunkId('D', '3', 'D', '8');
+constexpr uint32_t kD3d8StateFormat = 0x44334438u;  // "D3D8"
+constexpr uint32_t kD3d8StateVersion = 2;
+constexpr uint32_t kD3d8MaxShaderDecl = 4096;
+constexpr uint32_t kD3d8MaxShaderProgram = 65536;
+constexpr uint32_t kD3d8MaxShaderConstants = 4096;
+constexpr uint32_t kD3d8MaxImmediateFloats = 1u << 20;
+
+struct D3d8SavedState {
+    gpu::State state;
+    std::unordered_map<uint32_t, std::shared_ptr<gpu::VertexShader>> vs;
+    std::unordered_map<uint32_t, std::shared_ptr<gpu::PixelShader>> ps;
+    std::map<uint64_t, std::shared_ptr<gpu::VertexShader>> selected;
+    std::array<uint32_t, 3> buffers{};
+    uint32_t buffer_count = 2, depth = 0;
+    uint32_t scratch_push = 0, scratch_size = 0, walk = 0, push_begin = 0;
+    uint32_t up_ring = 0, up_pos = 0, up_header = 0;
+    std::array<uint32_t, 2> up_fence{};
+    uint32_t im_prim = 0, im_mask = 0;
+    std::array<float, 64> im_attr{};
+    std::vector<float> im_vertices;
+    std::array<uint32_t, 136 * 4> program_memory{};
+    uint32_t constant_register = 0, constant_component = 0;
+    bool own_constants = false;
+    uint32_t presents = 0;
+    std::array<uint64_t, 2> simple_dirty{};
+    bool simple_tracked = false;
+};
+
+void WriteD3d8VS(state::SnapshotWriter& w, const gpu::VertexShader& vs) {
+    w.U32(vs.handle);
+    w.U32(vs.program_type);
+    w.U64(vs.hash);
+    w.U32(uint32_t(vs.decl.size()));
+    for (uint32_t v : vs.decl) w.U32(v);
+    w.U32(uint32_t(vs.program.size()));
+    for (uint32_t v : vs.program) w.U32(v);
+    for (const auto& in : vs.inputs) {
+        w.I32(in.stream);
+        w.U32(in.offset);
+        w.U32(in.type);
+    }
+    for (uint32_t v : vs.stream_stride) w.U32(v);
+    w.U32(uint32_t(vs.constants.size()));
+    for (const auto& [reg, v] : vs.constants) {
+        w.U32(reg);
+        w.Raw(v.data(), 16);
+    }
+}
+
+bool ReadD3d8VS(state::SnapshotReader& r, gpu::VertexShader& vs, std::string* error) {
+    try {
+        vs = gpu::VertexShader{};
+        vs.handle = r.U32();
+        vs.program_type = r.U32();
+        vs.hash = r.U64();
+        uint32_t dn = r.U32();
+        if (dn > kD3d8MaxShaderDecl) {
+            if (error) *error = "D3D8 vertex shader declaration exceeds limit";
+            return false;
+        }
+        vs.decl.resize(dn);
+        for (uint32_t& v : vs.decl) v = r.U32();
+        uint32_t pn = r.U32();
+        if (pn > kD3d8MaxShaderProgram) {
+            if (error) *error = "D3D8 vertex shader program exceeds limit";
+            return false;
+        }
+        vs.program.resize(pn);
+        for (uint32_t& v : vs.program) v = r.U32();
+        for (auto& in : vs.inputs) {
+            in.stream = r.I32();
+            in.offset = r.U32();
+            in.type = r.U32();
+        }
+        for (uint32_t& v : vs.stream_stride) v = r.U32();
+        uint32_t cn = r.U32();
+        if (cn > kD3d8MaxShaderConstants) {
+            if (error) *error = "D3D8 vertex shader constants exceed limit";
+            return false;
+        }
+        vs.constants.resize(cn);
+        for (auto& [reg, v] : vs.constants) {
+            reg = r.U32();
+            r.Raw(v.data(), 16);
+        }
+        if (vs.program.size() % 4 != 0) {
+            if (error) *error = "D3D8 vertex shader program is not a whole number of instructions";
+            return false;
+        }
+        for (const auto& in : vs.inputs)
+            if (in.stream < -1 || in.stream > 15) {
+                if (error) *error = "D3D8 vertex shader input stream is out of range";
+                return false;
+            }
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = std::string("D3D8 vertex shader: ") + e.what();
+        return false;
+    }
+}
+
+void WriteD3d8PS(state::SnapshotWriter& w, const gpu::PixelShader& ps) {
+    w.U32(ps.handle);
+    w.Raw(ps.def, sizeof(ps.def));
+}
+
+bool ReadD3d8PS(state::SnapshotReader& r, gpu::PixelShader& ps, std::string* error) {
+    try {
+        ps = gpu::PixelShader{};
+        ps.handle = r.U32();
+        r.Raw(ps.def, sizeof(ps.def));
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = std::string("D3D8 pixel shader: ") + e.what();
+        return false;
+    }
+}
+
+void WriteD3d8VSRef(state::SnapshotWriter& w, const std::shared_ptr<gpu::VertexShader>& p,
+                    const std::unordered_map<uint32_t, std::shared_ptr<gpu::VertexShader>>& vs,
+                    const std::map<uint64_t, std::shared_ptr<gpu::VertexShader>>& selected) {
+    if (!p) {
+        w.U8(0);
+        return;
+    }
+    for (const auto& [handle, sp] : vs)
+        if (sp.get() == p.get()) {
+            w.U8(1);
+            w.U32(handle);
+            return;
+        }
+    for (const auto& [key, sp] : selected)
+        if (sp.get() == p.get()) {
+            w.U8(2);
+            w.U64(key);
+            return;
+        }
+    w.U8(3);
+    WriteD3d8VS(w, *p);
+}
+
+bool ReadD3d8VSRef(state::SnapshotReader& r, std::shared_ptr<gpu::VertexShader>& out, const D3d8SavedState& s,
+                   std::string* error) {
+    uint8_t tag = r.U8();
+    if (tag == 0) {
+        out.reset();
+        return true;
+    }
+    if (tag == 1) {
+        uint32_t handle = r.U32();
+        auto it = s.vs.find(handle);
+        if (it == s.vs.end()) {
+            if (error) *error = "D3D8 state references an unknown vertex shader";
+            return false;
+        }
+        out = it->second;
+        return true;
+    }
+    if (tag == 2) {
+        uint64_t key = r.U64();
+        auto it = s.selected.find(key);
+        if (it == s.selected.end()) {
+            if (error) *error = "D3D8 state references an unknown selected vertex shader";
+            return false;
+        }
+        out = it->second;
+        return true;
+    }
+    if (tag == 3) {
+        auto p = std::make_shared<gpu::VertexShader>();
+        if (!ReadD3d8VS(r, *p, error)) return false;
+        out = std::move(p);
+        return true;
+    }
+    if (error) *error = "D3D8 state has an invalid vertex shader reference";
+    return false;
+}
+
+void WriteD3d8PSRef(state::SnapshotWriter& w, const std::shared_ptr<gpu::PixelShader>& p,
+                    const std::unordered_map<uint32_t, std::shared_ptr<gpu::PixelShader>>& ps) {
+    if (!p) {
+        w.U8(0);
+        return;
+    }
+    for (const auto& [handle, sp] : ps)
+        if (sp.get() == p.get()) {
+            w.U8(1);
+            w.U32(handle);
+            return;
+        }
+    w.U8(2);
+    WriteD3d8PS(w, *p);
+}
+
+bool ReadD3d8PSRef(state::SnapshotReader& r, std::shared_ptr<gpu::PixelShader>& out, const D3d8SavedState& s,
+                   std::string* error) {
+    uint8_t tag = r.U8();
+    if (tag == 0) {
+        out.reset();
+        return true;
+    }
+    if (tag == 1) {
+        uint32_t handle = r.U32();
+        auto it = s.ps.find(handle);
+        if (it == s.ps.end()) {
+            if (error) *error = "D3D8 state references an unknown pixel shader";
+            return false;
+        }
+        out = it->second;
+        return true;
+    }
+    if (tag == 2) {
+        auto p = std::make_shared<gpu::PixelShader>();
+        if (!ReadD3d8PS(r, *p, error)) return false;
+        out = std::move(p);
+        return true;
+    }
+    if (error) *error = "D3D8 state has an invalid pixel shader reference";
+    return false;
+}
+
+void WriteD3d8State(state::SnapshotWriter& w) {
+    w.U32(kD3d8StateFormat);
+    w.U32(kD3d8StateVersion);
+    w.U32(uint32_t(g_vs.size()));
+    for (const auto& [handle, vs] : g_vs) {
+        w.U32(handle);
+        WriteD3d8VS(w, *vs);
+    }
+    w.U32(uint32_t(g_ps.size()));
+    for (const auto& [handle, ps] : g_ps) {
+        w.U32(handle);
+        WriteD3d8PS(w, *ps);
+    }
+    w.U32(uint32_t(g_selected.size()));
+    for (const auto& [key, vs] : g_selected) {
+        w.U64(key);
+        WriteD3d8VS(w, *vs);
+    }
+    w.Raw(g_state.simple.data(), sizeof(g_state.simple));
+    w.Raw(g_state.rs.data(), sizeof(g_state.rs));
+    w.Raw(g_state.tss.data(), sizeof(g_state.tss));
+    w.Raw(g_state.textures.data(), sizeof(g_state.textures));
+    w.Raw(g_state.palettes.data(), sizeof(g_state.palettes));
+    for (const auto& st : g_state.streams) {
+        w.U32(st.vb);
+        w.U32(st.stride);
+    }
+    w.U32(g_state.index_buffer);
+    w.U32(g_state.index_data);
+    w.U32(g_state.base_vertex);
+    w.U32(g_state.vs_handle);
+    WriteD3d8VSRef(w, g_state.vs, g_vs, g_selected);
+    WriteD3d8PSRef(w, g_state.ps, g_ps);
+    for (const gpu::Surface& sf : {g_state.rt, g_state.zs}) {
+        w.U32(sf.header);
+        w.U32(sf.data);
+        w.U32(sf.format);
+        w.U32(sf.size);
+    }
+    w.Raw(g_state.vsc.data(), sizeof(g_state.vsc));
+    w.Raw(g_state.psc.data(), sizeof(g_state.psc));
+    w.U32(g_state.viewport.x);
+    w.U32(g_state.viewport.y);
+    w.U32(g_state.viewport.w);
+    w.U32(g_state.viewport.h);
+    {
+        uint32_t minb, maxb;
+        std::memcpy(&minb, &g_state.viewport.min_z, 4);
+        std::memcpy(&maxb, &g_state.viewport.max_z, 4);
+        w.U32(minb);
+        w.U32(maxb);
+    }
+    w.U32(g_state.scissor_count);
+    w.Raw(g_state.scissors.data(), sizeof(g_state.scissors));
+    w.Raw(g_state.transforms.data(), sizeof(g_state.transforms));
+    w.Raw(g_state.material.data(), sizeof(g_state.material));
+    w.Raw(g_state.lights.data(), sizeof(g_state.lights));
+    w.U32(g_state.light_enable);
+    {
+        uint32_t ssx, ssy, zs;
+        std::memcpy(&ssx, &g_state.ss_offset_x, 4);
+        std::memcpy(&ssy, &g_state.ss_offset_y, 4);
+        std::memcpy(&zs, &g_state.zscale, 4);
+        w.U32(ssx);
+        w.U32(ssy);
+        w.U32(zs);
+    }
+    w.U8(g_own_constants ? 1 : 0);
+    w.Raw(g_buffers.data(), sizeof(g_buffers));
+    w.U32(g_buffer_count);
+    w.U32(g_depth);
+    w.U32(g_scratch_push);
+    w.U32(g_scratch_size);
+    w.U32(g_walk);
+    w.U32(g_push_begin);
+    w.U32(g_up_ring);
+    w.U32(g_up_pos);
+    w.U32(g_up_header);
+    w.Raw(g_up_fence, sizeof(g_up_fence));
+    w.U32(g_im_prim);
+    w.U32(g_im_mask);
+    w.Raw(g_im_attr, sizeof(g_im_attr));
+    w.U32(uint32_t(g_im_vertices.size()));
+    if (!g_im_vertices.empty()) w.Raw(g_im_vertices.data(), g_im_vertices.size() * sizeof(float));
+    w.Raw(g_program_memory.data(), sizeof(g_program_memory));
+    w.U32(g_constant_register);
+    w.U32(g_constant_component);
+    w.U32(g_presents.load());
+    w.Raw(gpu::g_simple_dirty.data(), sizeof(gpu::g_simple_dirty));
+    w.U8(gpu::g_simple_tracked ? 1 : 0);
+}
+
+bool ParseD3d8State(state::SnapshotReader& r, D3d8SavedState& s, std::string* error) {
+    auto fail = [&](const std::string& msg) {
+        if (error) *error = msg;
+        return false;
+    };
+    try {
+        if (r.U32() != kD3d8StateFormat) return fail("D3D8 state has an unsupported format");
+        if (r.U32() != kD3d8StateVersion) return fail("D3D8 state has an unsupported version");
+        uint32_t vs_count = r.U32();
+        if (vs_count > 65536) return fail("D3D8 vertex shader count exceeds limit");
+        for (uint32_t i = 0; i < vs_count; i++) {
+            uint32_t handle = r.U32();
+            auto vs = std::make_shared<gpu::VertexShader>();
+            if (!ReadD3d8VS(r, *vs, error)) return false;
+            if (vs->handle != handle) return fail("D3D8 state vertex shader handle mismatch");
+            if (!s.vs.emplace(handle, std::move(vs)).second) return fail("D3D8 state has a duplicate vertex shader");
+        }
+        uint32_t ps_count = r.U32();
+        if (ps_count > 65536) return fail("D3D8 pixel shader count exceeds limit");
+        for (uint32_t i = 0; i < ps_count; i++) {
+            uint32_t handle = r.U32();
+            auto ps = std::make_shared<gpu::PixelShader>();
+            if (!ReadD3d8PS(r, *ps, error)) return false;
+            if (ps->handle != handle) return fail("D3D8 state pixel shader handle mismatch");
+            if (!s.ps.emplace(handle, std::move(ps)).second) return fail("D3D8 state has a duplicate pixel shader");
+        }
+        uint32_t sel_count = r.U32();
+        if (sel_count > 65536) return fail("D3D8 selected shader count exceeds limit");
+        for (uint32_t i = 0; i < sel_count; i++) {
+            uint64_t key = r.U64();
+            auto vs = std::make_shared<gpu::VertexShader>();
+            if (!ReadD3d8VS(r, *vs, error)) return false;
+            if (!s.selected.emplace(key, std::move(vs)).second) return fail("D3D8 state has a duplicate selected shader");
+        }
+        r.Raw(s.state.simple.data(), sizeof(s.state.simple));
+        r.Raw(s.state.rs.data(), sizeof(s.state.rs));
+        r.Raw(s.state.tss.data(), sizeof(s.state.tss));
+        r.Raw(s.state.textures.data(), sizeof(s.state.textures));
+        r.Raw(s.state.palettes.data(), sizeof(s.state.palettes));
+        for (auto& st : s.state.streams) {
+            st.vb = r.U32();
+            st.stride = r.U32();
+        }
+        s.state.index_buffer = r.U32();
+        s.state.index_data = r.U32();
+        s.state.base_vertex = r.U32();
+        s.state.vs_handle = r.U32();
+        if (!ReadD3d8VSRef(r, s.state.vs, s, error)) return false;
+        if (!ReadD3d8PSRef(r, s.state.ps, s, error)) return false;
+        for (gpu::Surface* sf : {&s.state.rt, &s.state.zs}) {
+            sf->header = r.U32();
+            sf->data = r.U32();
+            sf->format = r.U32();
+            sf->size = r.U32();
+        }
+        r.Raw(s.state.vsc.data(), sizeof(s.state.vsc));
+        r.Raw(s.state.psc.data(), sizeof(s.state.psc));
+        s.state.viewport.x = r.U32();
+        s.state.viewport.y = r.U32();
+        s.state.viewport.w = r.U32();
+        s.state.viewport.h = r.U32();
+        uint32_t minz = r.U32(), maxz = r.U32();
+        std::memcpy(&s.state.viewport.min_z, &minz, 4);
+        std::memcpy(&s.state.viewport.max_z, &maxz, 4);
+        s.state.scissor_count = r.U32();
+        r.Raw(s.state.scissors.data(), sizeof(s.state.scissors));
+        r.Raw(s.state.transforms.data(), sizeof(s.state.transforms));
+        r.Raw(s.state.material.data(), sizeof(s.state.material));
+        r.Raw(s.state.lights.data(), sizeof(s.state.lights));
+        s.state.light_enable = r.U32();
+        uint32_t ssx = r.U32(), ssy = r.U32(), zs = r.U32();
+        std::memcpy(&s.state.ss_offset_x, &ssx, 4);
+        std::memcpy(&s.state.ss_offset_y, &ssy, 4);
+        std::memcpy(&s.state.zscale, &zs, 4);
+        uint8_t own = r.U8();
+        if (own > 1) return fail("D3D8 state has an invalid constant-mode flag");
+        s.own_constants = own != 0;
+        r.Raw(s.buffers.data(), sizeof(s.buffers));
+        s.buffer_count = r.U32();
+        s.depth = r.U32();
+        s.scratch_push = r.U32();
+        s.scratch_size = r.U32();
+        s.walk = r.U32();
+        s.push_begin = r.U32();
+        s.up_ring = r.U32();
+        s.up_pos = r.U32();
+        s.up_header = r.U32();
+        r.Raw(s.up_fence.data(), sizeof(s.up_fence));
+        s.im_prim = r.U32();
+        s.im_mask = r.U32();
+        r.Raw(s.im_attr.data(), sizeof(s.im_attr));
+        uint32_t iv = r.U32();
+        if (iv > kD3d8MaxImmediateFloats) return fail("D3D8 immediate vertex buffer exceeds limit");
+        s.im_vertices.resize(iv);
+        if (iv) r.Raw(s.im_vertices.data(), iv * sizeof(float));
+        r.Raw(s.program_memory.data(), sizeof(s.program_memory));
+        s.constant_register = r.U32();
+        s.constant_component = r.U32();
+        s.presents = r.U32();
+        r.Raw(s.simple_dirty.data(), sizeof(s.simple_dirty));
+        uint8_t tracked = r.U8();
+        if (tracked > 1) return fail("D3D8 state has an invalid simple-tracking flag");
+        s.simple_tracked = tracked != 0;
+        if (!r.AtEnd()) return fail("D3D8 state has trailing bytes");
+        if (s.buffer_count < 1 || s.buffer_count > 3) return fail("D3D8 state has an invalid buffer count");
+        if (s.constant_component >= 4) return fail("D3D8 state has an invalid constant component");
+        if (s.state.scissor_count > 8) return fail("D3D8 state scissor count is out of range");
+        if (s.state.light_enable & ~0xFFu) return fail("D3D8 state light enable mask is invalid");
+        if (s.im_mask & ~0xFFFFu) return fail("D3D8 state immediate vertex mask is invalid");
+        if (s.im_vertices.size() % 64 != 0) return fail("D3D8 state immediate vertex buffer is not whole vertices");
+        return true;
+    } catch (const state::SnapshotError& e) {
+        return fail(std::string("D3D8 state: ") + e.what());
+    }
+}
+
+bool ValidateD3d8Guest(const D3d8SavedState& s, const mem::GuestMemoryMap* map, std::string* error) {
+    if (!map) return true;
+    auto fail = [&](const std::string& msg) {
+        if (error) *error = msg;
+        return false;
+    };
+    auto committed = [&](uint32_t va, uint32_t size) { return mem::IsRangeCommitted(*map, va, size); };
+    auto system_has = [&](uint32_t va, uint32_t need) {
+        auto it = map->system_used.find(va);
+        return it != map->system_used.end() && it->second >= need;
+    };
+    auto contig_has = [&](uint32_t va, uint32_t need) {
+        auto it = map->contig_used.find(va);
+        return it != map->contig_used.end() && it->second >= need;
+    };
+    auto surface_header = [&](uint32_t header, const char* what, bool require_system) {
+        if (!header) return true;
+        if (require_system) {
+            if (!system_has(header, 24))
+                return fail(std::string("D3D8 state ") + what + " header is not a system allocation");
+        } else if (!committed(header, 24)) {
+            return fail(std::string("D3D8 state ") + what + " header is not committed");
+        }
+        uint32_t data = 0;
+        if (!mem::ReadU32(*map, header + 4, data))
+            return fail(std::string("D3D8 state ") + what + " header cannot be read");
+        if (!data) return fail(std::string("D3D8 state ") + what + " has no data address");
+        if (!contig_has(mem::VirtualFromPhysical(data), 4))
+            return fail(std::string("D3D8 state ") + what + " data is not a contiguous allocation");
+        return true;
+    };
+    auto surface = [&](const gpu::Surface& sf, const char* what) {
+        if (!sf.header) {
+            if (sf.data || sf.format || sf.size)
+                return fail(std::string("D3D8 state ") + what + " has surface fields without a header");
+            return true;
+        }
+        if (!committed(sf.header, 24)) return fail(std::string("D3D8 state ") + what + " header is not committed");
+        uint32_t hdr_data = 0, hdr_format = 0, hdr_size = 0;
+        if (!mem::ReadU32(*map, sf.header + 4, hdr_data) || !mem::ReadU32(*map, sf.header + 12, hdr_format) ||
+            !mem::ReadU32(*map, sf.header + 16, hdr_size))
+            return fail(std::string("D3D8 state ") + what + " header cannot be read");
+        if (sf.data != hdr_data || sf.format != hdr_format || sf.size != hdr_size)
+            return fail(std::string("D3D8 state ") + what + " fields do not match its guest header");
+        if (!sf.data) return fail(std::string("D3D8 state ") + what + " has no data address");
+        if (!sf.format || !sf.size) return fail(std::string("D3D8 state ") + what + " has an empty format or size");
+        if (!contig_has(mem::VirtualFromPhysical(sf.data), 4))
+            return fail(std::string("D3D8 state ") + what + " data is not a contiguous allocation");
+        return true;
+    };
+    if (s.scratch_push) {
+        if (!s.scratch_size || !contig_has(s.scratch_push, s.scratch_size))
+            return fail("D3D8 state scratch buffer does not match a contiguous allocation");
+    } else if (s.scratch_size) {
+        return fail("D3D8 state has a scratch size without a buffer");
+    }
+    if (s.walk && (!s.scratch_push || s.walk < s.scratch_push || s.walk > s.scratch_push + s.scratch_size))
+        return fail("D3D8 state scratch walk cursor is out of range");
+    if (s.push_begin && (!s.scratch_push || s.push_begin < s.scratch_push || s.push_begin > s.scratch_push + s.scratch_size))
+        return fail("D3D8 state push cursor is out of range");
+    if (s.up_ring) {
+        if (!contig_has(s.up_ring, 4u << 20)) return fail("D3D8 state up ring is not a contiguous allocation");
+        if (!s.up_header || !system_has(s.up_header, 20)) return fail("D3D8 state up header is not a system allocation");
+        if (s.up_pos > (4u << 20)) return fail("D3D8 state up ring position is out of range");
+    } else if (s.up_header || s.up_pos) {
+        return fail("D3D8 state has up-ring state without the ring");
+    }
+    for (uint32_t i = 0; i < s.buffer_count; i++)
+        if (!surface_header(s.buffers[i], "frame buffer", true)) return false;
+    if (!surface_header(s.depth, "depth buffer", true)) return false;
+    if (!surface(s.state.rt, "render target") || !surface(s.state.zs, "depth target")) return false;
+    for (const auto& [handle, vs] : s.vs) {
+        (void)vs;
+        if (!(handle & 1) || !system_has(handle & ~1u, 16))
+            return fail("D3D8 state vertex shader handle is not a system allocation");
+    }
+    for (const auto& [handle, ps] : s.ps) {
+        (void)ps;
+        if (!handle || !system_has(handle, 16))
+            return fail("D3D8 state pixel shader handle is not a system allocation");
+    }
+    for (uint32_t tex : s.state.textures)
+        if (tex && !committed(tex, 4)) return fail("D3D8 state texture pointer is not committed");
+    for (uint32_t pal : s.state.palettes)
+        if (pal && !committed(pal, 4)) return fail("D3D8 state palette pointer is not committed");
+    for (const auto& st : s.state.streams)
+        if (st.vb && !committed(st.vb, 4)) return fail("D3D8 state vertex buffer pointer is not committed");
+    if (s.state.index_buffer && !committed(s.state.index_buffer, 4))
+        return fail("D3D8 state index buffer pointer is not committed");
+    return true;
+}
+
+void ApplyD3d8State(D3d8SavedState&& s) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    g_state = std::move(s.state);
+    g_vs = std::move(s.vs);
+    g_ps = std::move(s.ps);
+    g_selected = std::move(s.selected);
+    g_buffers = s.buffers;
+    g_buffer_count = s.buffer_count;
+    g_depth = s.depth;
+    g_scratch_push = s.scratch_push;
+    g_scratch_size = s.scratch_size;
+    g_walk = s.walk;
+    g_push_begin = s.push_begin;
+    g_up_ring = s.up_ring;
+    g_up_pos = s.up_pos;
+    g_up_header = s.up_header;
+    g_up_fence[0] = s.up_fence[0];
+    g_up_fence[1] = s.up_fence[1];
+    g_im_prim = s.im_prim;
+    g_im_mask = s.im_mask;
+    std::memcpy(g_im_attr, s.im_attr.data(), sizeof(g_im_attr));
+    g_im_vertices = std::move(s.im_vertices);
+    g_program_memory = s.program_memory;
+    g_constant_register = s.constant_register;
+    g_constant_component = s.constant_component;
+    g_own_constants = s.own_constants;
+    g_presents.store(s.presents);
+    gpu::g_simple_dirty = s.simple_dirty;
+    gpu::g_simple_tracked = s.simple_tracked;
+    g_made.clear();
+    g_packed.clear();
+    g_ps_made.clear();
+}
+
+bool SaveD3d8State(std::vector<uint8_t>& out, std::string* error) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    return state::SaveHostModulePayload(kD3d8StateModule, [](state::SnapshotWriter& w) { WriteD3d8State(w); }, out, error);
+}
+bool ValidateD3d8State(const uint8_t* data, size_t size, const mem::GuestMemoryMap* map, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        D3d8SavedState s;
+        if (!ParseD3d8State(r, s, error)) return false;
+        return ValidateD3d8Guest(s, map, error);
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+bool PrepareD3d8State(const uint8_t* data, size_t size, const mem::GuestMemoryMap* map, std::string* error) {
+    return ValidateD3d8State(data, size, map, error);
+}
+bool CommitD3d8State(const uint8_t* data, size_t size, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        D3d8SavedState s;
+        if (!ParseD3d8State(r, s, error)) return false;
+        ApplyD3d8State(std::move(s));
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+const state::HostStateModule kD3d8State = {kD3d8StateModule, "d3d8-state", SaveD3d8State, ValidateD3d8State,
+                                           nullptr, nullptr, PrepareD3d8State, CommitD3d8State};
+const bool kD3d8StateRegistered = state::RegisterHostStateModule(&kD3d8State);
+}  // namespace
+
+// M2 host state: whether the VBlank worker was running at snapshot time. The old worker unwinds on load abort; the
+// restore resets the stale started flag and restarts the worker after the guest clock has been restored.
+namespace {
+constexpr uint32_t kD3dVBlankModule = state::SnapshotChunkId('V', 'B', 'L', 'K');
+bool SaveVBlank(std::vector<uint8_t>& out, std::string* error) {
+    return state::SaveHostModulePayload(kD3dVBlankModule, [](state::SnapshotWriter& w) { w.U8(d3d::VBlankWorkerStarted() ? 1 : 0); },
+                                        out, error);
+}
+bool ValidateVBlank(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        uint8_t started = r.U8();
+        if (started > 1 || !r.AtEnd()) {
+            if (error) *error = "vblank module payload is invalid";
+            return false;
+        }
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+std::shared_ptr<kernel::HostThreadStart> g_vblank_prepared;
+
+bool ParseVBlankStarted(const uint8_t* data, size_t size, uint8_t& started, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        started = r.U8();
+        if (started > 1 || !r.AtEnd()) {
+            if (error) *error = "vblank module payload is invalid";
+            return false;
+        }
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+bool PrepareVBlank(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    uint8_t started = 0;
+    return ParseVBlankStarted(data, size, started, error);
+}
+bool CommitVBlank(const uint8_t* data, size_t size, std::string* error) {
+    uint8_t started = 0;
+    if (!ParseVBlankStarted(data, size, started, error)) return false;
+    d3d::ResetVBlankWorker();
+    return true;
+}
+bool PrepareVBlankStart(const uint8_t* data, size_t size, std::string* error) {
+    uint8_t started = 0;
+    if (!ParseVBlankStarted(data, size, started, error)) return false;
+    if (g_vblank_prepared) kernel::CancelHostThread(g_vblank_prepared);
+    g_vblank_prepared.reset();
+    if (!started) return true;
+    if (!kVBlank) {
+        if (error) *error = "vblank worker is not supported by this build";
+        return false;
+    }
+    if (!kernel::PrepareHostThread("vertical blank", VerticalBlank, g_vblank_prepared, error,
+                                   [] { g_vblank_started.store(false, std::memory_order_release); }))
+        return false;
+    return true;
+}
+bool StartVBlankAfterRestore(std::string* error) {
+    (void)error;
+    if (g_vblank_prepared) {
+        g_vblank_started.store(true, std::memory_order_release);
+        kernel::CommitHostThread(std::move(g_vblank_prepared));
+        g_vblank_prepared.reset();
+    }
+    return true;
+}
+void CancelVBlankStart(std::string*) {
+    if (g_vblank_prepared) kernel::CancelHostThread(std::move(g_vblank_prepared));
+    g_vblank_prepared.reset();
+}
+void StopVBlank(std::string*) {
+    CancelVBlankStart(nullptr);
+    d3d::ResetVBlankWorker();
+}
+const state::HostStateModule kD3dVBlankState = {kD3dVBlankModule, "d3d-vblank", SaveVBlank, ValidateVBlank, CommitVBlank,
+                                                StartVBlankAfterRestore, PrepareVBlank, CommitVBlank, PrepareVBlankStart,
+                                                CancelVBlankStart, StopVBlank};
+const bool kD3dVBlankRegistered = state::RegisterHostStateModule(&kD3dVBlankState);
+}  // namespace

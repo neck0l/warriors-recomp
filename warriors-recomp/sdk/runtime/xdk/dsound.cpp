@@ -1,17 +1,21 @@
 // DirectSound (XDK 4831 and 5849) on a host software mixer. Buffers and streams are read from guest memory as they play.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <map>
 #include <optional>
 #include <vector>
 
 #include "app/app.h"
 #include "audio/audio.h"
+#include "state/exec.h"
+#include "state/gamestate.h"
 #include "xbe/xbe.h"
 #include "xdk/hle.h"
 #include "xdk/dsp_image.h"
@@ -118,6 +122,10 @@ constexpr uint32_t kMultipass = 31;
 constexpr uint32_t kBins = dsp::kBins;
 constexpr uint32_t kInvalidCall = 0x88780032u;  // DSERR_INVALIDCALL
 constexpr uint32_t kMaxChannels = 8;
+constexpr uint16_t kFormatPcm = 1;              // WAVE_FORMAT_PCM
+constexpr uint16_t kFormatXboxAdpcm = 0x69;     // WAVE_FORMAT_XBOX_ADPCM
+constexpr uint32_t kAdpcmBlockBytes = 36;       // per channel, 64 frames
+constexpr uint32_t kMaxRate = 384000;
 // rows of a voice's mix: its channels, then a mono 3D voice's two ears
 constexpr uint32_t kLeftEar = kMaxChannels;
 constexpr uint32_t kRightEar = kMaxChannels + 1;
@@ -309,6 +317,7 @@ std::condition_variable_any g_done_cv;
 thread_local std::vector<Done> t_flushed;  // run by the STREAM call that flushed them, once g_lock is let go
 std::atomic<int64_t> g_pumped{0};          // the last DirectSoundDoWork, steady ms
 bool g_started = false;
+std::atomic<bool> g_pump_started{false};   // host pump worker (separate from audio output lifecycle, M3)
 uint32_t g_ds = 0;
 // IDirectSound_SetMixBinHeadroom: the voice processor halves a bin per step, 1 for every bin but the last by default
 uint8_t g_bin_headroom[kBins] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -328,11 +337,11 @@ float Db(int32_t hundredths) { return hundredths <= -10000 ? 0.0f : std::pow(10.
 int32_t ClampMb(int64_t mb) { return int32_t(std::clamp<int64_t>(mb, -10000, 0)); }
 
 uint32_t FramesOf(const Voice& v, uint32_t bytes) {
-    if (v.tag == 0x69) return bytes / (36u * v.channels) * 64;  // WAVE_FORMAT_XBOX_ADPCM
+    if (v.tag == kFormatXboxAdpcm) return bytes / (kAdpcmBlockBytes * v.channels) * 64;
     return bytes / std::max<uint32_t>(v.align, 1);
 }
 uint32_t BytesOf(const Voice& v, uint32_t frames) {
-    if (v.tag == 0x69) return frames / 64 * 36 * v.channels;
+    if (v.tag == kFormatXboxAdpcm) return frames / 64 * kAdpcmBlockBytes * v.channels;
     return frames * v.align;
 }
 
@@ -382,8 +391,8 @@ const int16_t* DecodedBlock(Voice& v, int64_t at) {
 float Sample(Voice& v, uint32_t data, uint32_t f, int c) {
     c = std::min<int>(c, v.channels - 1);
     const uint8_t* p = static_cast<const uint8_t*>(HostPtr(data));
-    if (v.tag == 0x69) {
-        int64_t at = int64_t(data) + int64_t(f / 64) * 36 * v.channels;
+    if (v.tag == kFormatXboxAdpcm) {
+        int64_t at = int64_t(data) + int64_t(f / 64) * int64_t(kAdpcmBlockBytes) * v.channels;
         return DecodedBlock(v, at)[(f % 64) * v.channels + c] / 32768.0f;
     }
     if (v.bits == 8) return (p[f * v.align + c] - 128) / 128.0f;
@@ -759,7 +768,7 @@ std::vector<Lane> AudibleLanes(const Gains& from, const Gains& to, uint32_t fram
 // the voice's recent samples, the ear further from the sound reads them later
 void PushEar(Voice& v, float x) {
     v.ear[v.ear_pos % kEarLength] = x;
-    v.ear_pos++;
+    v.ear_pos = (v.ear_pos + 1) % kEarLength;  // ring cursor stays in range for state validation
 }
 float EarAt(const Voice& v, float delay) {
     float back = std::max(delay, 0.0f);
@@ -937,7 +946,7 @@ void MixVoice(Voice& v, float* bins, uint32_t frames, Voice* to) {
                 if (!(read >> c & 1)) continue;
                 float x0 = Sample(v, cursor->data, cursor->f, int(c));
                 float x1 = Sample(v, cursor->next_data, cursor->next_f, int(c));
-                if (hq && v.tag != 0x69 && cursor->f > 0) {
+                if (hq && v.tag != kFormatXboxAdpcm && cursor->f > 0) {
                     float xm1 = Sample(v, cursor->data, cursor->f - 1, int(c));
                     // next+1 may sit past the region — fall back to x1 (still better than linear).
                     float x2 = x1;
@@ -1103,35 +1112,68 @@ std::vector<Done> TakeDone() {
     return done;
 }
 
+// for a title that never calls DirectSoundDoWork: its callbacks come from here instead
+void PumpWorker(X86Context& ctx) {
+    constexpr int64_t kPumpMs = 250;
+    for (;;) {
+        state::HostPausePoint(ctx);
+        std::vector<Done> done;
+        {
+            std::unique_lock<std::recursive_mutex> lock(g_lock);
+            g_done_cv.wait_for(lock, std::chrono::milliseconds(50));
+            if (state::FastPending()) continue;
+            if (NowMs() - g_pumped < kPumpMs) continue;
+            done = TakeDone();
+        }
+        Run(ctx, done);
+    }
+}
+
+void StartPumpWorker() {
+    bool expected = false;
+    if (!g_pump_started.compare_exchange_strong(expected, true)) return;
+    bool ok = StartHostThread("dsound", PumpWorker, [] { g_pump_started.store(false, std::memory_order_release); });
+    if (!ok) g_pump_started.store(false, std::memory_order_release);
+}
+
 void Start() {
     if (g_started) return;
     g_started = true;
     audio::StartOutput(Render);
-    // for a title that never calls DirectSoundDoWork: its callbacks come from here instead
-    StartHostThread("dsound", [](X86Context& ctx) {
-        constexpr int64_t kPumpMs = 250;
-        for (;;) {
-            std::vector<Done> done;
-            {
-                std::unique_lock<std::recursive_mutex> lock(g_lock);
-                g_done_cv.wait_for(lock, std::chrono::milliseconds(50));
-                if (NowMs() - g_pumped < kPumpMs) continue;
-                done = TakeDone();
-            }
-            Run(ctx, done);
-        }
-    });
+    StartPumpWorker();
+}
+
+// The runtime plays 8/16-bit PCM (block align channels * bytes per sample) and Xbox ADPCM
+// (a 36-byte IMA block per channel: mono 36, stereo 72, ...). Keep live voices in those bounds so
+// every captured voice passes AUDIO state validation.
+bool ValidFormat(uint16_t tag, uint16_t channels, uint16_t bits, uint16_t align, uint32_t rate) {
+    if (channels < 1 || channels > kMaxChannels || rate < 1 || rate > kMaxRate) return false;
+    if (tag == kFormatPcm) {
+        if (bits != 8 && bits != 16) return false;
+        return uint32_t(align) == uint32_t(channels) * (bits / 8);
+    }
+    if (tag == kFormatXboxAdpcm) return bits == 4 && uint32_t(align) == kAdpcmBlockBytes * channels;
+    return false;
 }
 
 // WAVEFORMATEX
 void ReadFormat(Voice& v, uint32_t wfx) {
     if (!wfx) return;
     v.tag = R16(wfx);
-    v.channels = std::max<uint16_t>(R16(wfx + 2), 1);
-    v.rate = R32(wfx + 4);
-    v.align = std::max<uint16_t>(R16(wfx + 12), 1);
+    v.channels = std::clamp<uint16_t>(R16(wfx + 2), 1, kMaxChannels);
+    v.rate = std::clamp<uint32_t>(R32(wfx + 4), 1, kMaxRate);
+    v.align = R16(wfx + 12);
     v.bits = R16(wfx + 14);
-    if (v.tag != 1 && v.tag != 0x69) LOG_FIRST(8, "dsound: format tag %X not supported", v.tag);
+    if (v.tag == kFormatPcm) {
+        if (v.bits != 8 && v.bits != 16) v.bits = 16;  // mixer decodes every non-8-bit PCM as 16-bit
+        v.align = uint16_t(v.channels * (v.bits / 8));
+    } else if (v.tag == kFormatXboxAdpcm) {
+        v.bits = 4;
+        v.align = uint16_t(kAdpcmBlockBytes * v.channels);
+    } else {
+        v.align = std::max<uint16_t>(v.align, 1);
+        LOG_FIRST(8, "dsound: format tag %X not supported", v.tag);
+    }
 }
 
 // DSMIXBINS: the voice's bins and their volumes. Multipass (31) is the output-buffer send — kept off the list.
@@ -1436,7 +1478,12 @@ HLE_STDCALL(IDirectSound_CreateSoundBuffer, 4) { return NewBuffer(a[1], a[2]); }
 
 BUFFER(Release, 1) {
     if (--v.refs > 0) return uint32_t(v.refs);
-    if (v.mixin()) StopFeedersOf(v.obj);
+    if (v.mixin()) {
+        StopFeedersOf(v.obj);
+        // The mix-in is gone; clear stale links so the remaining voices still form a valid snapshot.
+        for (auto& [obj, o] : g_voices)
+            if (o.output == v.obj) o.output = 0;
+    }
     if (v.owned) mem::FreeContiguous(v.owned);
     uint32_t obj = v.obj;
     g_voices.erase(obj);
@@ -1761,7 +1808,7 @@ STREAM(Release, 1) {
 STREAM(GetInfo, 2) {
     uint32_t info = a[1];
     W32(info, 0x3);  // fixed sample size, fixed packet alignment
-    W32(info + 4, v.tag == 0x69 ? 36u * v.channels : v.align);
+    W32(info + 4, v.tag == kFormatXboxAdpcm ? kAdpcmBlockBytes * v.channels : v.align);
     W32(info + 8, 0);
     W32(info + 12, 0);
     return 0;
@@ -1893,6 +1940,14 @@ STREAM(SetI3DL2Source, 3) { return 0; }
 // After a skipped Bink movie the title may leave stream packets queued; streams mix without
 // DSBSTATUS_PLAYING, so audio keeps playing under gameplay until the queue drains.
 namespace xdk {
+// M1/M2 worker lifecycle: the pump parks at HostPausePoint and unwinds on load abort. Reset clears the stale started
+// flag after WaitUnwound; RestartPumpAfterLoad is exposed for M3 (audio output state is not restored yet).
+void DirectSoundResetPumpForRestore() { g_pump_started.store(false, std::memory_order_release); }
+bool DirectSoundRestartPumpAfterLoad() {
+    StartPumpWorker();
+    return g_pump_started.load(std::memory_order_acquire);
+}
+
 void DirectSoundSilenceAll() {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t gen = g_silence_gen.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -2018,4 +2073,611 @@ void DirectSoundGetVoiceProperties(uint32_t voice, uint32_t props) {
     W32(props + 0x48, uint32_t(v->volume_mb));
 }
 
+// M3 DirectSound state: voices, pending callbacks, listener/headroom/effect segments and DSP state.
+namespace {
+
+constexpr uint32_t kDsoundStateFormat = 0x44534E44u;  // "DSND"
+constexpr uint32_t kDsoundStateVersion = 1;
+constexpr uint32_t kAudioChunkFormat = 1;
+constexpr uint32_t kDsoundMaxVoices = 65536;
+constexpr uint32_t kDsoundMaxPackets = 65536;
+constexpr uint32_t kDsoundMaxInput = 1u << 20;
+constexpr uint32_t kDsoundMaxCurve = 64;
+constexpr uint32_t kDsoundMaxDone = 65536;
+constexpr uint32_t kDsoundMaxSegments = 65536;
+
+struct DsoundSavedState {
+    std::map<uint32_t, Voice> voices;
+    std::deque<Done> done;
+    float listener[3] = {};
+    float front[3] = {0, 0, 1};
+    float top[3] = {0, 1, 0};
+    uint32_t silence_gen = 0;
+    uint8_t bin_headroom[kBins] = {};
+    int64_t pumped = 0;
+    std::vector<Segment> effect_states;
+};
+
+void WriteAudioPart(state::SnapshotWriter& w, const std::function<void(state::SnapshotWriter&)>& fn) {
+    state::SnapshotWriter tw(0, {});
+    tw.BeginChunk(state::SnapshotChunkId('A', 'P', 'R', 'T'));
+    fn(tw);
+    tw.EndChunk();
+    state::Snapshot tmp = tw.Finish(state::Identity{}, state::AbiFingerprint{}, 1);
+    const auto& data = tmp.chunks.front().data;
+    w.U32(uint32_t(data.size()));
+    if (!data.empty()) w.Raw(data.data(), data.size());
+}
+
+bool ReadAudioPart(state::SnapshotReader& r, state::SnapshotReader& sub, std::string* error) {
+    uint32_t len = r.U32();
+    if (len > r.Remaining()) {
+        if (error) *error = "AUDIO chunk part length exceeds chunk";
+        return false;
+    }
+    sub = r.Sub(len);
+    return true;
+}
+
+bool ReadFinite(state::SnapshotReader& r, float& f, const char* what, std::string* error) {
+    r.Raw(&f, 4);
+    if (!std::isfinite(f)) {
+        if (error) *error = std::string("DirectSound state has a non-finite ") + what;
+        return false;
+    }
+    return true;
+}
+
+void WriteVoice(state::SnapshotWriter& w, const Voice& v) {
+    w.U32(v.obj);
+    w.U8(v.stream ? 1 : 0);
+    w.I32(v.refs);
+    w.U32(v.caps);
+    w.U16(v.tag);
+    w.U16(v.channels);
+    w.U16(v.bits);
+    w.U16(v.align);
+    w.U32(v.rate);
+    w.U32(v.data);
+    w.U32(v.bytes);
+    w.U32(v.loop_start);
+    w.U32(v.loop_len);
+    w.U32(v.play_start);
+    w.U32(v.play_len);
+    w.U32(v.owned);
+    uint32_t flags = 0;
+    if (v.playing) flags |= 1u << 0;
+    if (v.looping) flags |= 1u << 1;
+    if (v.paused) flags |= 1u << 2;
+    if (v.sync) flags |= 1u << 3;
+    if (v.active) flags |= 1u << 4;
+    if (v.ending) flags |= 1u << 5;
+    if (v.hold) flags |= 1u << 6;
+    if (v.flushing) flags |= 1u << 7;
+    if (v.fed) flags |= 1u << 8;
+    if (v.speakers) flags |= 1u << 9;
+    if (v.is3d) flags |= 1u << 10;
+    if (v.use_data) flags |= 1u << 11;
+    if (v.has_direction) flags |= 1u << 12;
+    if (v.has_gain) flags |= 1u << 13;
+    w.U32(flags);
+    w.Raw(&v.pos, sizeof(v.pos));
+    w.U32(v.freq);
+    w.U32(v.max_packets);
+    w.U32(v.callback);
+    w.U32(v.context);
+    w.U32(uint32_t(v.packets.size()));
+    for (const Packet& p : v.packets) {
+        w.U32(p.data);
+        w.U32(p.size);
+        w.U32(p.completed_ptr);
+        w.U32(p.status_ptr);
+        w.U32(p.context);
+        w.U32(p.used);
+    }
+    w.U32(v.output);
+    w.U32(uint32_t(v.input.size()));
+    if (!v.input.empty()) w.Raw(v.input.data(), v.input.size() * sizeof(float));
+    w.Raw(&v.send_gain, sizeof(v.send_gain));
+    w.Raw(&v.volume, sizeof(v.volume));
+    w.Raw(&v.headroom, sizeof(v.headroom));
+    w.I32(v.volume_mb);
+    w.U8(v.nbins);
+    w.Raw(v.bin, sizeof(v.bin));
+    w.Raw(v.bin_mb, sizeof(v.bin_mb));
+    w.U32(uint32_t(v.curve.size()));
+    if (!v.curve.empty()) w.Raw(v.curve.data(), v.curve.size() * sizeof(float));
+    w.U32(v.mode);
+    w.Raw(v.p, sizeof(v.p));
+    w.Raw(&v.min_dist, sizeof(v.min_dist));
+    w.Raw(&v.max_dist, sizeof(v.max_dist));
+    w.Raw(v.voice_data, sizeof(v.voice_data));
+    w.Raw(&v.gain, sizeof(v.gain));
+    w.Raw(&v.itd, sizeof(v.itd));
+    w.Raw(v.ear, sizeof(v.ear));
+    w.U32(v.ear_pos);
+    w.Raw(v.block, sizeof(v.block));
+    w.U8(v.last);
+    w.Raw(v.decoded, sizeof(v.decoded));
+    w.U32(v.silence_gen);
+    w.U32(v.eg_release_left);
+    w.Raw(&v.touch_ms, sizeof(v.touch_ms));
+}
+
+bool ReadVoice(state::SnapshotReader& r, Voice& v, const mem::GuestMemoryMap* map, std::string* error) {
+    auto fail = [&](const std::string& msg) {
+        if (error) *error = msg;
+        return false;
+    };
+    auto committed = [&](uint32_t va, uint32_t size) {
+        return !map || mem::IsRangeCommitted(*map, va, size);
+    };
+    v = Voice{};
+    v.obj = r.U32();
+    uint8_t stream = r.U8();
+    if (stream > 1) return fail("DirectSound voice has an invalid stream flag");
+    v.stream = stream != 0;
+    v.refs = r.I32();
+    if (v.refs < 0) return fail("DirectSound voice has a negative reference count");
+    v.caps = r.U32();
+    v.tag = r.U16();
+    v.channels = r.U16();
+    v.bits = r.U16();
+    v.align = r.U16();
+    v.rate = r.U32();
+    if (!ValidFormat(v.tag, v.channels, v.bits, v.align, v.rate))
+        return fail("DirectSound voice format is invalid");
+    v.data = r.U32();
+    v.bytes = r.U32();
+    v.loop_start = r.U32();
+    v.loop_len = r.U32();
+    v.play_start = r.U32();
+    v.play_len = r.U32();
+    v.owned = r.U32();
+    uint32_t flags = r.U32();
+    if (flags & ~0x3FFFu) return fail("DirectSound voice has invalid flags");
+    v.playing = flags & (1u << 0);
+    v.looping = flags & (1u << 1);
+    v.paused = flags & (1u << 2);
+    v.sync = flags & (1u << 3);
+    v.active = flags & (1u << 4);
+    v.ending = flags & (1u << 5);
+    v.hold = flags & (1u << 6);
+    v.flushing = flags & (1u << 7);
+    v.fed = flags & (1u << 8);
+    v.speakers = flags & (1u << 9);
+    v.is3d = flags & (1u << 10);
+    v.use_data = flags & (1u << 11);
+    v.has_direction = flags & (1u << 12);
+    v.has_gain = flags & (1u << 13);
+    r.Raw(&v.pos, sizeof(v.pos));
+    if (!std::isfinite(v.pos)) return fail("DirectSound voice position is not finite");
+    v.freq = r.U32();
+    v.max_packets = r.U32();
+    v.callback = r.U32();
+    v.context = r.U32();
+    uint32_t packet_count = r.U32();
+    if (packet_count > kDsoundMaxPackets) return fail("DirectSound voice packet count exceeds limit");
+    for (uint32_t i = 0; i < packet_count; i++) {
+        Packet p{};
+        p.data = r.U32();
+        p.size = r.U32();
+        p.completed_ptr = r.U32();
+        p.status_ptr = r.U32();
+        p.context = r.U32();
+        p.used = r.U32();
+        if (p.size > (1u << 30)) return fail("DirectSound packet size exceeds limit");
+        if (p.used > p.size) return fail("DirectSound packet used byte count exceeds its size");
+        if (p.size && (!p.data || !committed(p.data, p.size)))
+            return fail("DirectSound packet data is not committed in snapshot memory");
+        if (p.completed_ptr && !committed(p.completed_ptr, 4))
+            return fail("DirectSound packet completion pointer is not committed");
+        if (p.status_ptr && !committed(p.status_ptr, 4))
+            return fail("DirectSound packet status pointer is not committed");
+        v.packets.push_back(p);
+    }
+    v.output = r.U32();
+    uint32_t input_count = r.U32();
+    if (input_count > kDsoundMaxInput) return fail("DirectSound voice input buffer exceeds limit");
+    v.input.resize(input_count);
+    if (input_count) r.Raw(v.input.data(), input_count * sizeof(float));
+    for (float f : v.input)
+        if (!std::isfinite(f)) return fail("DirectSound voice input has non-finite samples");
+    if (!ReadFinite(r, v.send_gain, "send gain", error) || !ReadFinite(r, v.volume, "volume", error) ||
+        !ReadFinite(r, v.headroom, "headroom", error))
+        return false;
+    v.volume_mb = r.I32();
+    v.nbins = r.U8();
+    if (v.nbins > 8) return fail("DirectSound voice bin count is invalid");
+    r.Raw(v.bin, sizeof(v.bin));
+    for (uint8_t b : v.bin)
+        if (b >= kBins) return fail("DirectSound voice mix bin is out of range");
+    r.Raw(v.bin_mb, sizeof(v.bin_mb));
+    uint32_t curve_count = r.U32();
+    if (curve_count > kDsoundMaxCurve) return fail("DirectSound voice rolloff curve exceeds limit");
+    v.curve.resize(curve_count);
+    if (curve_count) r.Raw(v.curve.data(), curve_count * sizeof(float));
+    for (float f : v.curve)
+        if (!std::isfinite(f)) return fail("DirectSound voice rolloff curve has non-finite values");
+    v.mode = r.U32();
+    if (v.mode > 3) return fail("DirectSound voice 3D mode is invalid");
+    r.Raw(v.p, sizeof(v.p));
+    for (float f : v.p)
+        if (!std::isfinite(f)) return fail("DirectSound voice position is not finite");
+    if (!ReadFinite(r, v.min_dist, "minimum distance", error) || !ReadFinite(r, v.max_dist, "maximum distance", error))
+        return false;
+    r.Raw(v.voice_data, sizeof(v.voice_data));
+    r.Raw(&v.gain, sizeof(v.gain));
+    for (const auto& row : v.gain.bin)
+        for (float f : row)
+            if (!std::isfinite(f)) return fail("DirectSound voice gain cache has non-finite values");
+    if (!ReadFinite(r, v.itd, "interaural delay", error)) return false;
+    r.Raw(v.ear, sizeof(v.ear));
+    for (float f : v.ear)
+        if (!std::isfinite(f)) return fail("DirectSound voice ear cache has non-finite values");
+    v.ear_pos = r.U32();
+    if (v.ear_pos >= kEarLength) return fail("DirectSound voice ear cursor is out of range");
+    r.Raw(v.block, sizeof(v.block));
+    for (int64_t b : v.block)
+        if (b < -1) return fail("DirectSound voice ADPCM block cache is invalid");
+    v.last = r.U8();
+    if (v.last > 1) return fail("DirectSound voice ADPCM cache cursor is invalid");
+    r.Raw(v.decoded, sizeof(v.decoded));
+    v.silence_gen = r.U32();
+    v.eg_release_left = r.U32();
+    r.Raw(&v.touch_ms, sizeof(v.touch_ms));
+    if (!v.obj || !committed(v.obj, 4)) return fail("DirectSound voice object address is not committed");
+    if (map) {
+        auto it = map->system_used.find(v.obj);
+        if (it == map->system_used.end() || it->second < 0x40)
+            return fail("DirectSound voice object is not a system allocation");
+    }
+    if (v.bytes) {
+        if (!v.data || !committed(v.data, v.bytes))
+            return fail("DirectSound voice buffer data is not committed in snapshot memory");
+    } else if (v.data && !committed(v.data, 4)) {
+        return fail("DirectSound voice data pointer is not committed");
+    }
+    if (v.owned) {
+        if (!committed(v.owned, v.bytes ? v.bytes : 4))
+            return fail("DirectSound voice owned buffer is not committed in snapshot memory");
+        if (map) {
+            auto it = map->contig_used.find(v.owned);
+            if (it == map->contig_used.end() || it->second < (v.bytes ? v.bytes : 4))
+                return fail("DirectSound voice owned buffer is not a contiguous allocation");
+        }
+    }
+    if (uint64_t(v.loop_start) + v.loop_len > v.bytes || uint64_t(v.play_start) + v.play_len > v.bytes)
+        return fail("DirectSound voice play/loop region is out of range");
+    if (v.output && !committed(v.output, 4))
+        return fail("DirectSound voice output buffer is not committed");
+    if (v.callback && !dispatch::Find(v.callback))
+        return fail("DirectSound voice callback is not a valid guest function entry");
+    return true;
+}
+
+void WriteDsoundPart(state::SnapshotWriter& w) {
+    w.U32(kDsoundStateFormat);
+    w.U32(kDsoundStateVersion);
+    w.U32(uint32_t(g_voices.size()));
+    for (const auto& [obj, v] : g_voices) WriteVoice(w, v);
+    w.U32(uint32_t(g_done.size()));
+    for (const Done& d : g_done) {
+        w.U32(d.voice);
+        w.U32(d.callback);
+        w.U32(d.context);
+        w.U32(d.packet_context);
+        w.U32(d.status);
+    }
+    w.Raw(g_listener, sizeof(g_listener));
+    w.Raw(g_front, sizeof(g_front));
+    w.Raw(g_top, sizeof(g_top));
+    w.U32(g_silence_gen.load());
+    w.Raw(g_bin_headroom, sizeof(g_bin_headroom));
+    int64_t pumped = g_pumped.load();
+    w.Raw(&pumped, sizeof(pumped));
+    w.U32(uint32_t(g_effect_states.size()));
+    for (const Segment& s : g_effect_states) {
+        w.U32(s.at);
+        w.U32(s.bytes);
+    }
+}
+
+bool ReadDsoundPart(state::SnapshotReader& r, DsoundSavedState& s, const mem::GuestMemoryMap* map, std::string* error) {
+    auto fail = [&](const std::string& msg) {
+        if (error) *error = msg;
+        return false;
+    };
+    auto committed = [&](uint32_t va, uint32_t size) {
+        return !map || mem::IsRangeCommitted(*map, va, size);
+    };
+    try {
+        if (r.U32() != kDsoundStateFormat) return fail("DirectSound state has an unsupported format");
+        if (r.U32() != kDsoundStateVersion) return fail("DirectSound state has an unsupported version");
+        uint32_t voice_count = r.U32();
+        if (voice_count > kDsoundMaxVoices) return fail("DirectSound voice count exceeds limit");
+        for (uint32_t i = 0; i < voice_count; i++) {
+            Voice v;
+            if (!ReadVoice(r, v, map, error)) return false;
+            if (!s.voices.emplace(v.obj, std::move(v)).second)
+                return fail("DirectSound state has a duplicate voice object");
+        }
+        uint32_t done_count = r.U32();
+        if (done_count > kDsoundMaxDone) return fail("DirectSound done-callback count exceeds limit");
+        for (uint32_t i = 0; i < done_count; i++) {
+            Done d{};
+            d.voice = r.U32();
+            d.callback = r.U32();
+            d.context = r.U32();
+            d.packet_context = r.U32();
+            d.status = r.U32();
+            if (d.callback && !dispatch::Find(d.callback))
+                return fail("DirectSound done callback is not a valid guest function entry");
+            s.done.push_back(d);
+        }
+        r.Raw(s.listener, sizeof(s.listener));
+        r.Raw(s.front, sizeof(s.front));
+        r.Raw(s.top, sizeof(s.top));
+        for (float f : s.listener)
+            if (!std::isfinite(f)) return fail("DirectSound listener has non-finite values");
+        for (float f : s.front)
+            if (!std::isfinite(f)) return fail("DirectSound front vector has non-finite values");
+        for (float f : s.top)
+            if (!std::isfinite(f)) return fail("DirectSound top vector has non-finite values");
+        s.silence_gen = r.U32();
+        r.Raw(s.bin_headroom, sizeof(s.bin_headroom));
+        for (uint8_t h : s.bin_headroom)
+            if (h > 7) return fail("DirectSound mix-bin headroom is out of range");
+        r.Raw(&s.pumped, sizeof(s.pumped));
+        uint32_t seg_count = r.U32();
+        if (seg_count > kDsoundMaxSegments) return fail("DirectSound effect segment count exceeds limit");
+        for (uint32_t i = 0; i < seg_count; i++) {
+            Segment seg{};
+            seg.at = r.U32();
+            seg.bytes = r.U32();
+            if (seg.bytes && (!seg.at || !committed(seg.at, seg.bytes)))
+                return fail("DirectSound effect state segment is not committed in snapshot memory");
+            s.effect_states.push_back(seg);
+        }
+        for (const auto& [obj, v] : s.voices) {
+            if (!v.output) continue;
+            if (v.output == obj) return fail("DirectSound voice outputs to itself");
+            auto it = s.voices.find(v.output);
+            if (it == s.voices.end()) return fail("DirectSound voice output buffer is not in the snapshot");
+            if (!it->second.mixin()) return fail("DirectSound voice output buffer is not a mix-in voice");
+        }
+        if (!r.AtEnd()) return fail("DirectSound state has trailing bytes");
+        return true;
+    } catch (const state::SnapshotError& e) {
+        return fail(std::string("DirectSound state: ") + e.what());
+    }
+}
+
+void ApplyDsoundState(DsoundSavedState&& s) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    g_voices = std::move(s.voices);
+    g_done = std::move(s.done);
+    std::memcpy(g_listener, s.listener, sizeof(g_listener));
+    std::memcpy(g_front, s.front, sizeof(g_front));
+    std::memcpy(g_top, s.top, sizeof(g_top));
+    g_silence_gen.store(s.silence_gen, std::memory_order_relaxed);
+    std::memcpy(g_bin_headroom, s.bin_headroom, sizeof(g_bin_headroom));
+    g_pumped.store(s.pumped, std::memory_order_relaxed);
+    g_effect_states = std::move(s.effect_states);
+    g_silence_until.store(SilenceClock::time_point{}, std::memory_order_relaxed);
+    g_audio_watch_until.store(SilenceClock::time_point{}, std::memory_order_relaxed);
+    g_watch_play_logs.store(0, std::memory_order_relaxed);
+    g_watch_pause_logs.store(0, std::memory_order_relaxed);
+    g_watch_stop_logs.store(0, std::memory_order_relaxed);
+    g_watch_data_logs.store(0, std::memory_order_relaxed);
+    g_watch_vol_logs.store(0, std::memory_order_relaxed);
+    g_watch_eg_logs.store(0, std::memory_order_relaxed);
+    g_watch_pos_logs.store(0, std::memory_order_relaxed);
+    g_watch_3d_logs.store(0, std::memory_order_relaxed);
+    g_watch_mix_logs.store(0, std::memory_order_relaxed);
+    g_watch_out_logs.store(0, std::memory_order_relaxed);
+    t_flushed.clear();
+}
+
+}  // namespace
+
+bool SaveAudioState(state::SnapshotWriter& w, std::string* error) {
+    try {
+        std::lock_guard<std::recursive_mutex> lock(g_lock);
+        w.U32(kAudioChunkFormat);
+        WriteAudioPart(w, [](state::SnapshotWriter& p) { WriteDsoundPart(p); });
+        bool dsp_ok = false;
+        WriteAudioPart(w, [&](state::SnapshotWriter& p) { dsp_ok = dsp::SaveState(p, error); });
+        if (!dsp_ok) return false;
+        return true;
+    } catch (const std::exception& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+
+bool ValidateAudioState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) {
+    try {
+        if (r.U32() != kAudioChunkFormat) {
+            if (error) *error = "AUDIO chunk has an unsupported format";
+            return false;
+        }
+        state::SnapshotReader ds_part, dsp_part;
+        if (!ReadAudioPart(r, ds_part, error) || !ReadAudioPart(r, dsp_part, error)) return false;
+        if (!r.AtEnd()) {
+            if (error) *error = "AUDIO chunk has trailing bytes";
+            return false;
+        }
+        DsoundSavedState ds;
+        if (!ReadDsoundPart(ds_part, ds, map, error)) return false;
+        if (!dsp::ValidateState(dsp_part, map, error)) return false;
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = std::string("AUDIO chunk: ") + e.what();
+        return false;
+    }
+}
+
+bool RestoreAudioState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) {
+    try {
+        if (r.U32() != kAudioChunkFormat) {
+            if (error) *error = "AUDIO chunk has an unsupported format";
+            return false;
+        }
+        state::SnapshotReader ds_part, dsp_part;
+        if (!ReadAudioPart(r, ds_part, error) || !ReadAudioPart(r, dsp_part, error)) return false;
+        if (!r.AtEnd()) {
+            if (error) *error = "AUDIO chunk has trailing bytes";
+            return false;
+        }
+        DsoundSavedState ds;
+        if (!ReadDsoundPart(ds_part, ds, map, error)) return false;
+        state::SnapshotReader dsp_check = dsp_part;
+        if (!dsp::ValidateState(dsp_check, map, error)) return false;
+        std::lock_guard<std::recursive_mutex> lock(g_lock);
+        ApplyDsoundState(std::move(ds));
+        if (!dsp::RestoreState(dsp_part, map, error)) return false;
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = std::string("AUDIO chunk: ") + e.what();
+        return false;
+    }
+}
+
 }  // namespace xdk
+
+// M3 host state: whether the DirectSound pump worker and audio output were running at snapshot time. The pump
+// worker is prepared paused on a gate before commit and released after commit; audio output is flushed and resumed
+// after the restored voice/DSP state is committed.
+namespace {
+constexpr uint32_t kDsoundPumpModule = state::SnapshotChunkId('D', 'S', 'N', 'D');
+constexpr uint32_t kDsoundPumpPayloadFormat = 2;
+struct DsnpFlags {
+    uint8_t pump = 0;
+    uint8_t audio = 0;
+    uint32_t ds = 0;
+};
+bool ParseDsnp(const uint8_t* data, size_t size, DsnpFlags& f, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        uint32_t format = r.U32();
+        f.pump = r.U8();
+        f.audio = r.U8();
+        f.ds = r.U32();
+        if (format != kDsoundPumpPayloadFormat || f.pump > 1 || f.audio > 1 || !r.AtEnd()) {
+            if (error) *error = "dsound module payload is invalid";
+            return false;
+        }
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+bool SaveDsoundPump(std::vector<uint8_t>& out, std::string* error) {
+    return state::SaveHostModulePayload(
+        kDsoundPumpModule,
+        [](state::SnapshotWriter& w) {
+            w.U32(kDsoundPumpPayloadFormat);
+            w.U8(g_pump_started.load(std::memory_order_acquire) ? 1 : 0);
+            w.U8(g_started ? 1 : 0);
+            w.U32(g_ds);
+        },
+        out, error);
+}
+bool ValidateDsoundPump(const uint8_t* data, size_t size, const mem::GuestMemoryMap* map, std::string* error) {
+    DsnpFlags f;
+    if (!ParseDsnp(data, size, f, error)) return false;
+    if (map && f.ds) {
+        if (!mem::IsRangeCommitted(*map, f.ds, 0x40)) {
+            if (error) *error = "dsound module DirectSound object is not committed in snapshot memory";
+            return false;
+        }
+        auto it = map->system_used.find(f.ds);
+        if (it == map->system_used.end() || it->second < 0x40) {
+            if (error) *error = "dsound module DirectSound object is not a system allocation";
+            return false;
+        }
+    }
+    return true;
+}
+bool PrepareDsoundPump(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    DsnpFlags f;
+    return ParseDsnp(data, size, f, error);
+}
+bool CommitDsoundPump(const uint8_t* data, size_t size, std::string* error) {
+    DsnpFlags f;
+    if (!ParseDsnp(data, size, f, error)) return false;
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    // Restore the host-side DirectSound lifecycle flags together: a pre-DirectSoundCreate snapshot must leave
+    // g_started=false and g_ds=0 so a later DirectSoundCreate starts audio and allocates a fresh object.
+    g_pump_started.store(false, std::memory_order_release);
+    g_started = f.audio != 0;
+    g_ds = f.ds;
+    return true;
+}
+std::shared_ptr<kernel::HostThreadStart> g_dsnp_prepared;
+bool g_dsnp_restore_pump = false;
+bool g_dsnp_restore_audio = false;
+bool PrepareDsoundPumpStart(const uint8_t* data, size_t size, std::string* error) {
+    DsnpFlags f;
+    if (!ParseDsnp(data, size, f, error)) return false;
+    if (g_dsnp_prepared) kernel::CancelHostThread(g_dsnp_prepared);
+    g_dsnp_prepared.reset();
+    g_dsnp_restore_pump = f.pump != 0;
+    g_dsnp_restore_audio = f.audio != 0;
+    if (!g_dsnp_restore_pump) return true;
+    if (!kernel::PrepareHostThread("dsound", PumpWorker, g_dsnp_prepared, error,
+                                   [] { g_pump_started.store(false, std::memory_order_release); }))
+        return false;
+    return true;
+}
+bool StartDsoundPumpAfterRestore(std::string* error) {
+    if (g_dsnp_prepared) {
+        g_pump_started.store(true, std::memory_order_release);
+        kernel::CommitHostThread(std::move(g_dsnp_prepared));
+        g_dsnp_prepared.reset();
+    }
+    if (g_dsnp_restore_audio) {
+        // A fresh process restoring a snapshot where DirectSound was active has no output thread yet; start it so
+        // the restored g_started=true state is consistent with a running mixer.
+        if (!audio::OutputStarted()) audio::StartOutput(Render);
+        if (!audio::OutputStarted()) {
+            if (error) *error = "audio output could not be started for restore";
+            return false;
+        }
+        if (!audio::FlushOutputForRestore(5000)) {
+            if (error) *error = "audio output could not be flushed for restore";
+            return false;
+        }
+        if (!audio::ResumeOutput(5000)) {
+            if (error) *error = "audio output could not be resumed";
+            return false;
+        }
+    } else {
+        // Restoring a snapshot taken before DirectSound started: stop any suspended live output worker so a later
+        // DirectSoundCreate -> Start() can start audio again from a clean state.
+        audio::StopOutput();
+    }
+    return true;
+}
+void CancelDsoundPumpStart(std::string*) {
+    if (g_dsnp_prepared) kernel::CancelHostThread(std::move(g_dsnp_prepared));
+    g_dsnp_prepared.reset();
+    g_dsnp_restore_pump = g_dsnp_restore_audio = false;
+}
+void StopDsoundPump(std::string*) {
+    CancelDsoundPumpStart(nullptr);
+    g_pump_started.store(false, std::memory_order_release);
+    g_started = false;
+    // Stop (not just pause) the output worker: recovery leaves DirectSound not started, so a later
+    // DirectSoundCreate -> Start() must be able to create a fresh output thread. The caller requests abort before
+    // module stop, so a paused/active worker unwinds promptly instead of blocking here.
+    audio::StopOutput();
+}
+const state::HostStateModule kDsoundPumpState = {kDsoundPumpModule, "dsound-pump", SaveDsoundPump, ValidateDsoundPump,
+                                                 CommitDsoundPump, StartDsoundPumpAfterRestore, PrepareDsoundPump,
+                                                 CommitDsoundPump, PrepareDsoundPumpStart, CancelDsoundPumpStart,
+                                                 StopDsoundPump};
+const bool kDsoundPumpRegistered = state::RegisterHostStateModule(&kDsoundPumpState);
+}  // namespace

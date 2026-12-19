@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -20,6 +21,7 @@
 #include "core/log.h"
 #include "cpu/x86_ops.h"
 #include "kernel/kernel.h"
+#include "state/exec.h"
 
 #ifdef _WIN32
 #include <intrin.h>
@@ -53,17 +55,32 @@ namespace {
 std::vector<X86Func*> g_table;  // one slot per code byte
 std::vector<bool> g_continuation;
 uint32_t g_lo = 0, g_hi = 0;
+uint32_t g_image_lo = 0, g_image_hi = 0, g_kernel_thunk = 0;
+uint32_t g_build_stamp = 0;
 #ifdef _WIN32
 // the recompiled code's tables, exported by the game code DLL
 const X86FuncMapping* g_mappings = nullptr;
+const X86ResumeMapping* g_ranges = nullptr;
 const uint32_t* g_continuations = nullptr;
 uint32_t g_entry = 0;
 #else
 // the headless harness links them in
 const X86FuncMapping* g_mappings = X86FuncMappings;
+const X86ResumeMapping* g_ranges = X86FuncRanges;
 const uint32_t* g_continuations = X86Continuations;
 uint32_t g_entry = X86EntryPoint;
 #endif
+
+struct ResumeEntry {
+    uint32_t point, function;
+    X86Func* body;
+};
+std::vector<ResumeEntry> g_resume_table;
+uint32_t g_range_count = 0, g_function_count = 0, g_continuation_count = 0;
+bool g_ready = false;
+
+constexpr size_t kMaxTableEntries = 4u << 20;
+constexpr uint32_t kMaxCodeSpan = 64u << 20;  // 64 MB of code bytes is far beyond any real image
 
 struct Export {
     const char* name = nullptr;
@@ -79,45 +96,298 @@ constexpr uint32_t kKernelThunkBase = 0xFE000000;
 
 namespace dispatch {
 
+namespace {
+
+struct CandidateTables {
+    const X86FuncMapping* maps = nullptr;
+    const X86ResumeMapping* ranges = nullptr;
+    const uint32_t* conts = nullptr;
+    uint32_t lo = 0, hi = 0, entry = 0, image_lo = 0, image_hi = 0, kthunk = 0, stamp = 0;
+};
+
+struct ValidatedTables {
+    std::vector<X86Func*> table;
+    std::vector<bool> continuation;
+    std::vector<ResumeEntry> resume;
+    uint32_t function_count = 0, range_count = 0, continuation_count = 0;
+};
+
+// Transactional validation: every table is checked into local storage first. On rejection the committed state is
+// cleared to a clean uninitialised state so Find/FindResume never touch partial tables or stale counts.
+void ClearCommitted() {
+    g_table.clear();
+    g_continuation.clear();
+    g_resume_table.clear();
+    g_ready = false;
+    g_range_count = g_function_count = g_continuation_count = 0;
+    g_lo = g_hi = g_entry = 0;
+    g_image_lo = g_image_hi = g_kernel_thunk = g_build_stamp = 0;
+    g_mappings = nullptr;
+    g_ranges = nullptr;
+    g_continuations = nullptr;
+}
+
+bool ValidateTables(const CandidateTables& c, ValidatedTables& out) {
+    if (!c.maps || !c.ranges || !c.conts) {
+        LOGE("dispatch: generated code tables are missing");
+        return false;
+    }
+    if (c.hi <= c.lo) {
+        LOGE("dispatch: invalid code range %08X..%08X", c.lo, c.hi);
+        return false;
+    }
+    const uint64_t span = uint64_t(c.hi) - c.lo;
+    if (span > kMaxCodeSpan) {
+        LOGE("dispatch: code range %08X..%08X exceeds the %u byte limit", c.lo, c.hi, kMaxCodeSpan);
+        return false;
+    }
+    out.table.assign(size_t(span), nullptr);
+    const X86FuncMapping* m = c.maps;
+    for (; m->host; m++) {
+        if (out.function_count >= kMaxTableEntries) {
+            LOGE("dispatch: function table is not zero terminated");
+            return false;
+        }
+        if (m->guest < c.lo || m->guest >= c.hi) {
+            LOGE("dispatch: function entry %08X outside code range %08X..%08X", m->guest, c.lo, c.hi);
+            return false;
+        }
+        X86Func*& slot = out.table[m->guest - c.lo];
+        if (slot) {
+            LOGE("dispatch: duplicate function mapping for %08X", m->guest);
+            return false;
+        }
+        slot = m->host;
+        out.function_count++;
+    }
+    if (m->guest != 0) {
+        LOGE("dispatch: malformed function table terminator (guest %08X with null host)", m->guest);
+        return false;
+    }
+    uint32_t last_point = 0, last_function = 0;
+    bool first = true;
+    for (const X86ResumeMapping* r = c.ranges;; r++) {
+        if (!r->point && !r->function && !r->body) break;
+        if (out.range_count >= kMaxTableEntries) {
+            LOGE("dispatch: resume range table is not zero terminated");
+            return false;
+        }
+        if (!r->body || !r->point || !r->function) {
+            LOGE("dispatch: malformed resume range entry point=%08X function=%08X body=%p", r->point, r->function,
+                 static_cast<void*>(r->body));
+            return false;
+        }
+        if (r->function < c.lo || r->function >= c.hi || r->point < c.lo || r->point >= c.hi) {
+            LOGE("dispatch: invalid resume range entry point=%08X function=%08X body=%p", r->point, r->function,
+                 static_cast<void*>(r->body));
+            return false;
+        }
+        if (!out.table[r->function - c.lo]) {
+            LOGE("dispatch: resume range function %08X is not in the function table", r->function);
+            return false;
+        }
+        // sorted by (point, function); overlapping function bodies may own the same guest resume VA, but duplicate
+        // ownership pairs and out-of-order entries are rejected
+        if (!first && (r->point < last_point || (r->point == last_point && r->function <= last_function))) {
+            LOGE("dispatch: resume range table is not strictly sorted at point=%08X function=%08X", r->point, r->function);
+            return false;
+        }
+        first = false;
+        last_point = r->point;
+        last_function = r->function;
+        out.resume.push_back({r->point, r->function, r->body});
+        out.range_count++;
+    }
+    out.continuation.assign(size_t(span), false);
+    for (const uint32_t* p = c.conts; *p; p++) {
+        if (out.continuation_count >= kMaxTableEntries) {
+            LOGE("dispatch: continuation table is not zero terminated");
+            return false;
+        }
+        uint32_t va = *p;
+        if (va < c.lo || va >= c.hi) {
+            LOGE("dispatch: continuation %08X outside code range %08X..%08X", va, c.lo, c.hi);
+            return false;
+        }
+        if (out.continuation[va - c.lo]) {
+            LOGE("dispatch: duplicate continuation %08X", va);
+            return false;
+        }
+        out.continuation[va - c.lo] = true;
+        out.continuation_count++;
+    }
+    return true;
+}
+
+bool CommitCandidate(const CandidateTables& c) {
+    ValidatedTables v;
+    if (!ValidateTables(c, v)) {
+        ClearCommitted();
+        return false;
+    }
+    g_lo = c.lo;
+    g_hi = c.hi;
+    g_entry = c.entry;
+    g_image_lo = c.image_lo;
+    g_image_hi = c.image_hi;
+    g_kernel_thunk = c.kthunk;
+    g_build_stamp = c.stamp;
+    g_mappings = c.maps;
+    g_ranges = c.ranges;
+    g_continuations = c.conts;
+    g_table = std::move(v.table);
+    g_continuation = std::move(v.continuation);
+    g_resume_table = std::move(v.resume);
+    g_function_count = v.function_count;
+    g_range_count = v.range_count;
+    g_continuation_count = v.continuation_count;
+    g_ready = true;
+    return true;
+}
+
+}  // namespace
+
 #ifdef _WIN32
 // the game code DLL and its tables; data comes by name, as the delay loaded imports carry only functions
 bool Load(const std::filesystem::path& dll) {
     HMODULE m = LoadLibraryW(dll.c_str());
     if (!m) return false;
-    g_mappings = reinterpret_cast<const X86FuncMapping*>(GetProcAddress(m, "X86FuncMappings"));
-    g_continuations = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86Continuations"));
+    CandidateTables c;
+    c.maps = reinterpret_cast<const X86FuncMapping*>(GetProcAddress(m, "X86FuncMappings"));
+    c.ranges = reinterpret_cast<const X86ResumeMapping*>(GetProcAddress(m, "X86FuncRanges"));
+    c.conts = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86Continuations"));
     auto* lo = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86CodeBase"));
     auto* hi = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86CodeEnd"));
     auto* entry = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86EntryPoint"));
-    if (!g_mappings || !g_continuations || !lo || !hi || !entry) return false;
-    g_lo = *lo;
-    g_hi = *hi;
-    g_entry = *entry;
+    auto* image_lo = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86ImageBase"));
+    auto* image_hi = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86ImageEnd"));
+    auto* kthunk = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86KernelThunk"));
+    auto* stamp = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86BuildStamp"));
+    if (!c.maps || !c.ranges || !c.conts || !lo || !hi || !entry || !image_lo || !image_hi || !kthunk || !stamp) {
+        LOGE("dispatch: %s does not export the savestate code tables", dll.string().c_str());
+        FreeLibrary(m);
+        ClearCommitted();
+        return false;
+    }
+    c.lo = *lo;
+    c.hi = *hi;
+    c.entry = *entry;
+    c.image_lo = *image_lo;
+    c.image_hi = *image_hi;
+    c.kthunk = *kthunk;
+    c.stamp = *stamp;
+    if (!CommitCandidate(c)) {
+        LOGE("dispatch: generated code tables in %s failed validation", dll.string().c_str());
+        FreeLibrary(m);
+        return false;
+    }
+    LOGI("dispatch: loaded %s, %u functions over %08X..%08X, %u resume points, %u continuations", dll.filename().string().c_str(),
+         g_function_count, g_lo, g_hi, g_range_count, g_continuation_count);
     return true;
 }
 #endif
 
 uint32_t EntryPoint() { return g_entry; }
-bool InCode(uint32_t va) { return va >= g_lo && va < g_hi; }
+bool InCode(uint32_t va) { return g_ready && va >= g_lo && va < g_hi; }
 
-void Init() {
-#ifndef _WIN32
-    g_lo = X86CodeBase;
-    g_hi = X86CodeEnd;
+// binds tables linked directly into the executable (synthetic tests); the Windows runtime uses Load() for the DLL
+void SetEmbeddedTables(const X86FuncMapping* maps, const X86ResumeMapping* ranges, const uint32_t* conts, uint32_t code_lo,
+                       uint32_t code_hi, uint32_t entry, uint32_t image_lo, uint32_t image_hi, uint32_t kthunk,
+                       uint32_t build_stamp) {
+    g_ready = false;
+    g_table.clear();
+    g_continuation.clear();
+    g_resume_table.clear();
+    g_range_count = g_function_count = g_continuation_count = 0;
+    g_mappings = maps;
+    g_ranges = ranges;
+    g_continuations = conts;
+    g_lo = code_lo;
+    g_hi = code_hi;
+    g_entry = entry;
+    g_image_lo = image_lo;
+    g_image_hi = image_hi;
+    g_kernel_thunk = kthunk;
+    g_build_stamp = build_stamp;
+}
+
+bool Init() {
+#ifdef _WIN32
+    // Load() already validated and committed the DLL tables. If Load() was never called there is nothing to bind.
+    if (g_ready) return true;
+    if (!g_mappings) return false;
 #endif
-    g_table.assign(g_hi - g_lo, nullptr);
-    size_t n = 0;
-    for (const X86FuncMapping* m = g_mappings; m->host; m++, n++)
-        if (m->guest >= g_lo && m->guest < g_hi) g_table[m->guest - g_lo] = m->host;
-    g_continuation.assign(g_hi - g_lo, false);
-    for (const uint32_t* c = g_continuations; *c; c++)
-        if (*c >= g_lo && *c < g_hi) g_continuation[*c - g_lo] = true;
-    LOGI("dispatch: %zu functions over %08X..%08X", n, g_lo, g_hi);
+#ifndef _WIN32
+    if (!g_mappings) {
+        g_mappings = X86FuncMappings;
+        g_ranges = X86FuncRanges;
+        g_continuations = X86Continuations;
+        g_lo = X86CodeBase;
+        g_hi = X86CodeEnd;
+        g_entry = X86EntryPoint;
+        g_image_lo = X86ImageBase;
+        g_image_hi = X86ImageEnd;
+        g_kernel_thunk = X86KernelThunk;
+        g_build_stamp = X86BuildStamp;
+    }
+#endif
+    CandidateTables c;
+    c.maps = g_mappings;
+    c.ranges = g_ranges;
+    c.conts = g_continuations;
+    c.lo = g_lo;
+    c.hi = g_hi;
+    c.entry = g_entry;
+    c.image_lo = g_image_lo;
+    c.image_hi = g_image_hi;
+    c.kthunk = g_kernel_thunk;
+    c.stamp = g_build_stamp;
+    if (!CommitCandidate(c)) {
+        LOGE("dispatch: generated code tables failed validation");
+        return false;
+    }
+    LOGI("dispatch: %u functions over %08X..%08X, %u resume points, %u continuations", g_function_count, g_lo, g_hi,
+         g_range_count, g_continuation_count);
+    return true;
 }
 
 X86Func* Find(uint32_t guest) {
-    if (guest >= g_lo && guest < g_hi) return g_table[guest - g_lo];
+    if (!g_ready || guest < g_lo || guest >= g_hi) return nullptr;
+    size_t i = size_t(guest - g_lo);
+    return i < g_table.size() ? g_table[i] : nullptr;
+}
+
+static size_t LowerBoundResume(uint32_t pc) {
+    size_t lo = 0, hi = g_resume_table.size();
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (g_resume_table[mid].point < pc)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+X86Func* FindResumeOwner(uint32_t pc, uint32_t preferred_function) {
+    if (!g_ready) return nullptr;
+    size_t i = LowerBoundResume(pc);
+    if (i >= g_resume_table.size() || g_resume_table[i].point != pc) return nullptr;
+    if (!preferred_function) return g_resume_table[i].body;
+    for (; i < g_resume_table.size() && g_resume_table[i].point == pc; i++)
+        if (g_resume_table[i].function == preferred_function) return g_resume_table[i].body;
     return nullptr;
+}
+
+X86Func* FindResumeBody(uint32_t pc) { return FindResumeOwner(pc, 0); }
+
+bool FindResume(uint32_t pc, uint32_t& function, X86Func*& body) {
+    if (!g_ready) return false;
+    size_t i = LowerBoundResume(pc);
+    if (i >= g_resume_table.size() || g_resume_table[i].point != pc) return false;
+    function = g_resume_table[i].function;
+    body = g_resume_table[i].body;
+    return true;
 }
 
 // host code the guest may call through a pointer gets an address in this range
@@ -137,9 +407,34 @@ uint32_t KernelThunkAddress(uint32_t ordinal) { return kKernelThunkBase + ordina
 
 }  // namespace dispatch
 
+namespace state {
+AbiFingerprint CurrentAbiFingerprint() {
+    AbiFingerprint f;
+    f.abi_version = kSnapshotAbiVersion;
+    f.context_size = uint32_t(sizeof(X86Context));
+    f.context_pc_offset = uint32_t(offsetof(X86Context, pc));
+    f.context_last_ret_offset = uint32_t(offsetof(X86Context, last_ret));
+    f.context_resume_pc_offset = uint32_t(offsetof(X86Context, resume_pc));
+    f.context_host_offset = uint32_t(offsetof(X86Context, host));
+    f.resume_range_count = g_range_count;
+    f.function_count = g_function_count;
+    f.continuation_count = g_continuation_count;
+    f.code_base = g_lo;
+    f.code_end = g_hi;
+    f.image_base = g_image_lo;
+    f.image_end = g_image_hi;
+    f.entry_point = g_entry;
+    f.kernel_thunk = g_kernel_thunk;
+    f.build_stamp = g_build_stamp;
+    return f;
+}
+}  // namespace state
+
 void x86_icall(X86Context& ctx, uint8_t* base, uint32_t target) {
     ctx.last_icall = target;
-    if (target >= g_lo && target < g_hi && g_continuation[target - g_lo]) throw X86Resume{target, ctx.esp};
+    if (g_ready && target >= g_lo && target < g_hi && size_t(target - g_lo) < g_continuation.size() &&
+        g_continuation[target - g_lo])
+        throw X86Resume{target, ctx.esp};
     if (X86Func* f = dispatch::Find(target)) {
         f(ctx, base);
         return;
@@ -168,11 +463,23 @@ void x86_icall(X86Context& ctx, uint8_t* base, uint32_t target) {
 
 void x86_resume(X86Context& ctx, uint8_t* base, const X86Resume& r) {
     ctx.esp = r.esp;
-    dispatch::Find(r.target)(ctx, base);
+    X86Func* f = dispatch::Find(r.target);
+    if (!f) x86_trap(ctx, r.target, "resume continuation is not a recompiled function");
+    state::ExecState& es = state::EnsureExec(ctx);
+    state::SuppressAdopt suppress(es);
+    f(ctx, base);
 }
 
 void x86_kernel(X86Context& ctx, uint8_t* base, uint32_t ordinal) {
     if (ordinal < 400 && g_exports[ordinal].fn) {
+        state::ExecState& es = state::EnsureExec(ctx);
+        es.kernel_stack.push_back(state::KernelCall{ordinal, ctx.esp, state::KernelReplaySafe(ordinal)});
+        struct Pop {
+            state::ExecState& es;
+            ~Pop() {
+                if (!es.kernel_stack.empty()) es.kernel_stack.pop_back();
+            }
+        } pop{es};
         g_exports[ordinal].fn(ctx, base);
         return;
     }
@@ -190,6 +497,9 @@ void RegisterExport(uint32_t ordinal, const char* name, KernelFn fn) {
 
 static uint32_t g_kdata_next = mem::kKernelDataBase + 0x1000;
 
+uint32_t KernelDataNext() { return g_kdata_next; }
+void SetKernelDataNext(uint32_t next) { g_kdata_next = next; }
+
 uint32_t RegisterData(uint32_t ordinal, const char* name, uint32_t size) {
     static std::mutex m;
     std::lock_guard<std::mutex> lock(m);
@@ -206,11 +516,15 @@ const char* ExportName(uint32_t ordinal) { return ordinal < 400 && g_exports[ord
 bool HasExport(uint32_t ordinal) { return ordinal < 400 && (g_exports[ordinal].fn || g_exports[ordinal].data); }
 
 uint32_t CallGuest(X86Context& ctx, uint32_t fn, const uint32_t* args, size_t count) {
-    // the D3D and DirectSound hooks call this several times a draw: no heap, only the registers put back are kept
-    struct {
-        uint32_t eax, ecx, edx, ebx, esi, edi, ebp;
-    } saved{ctx.eax, ctx.ecx, ctx.edx, ctx.ebx, ctx.esi, ctx.edi, ctx.ebp};
-    uint32_t esp = ctx.esp;
+    // Host -> guest re-entry under guest/host frames: safepoints defer until this returns, and the full CPU state is
+    // restored on normal return so guest callbacks cannot clobber the host caller's guest context.
+    state::NestedCallEnter(ctx);
+    struct Leave {
+        X86Context& ctx;
+        ~Leave() { state::NestedCallLeave(ctx); }
+    } leave{ctx};
+    void* host = ctx.host;
+    X86Context saved = ctx;
     for (const uint32_t* p = args + count; p != args;) {
         ctx.esp -= 4;
         W32(ctx.esp, *--p);
@@ -219,14 +533,8 @@ uint32_t CallGuest(X86Context& ctx, uint32_t fn, const uint32_t* args, size_t co
     W32(ctx.esp, 0xFFFFFFF0u);  // never used as a target, calls return through the host stack
     x86_icall(ctx, g_base, fn);
     uint32_t result = ctx.eax;
-    ctx.eax = saved.eax;
-    ctx.ecx = saved.ecx;
-    ctx.edx = saved.edx;
-    ctx.ebx = saved.ebx;
-    ctx.esi = saved.esi;
-    ctx.edi = saved.edi;
-    ctx.ebp = saved.ebp;
-    ctx.esp = esp;
+    ctx = saved;
+    ctx.host = host;
     return result;
 }
 
@@ -277,13 +585,44 @@ void x86_priv(X86Context& ctx, uint32_t va, const char* what) {
 }
 
 // the guest measured time against a 733.33 MHz time stamp counter
-uint64_t x86_rdtsc() {
+namespace {
+std::atomic<int64_t> g_tsc_base_ns{INT64_MIN};
+
+int64_t SteadyNs() {
     using namespace std::chrono;
-    static const auto start = steady_clock::now();
-    auto ns = duration_cast<nanoseconds>(steady_clock::now() - start).count();
+    return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+int64_t EnsureTscBase() {
+    int64_t base = g_tsc_base_ns.load(std::memory_order_acquire);
+    if (base == INT64_MIN) {
+        int64_t now = SteadyNs();
+        int64_t expected = INT64_MIN;
+        if (g_tsc_base_ns.compare_exchange_strong(expected, now, std::memory_order_acq_rel))
+            base = now;
+        else
+            base = expected;
+    }
+    return base;
+}
+}  // namespace
+
+uint64_t x86_rdtsc() {
+    int64_t ns = SteadyNs() - EnsureTscBase();
+    if (ns < 0) ns = 0;
     uint64_t sec = uint64_t(ns) / 1000000000ull, rem = uint64_t(ns) % 1000000000ull;
     return sec * 733333333ull + rem * 733333333ull / 1000000000ull;
 }
+
+namespace state {
+uint64_t RdtscValue() { return x86_rdtsc(); }
+void RestoreRdtscValue(uint64_t ticks) {
+    if (ticks > kernel::kMaxTscTicks) ticks = kernel::kMaxTscTicks;
+    uint64_t sec = ticks / 733333333ull, rem = ticks % 733333333ull;
+    uint64_t ns = sec * 1000000000ull + rem * 1000000000ull / 733333333ull;
+    g_tsc_base_ns.store(SteadyNs() - int64_t(ns), std::memory_order_release);
+}
+}  // namespace state
 
 void x86_cpuid(X86Context& ctx) {
     switch (ctx.eax) {

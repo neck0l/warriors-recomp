@@ -8,6 +8,7 @@
 #include "cpu/x86_ops.h"
 #include "kernel/kernel.h"
 #include "xdk/dsound_host.h"
+#include "state/exec.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -30,6 +31,7 @@ X86_EXTERN_FUNC(__imp__sub_003CE1D7);
 X86_EXTERN_FUNC(__imp__sub_003CE3B7);
 
 X86_FUNC(sub_003CE1D7) {
+    state::HostOverrideScope host_override(ctx);
     static bool once = false;
     if (!once && BytesMatch(base, 0x003CE1D7, kStopBankSig, sizeof(kStopBankSig))) {
         once = true;
@@ -40,6 +42,7 @@ X86_FUNC(sub_003CE1D7) {
 }
 
 X86_FUNC(sub_003CE3B7) {
+    state::HostOverrideScope host_override(ctx);
     static bool once = false;
     if (!once && BytesMatch(base, 0x003CE3B7, kStopSrcSig, sizeof(kStopSrcSig))) {
         once = true;

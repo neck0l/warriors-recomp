@@ -81,6 +81,9 @@ struct Pack {
 Pack g;
 
 // Worker
+// M3 savestate: this worker only reads/writes host files and decodes copies made on the render thread; it never
+// touches guest memory or GPU state. It is intentionally not a pause-barrier participant and its queued jobs/caches
+// are host-side only (not part of the snapshot).
 
 void Work() {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);

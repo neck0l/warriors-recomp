@@ -17,7 +17,10 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <functional>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -29,6 +32,7 @@
 #include "gpu/simple_dirty.h"
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
+#include "state/exec.h"
 
 namespace gpu {
 
@@ -36,6 +40,7 @@ namespace {
 
 // commands handed over at once, so the render thread keeps close behind and a wait is short
 constexpr uint32_t kBatchCommands = 64;
+constexpr uint32_t kThreadedStateFormat = 0x54485244u;  // "THRD" threaded-backend wrapper
 
 // resource headers the render thread reads: common, data, lock, format, size
 constexpr uint32_t kHeaderBytes = 20, kHeaderSlot = 32;
@@ -97,24 +102,111 @@ using Clock = std::chrono::steady_clock;
 uint64_t Ns(Clock::time_point t) { return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - t).count()); }
 
 class Threaded final : public Backend {
+    struct ControlRequest {
+        enum class Kind { Capture, Restore, Flush } kind = Kind::Flush;
+        // The request owns copies of the caller's writer/reader/map/error so a timed-out request can be abandoned
+        // safely while the worker may still be inside the inner backend call.
+        state::SnapshotWriter writer;
+        state::SnapshotReader reader;
+        mem::GuestMemoryMap map;
+        bool has_map = false;
+        std::string error;
+        bool result = false;
+        bool done = false;
+        bool started = false;
+        bool cancelled = false;
+        std::mutex mu;
+        std::condition_variable cv;
+    };
+
 public:
     explicit Threaded(std::unique_ptr<Backend> inner) : inner_(std::move(inner)), ranges_(StateRanges()) {
         ring_ = mem::AllocSystem(kHeaderRing, 64);
         cur_ = NewBatch();
-        std::thread([this] { Run(); }).detach();
+        if (!StartWorker()) LOGE("render thread: could not start render worker");
     }
     ~Threaded() override {
         {
             std::lock_guard lock(m_);
+            stopping_ = true;
             stop_ = true;
+            for (auto& req : control_) {
+                std::lock_guard rl(req->mu);
+                req->done = true;
+                req->result = false;
+                req->error = "render thread stopped";
+                req->cv.notify_all();
+            }
+            control_.clear();
         }
         cv_.notify_all();
-        std::unique_lock lock(m_);
-        // at exit the worker may be gone mid-batch: then the inner backend is left, not freed under it
-        if (!done_cv_.wait_for(lock, std::chrono::milliseconds(500), [&] { return exited_; })) (void)inner_.release();
+        if (worker_.joinable()) worker_.join();
+        std::lock_guard lock(m_);
+        for (Batch* b : queue_) delete b;
+        queue_.clear();
+        for (Batch* b : free_) delete b;
+        free_.clear();
+        delete cur_;
+        cur_ = nullptr;
     }
 
     bool Init(uint32_t width, uint32_t height) override { return inner_->Init(width, height); }
+
+    bool CaptureState(state::SnapshotWriter& w, const mem::GuestMemoryMap* map, std::string* error) override {
+        auto req = std::make_shared<ControlRequest>();
+        req->kind = ControlRequest::Kind::Capture;
+        req->writer = w;
+        if (map) {
+            req->map = *map;
+            req->has_map = true;
+        }
+        bool ok = RunControl(req, error);
+        if (ok) w = req->writer;
+        return ok;
+    }
+    bool ValidateState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) override {
+        // Non-mutating validation does not touch the inner backend's live state and may run on the controller thread.
+        try {
+            uint32_t format = r.U32();
+            if (format != kThreadedStateFormat) {
+                if (error) *error = "threaded GPU state has an unsupported format";
+                return false;
+            }
+            uint64_t next_id = r.U64();
+            uint64_t done = r.U64();
+            uint64_t last_present = r.U64();
+            (void)r.U64();  // presents
+            if (done > next_id || last_present > next_id) {
+                if (error) *error = "threaded GPU state has invalid batch counters";
+                return false;
+            }
+        } catch (const state::SnapshotError& e) {
+            if (error) *error = std::string("threaded GPU state: ") + e.what();
+            return false;
+        }
+        if (!inner_->ValidateState(r, map, error)) return false;
+        if (!r.AtEnd()) {
+            if (error) *error = "threaded GPU state has trailing bytes";
+            return false;
+        }
+        return true;
+    }
+    bool RestoreState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) override {
+        auto req = std::make_shared<ControlRequest>();
+        req->kind = ControlRequest::Kind::Restore;
+        req->reader = r;
+        if (map) {
+            req->map = *map;
+            req->has_map = true;
+        }
+        bool ok = RunControl(req, error);
+        if (ok) r = req->reader;
+        return ok;
+    }
+    bool EnsureWorker() override {
+        std::unique_lock lock(m_);
+        return EnsureWorkerLocked(lock);
+    }
 
     void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices) override {
         auto t = Clock::now();
@@ -207,8 +299,10 @@ public:
     }
 
     void Flush() override {
-        cur_->cmds.push_back(Cmd{Op::Flush});
-        Wait(Submit(), WaitFor::Flush, "flush");
+        auto req = std::make_shared<ControlRequest>();
+        req->kind = ControlRequest::Kind::Flush;
+        std::string err;
+        if (!RunControl(req, &err)) LOG_FIRST(8, "render thread: flush failed: %s", err.c_str());
     }
 
     void SetGamma(const uint8_t* ramp) override {
@@ -237,6 +331,236 @@ public:
     }
 
 private:
+    bool StartWorkerLocked() {
+        if (worker_running_) return true;
+        if (stopping_) return false;
+        if (worker_.joinable()) worker_.join();
+        worker_running_ = true;
+        worker_exiting_ = false;
+        exited_ = false;
+        stop_ = false;
+        try {
+            worker_ = std::thread([this] { Run(); });
+        } catch (const std::exception& e) {
+            LOG_FIRST(4, "render thread: could not start worker: %s", e.what());
+            worker_running_ = false;
+            exited_ = true;
+            return false;
+        }
+        return true;
+    }
+
+    bool StartWorker() {
+        std::lock_guard lock(m_);
+        return StartWorkerLocked();
+    }
+
+    // Waits out a worker that is unwinding after a load abort before restarting it: WaitUnwound can return as soon
+    // as HostWorkerEnd runs, slightly before the worker thread finishes its cleanup and clears worker_running_.
+    bool EnsureWorkerLocked(std::unique_lock<std::mutex>& lock) {
+        if (stopping_) return false;
+        if (worker_running_ && worker_exiting_) {
+            done_cv_.wait(lock, [&] { return !worker_running_; });
+        }
+        if (worker_running_) return true;
+        if (worker_.joinable()) worker_.join();
+        return StartWorkerLocked();
+    }
+
+    bool RunControl(const std::shared_ptr<ControlRequest>& req, std::string* caller_error) {
+        {
+            std::unique_lock lock(m_);
+            if (!EnsureWorkerLocked(lock)) {
+                if (caller_error) *caller_error = "render worker is not running";
+                return false;
+            }
+            control_.push_back(req);
+        }
+        cv_.notify_all();
+        std::unique_lock rl(req->mu);
+        bool ok = req->cv.wait_for(rl, std::chrono::seconds(30), [&] { return req->done; });
+        if (!ok) {
+            if (!req->started) req->cancelled = true;
+            // Bounded drain: the request owns its writer/reader/map/error copies, so after this wait the caller can
+            // safely return even if the worker is still stuck in an inner backend call.
+            bool finished = req->cv.wait_for(rl, std::chrono::seconds(5), [&] { return req->done; });
+            if (caller_error) {
+                if (finished && !req->error.empty()) *caller_error = req->error;
+                else *caller_error = "render thread control request timed out";
+            }
+            return false;
+        }
+        if (caller_error && !req->error.empty()) *caller_error = req->error;
+        return req->result;
+    }
+
+    void ExecuteBatch(Batch* b) {
+        for (const Cmd& c : b->cmds) Execute(*b, c);
+        uint64_t id = b->id;
+        b->cmds.clear();
+        b->bytes.clear();
+        b->vs.clear();
+        b->ps.clear();
+        {
+            std::lock_guard lock(m_);
+            free_.push_back(b);
+            done_.store(id);
+        }
+        done_cv_.notify_all();
+    }
+
+    void DrainAllBatches() {
+        for (;;) {
+            Batch* b = nullptr;
+            {
+                std::lock_guard lock(m_);
+                if (!queue_.empty()) {
+                    b = queue_.front();
+                    queue_.pop_front();
+                }
+            }
+            if (!b) break;
+            ExecuteBatch(b);
+        }
+        if (cur_ && !cur_->cmds.empty()) {
+            Batch* b = cur_;
+            cur_ = NewBatch();
+            ExecuteBatch(b);
+        }
+    }
+
+    void DropAllBatches() {
+        std::lock_guard lock(m_);
+        for (Batch* b : queue_) {
+            b->cmds.clear();
+            b->bytes.clear();
+            b->vs.clear();
+            b->ps.clear();
+            free_.push_back(b);
+        }
+        queue_.clear();
+        if (cur_) {
+            cur_->cmds.clear();
+            cur_->bytes.clear();
+            cur_->vs.clear();
+            cur_->ps.clear();
+        }
+    }
+
+    void ResetSenderCaches(uint64_t next_id, uint64_t done, uint64_t last_present, uint64_t presents) {
+        std::lock_guard lock(m_);
+        for (Batch* b : queue_) {
+            b->cmds.clear();
+            b->bytes.clear();
+            b->vs.clear();
+            b->ps.clear();
+            free_.push_back(b);
+        }
+        queue_.clear();
+        delete cur_;
+        cur_ = nullptr;
+        headers_.clear();
+        recent_headers_ = {};
+        recent_uses_ = {};
+        last_use_.clear();
+        written_.clear();
+        logged_.clear();
+        sent_ = State{};
+        state_ = State{};
+        ring_pos_ = 0;
+        // next_id is the sender's open batch id at capture; reuse it for the first post-restore batch and keep
+        // the completed high-water mark at done so waits for earlier presentations stay satisfied.
+        next_id_ = next_id ? next_id - 1 : 0;
+        done_.store(done);
+        last_present_ = last_present;
+        presents_ = presents;
+        Batch* b = nullptr;
+        if (free_.empty()) {
+            b = new Batch;
+        } else {
+            b = free_.back();
+            free_.pop_back();
+        }
+        b->id = ++next_id_;
+        cur_ = b;
+        g_simple_dirty = {~0ull, ~0ull};
+    }
+
+    bool ServiceControl() {
+        std::shared_ptr<ControlRequest> req;
+        {
+            std::lock_guard lock(m_);
+            if (control_.empty()) return false;
+            req = control_.front();
+            control_.pop_front();
+        }
+        {
+            std::lock_guard rl(req->mu);
+            if (req->cancelled) {
+                req->result = false;
+                req->done = true;
+                req->cv.notify_all();
+                return true;
+            }
+            req->started = true;
+        }
+        bool result = false;
+        std::string* err = &req->error;
+        const mem::GuestMemoryMap* map = req->has_map ? &req->map : nullptr;
+        try {
+            switch (req->kind) {
+                case ControlRequest::Kind::Capture: {
+                    DrainAllBatches();
+                    req->writer.U32(kThreadedStateFormat);
+                    req->writer.U64(next_id_);
+                    req->writer.U64(done_.load());
+                    req->writer.U64(last_present_);
+                    req->writer.U64(presents_);
+                    result = inner_->CaptureState(req->writer, map, err);
+                    break;
+                }
+                case ControlRequest::Kind::Restore: {
+                    DropAllBatches();
+                    uint32_t format = req->reader.U32();
+                    if (format != kThreadedStateFormat) {
+                        if (err) *err = "threaded GPU state has an unsupported format";
+                        result = false;
+                        break;
+                    }
+                    uint64_t next_id = req->reader.U64();
+                    uint64_t done = req->reader.U64();
+                    uint64_t last_present = req->reader.U64();
+                    uint64_t presents = req->reader.U64();
+                    result = inner_->RestoreState(req->reader, map, err);
+                    if (result && !req->reader.AtEnd()) {
+                        if (err) *err = "threaded GPU state has trailing bytes";
+                        result = false;
+                    }
+                    if (result) ResetSenderCaches(next_id, done, last_present, presents);
+                    break;
+                }
+                case ControlRequest::Kind::Flush:
+                    DrainAllBatches();
+                    inner_->Flush();
+                    result = true;
+                    break;
+            }
+        } catch (const std::exception& e) {
+            if (err) *err = std::string("render thread control: ") + e.what();
+            result = false;
+        } catch (...) {
+            if (err) *err = "render thread control failed";
+            result = false;
+        }
+        {
+            std::lock_guard rl(req->mu);
+            req->result = result;
+            req->done = true;
+        }
+        req->cv.notify_all();
+        return true;
+    }
+
     Batch* NewBatch() {
         Batch* b;
         {
@@ -397,7 +721,12 @@ private:
         auto t = Clock::now();
         {
             std::unique_lock lock(m_);
-            done_cv_.wait(lock, [&] { return done_.load() >= id; });
+            done_cv_.wait(lock, [&] {
+                return done_.load() >= id || stop_ || !worker_running_ || state::AbortRequested();
+            });
+            // A load abort stops the render worker without draining queued batches: unwind the waiting guest thread
+            // instead of blocking WaitUnwound forever.
+            if (done_.load() < id && (stop_ || !worker_running_ || state::AbortRequested())) throw X86LoadAbort{};
         }
         uint64_t ns = Ns(t);
         g_perf_wait_ns += ns;
@@ -413,30 +742,77 @@ private:
         if (auto set = reinterpret_cast<SetDescription>(
                 reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription"))))
             set(GetCurrentThread(), L"render");
-        for (;;) {
-            Batch* b;
-            {
-                std::unique_lock lock(m_);
-                cv_.wait(lock, [&] { return stop_ || !queue_.empty(); });
-                if (queue_.empty()) break;
-                b = queue_.front();
-                queue_.pop_front();
+        X86Context ctx{};
+        ctx.fcw = 0x27F;
+        ctx.mxcsr = 0x1F80;
+        bool registered = false;
+        try {
+            state::HostWorkerBegin(ctx, "render");
+            registered = true;
+            for (;;) {
+                if (state::AbortRequested()) break;
+                {
+                    std::lock_guard lock(m_);
+                    if (stop_) break;
+                }
+                if (state::FastPending()) {
+                    try {
+                        state::HostPauseService(ctx, [this] {
+                            {
+                                std::lock_guard lock(m_);
+                                if (stop_ || stopping_) return false;
+                            }
+                            ServiceControl();
+                            return true;
+                        });
+                    } catch (const X86LoadAbort&) {
+                        break;
+                    }
+                    continue;
+                }
+                if (ServiceControl()) continue;
+                Batch* b = nullptr;
+                {
+                    std::unique_lock lock(m_);
+                    if (control_.empty()) {
+                        cv_.wait_for(lock, std::chrono::milliseconds(2),
+                                     [&] { return stop_ || !queue_.empty() || !control_.empty(); });
+                    }
+                    if (stop_) break;
+                    if (!control_.empty()) continue;
+                    if (!queue_.empty()) {
+                        b = queue_.front();
+                        queue_.pop_front();
+                    }
+                }
+                if (b) ExecuteBatch(b);
             }
-            for (const Cmd& c : b->cmds) Execute(*b, c);
-            uint64_t id = b->id;
-            b->cmds.clear();
-            b->bytes.clear();
-            b->vs.clear();
-            b->ps.clear();
-            {
-                std::lock_guard lock(m_);
-                free_.push_back(b);
-                done_.store(id);
-            }
-            done_cv_.notify_all();
+        } catch (const X86LoadAbort&) {
+            // load abort: unwind and unregister; RestoreState restarts the worker
+        } catch (const std::exception& e) {
+            LOGE("render thread failed: %s", e.what());
+        } catch (...) {
+            LOGE("render thread failed with an unknown exception");
         }
-        std::lock_guard lock(m_);
-        exited_ = true;
+        {
+            std::lock_guard lock(m_);
+            worker_exiting_ = true;
+        }
+        if (registered) state::HostWorkerEnd(ctx);
+        {
+            std::lock_guard lock(m_);
+            for (auto& req : control_) {
+                std::lock_guard rl(req->mu);
+                req->done = true;
+                req->result = false;
+                req->error = "render worker stopped";
+                req->cv.notify_all();
+            }
+            control_.clear();
+            worker_running_ = false;
+            worker_exiting_ = false;
+            exited_ = true;
+        }
         done_cv_.notify_all();
     }
 
@@ -503,8 +879,10 @@ private:
     std::condition_variable cv_, done_cv_;
     std::deque<Batch*> queue_;
     std::vector<Batch*> free_;
+    std::deque<std::shared_ptr<ControlRequest>> control_;
+    std::thread worker_;
     std::atomic<uint64_t> done_{0};
-    bool stop_ = false, exited_ = false;
+    bool stop_ = false, exited_ = false, worker_running_ = false, worker_exiting_ = false, stopping_ = false;
 };
 
 }  // namespace

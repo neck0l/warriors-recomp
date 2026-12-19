@@ -10,6 +10,8 @@
 
 #include <atomic>
 
+#include "state/gamestate.h"
+
 namespace pcx {
 namespace {
 
@@ -39,5 +41,37 @@ bool In3DGameplay() {
     return Recent(g_world_ms.load(std::memory_order_relaxed), 300, now) &&
            Recent(g_camera_ms.load(std::memory_order_relaxed), 300, now);
 }
+
+void ResetTransient() {
+    g_action_until.store(0, std::memory_order_relaxed);
+    g_world_ms.store(0, std::memory_order_relaxed);
+    g_camera_ms.store(0, std::memory_order_relaxed);
+}
+
+namespace {
+constexpr uint32_t kPcContextModule = state::SnapshotChunkId('P', 'C', 'X', 'T');
+bool SavePcContext(std::vector<uint8_t>& out, std::string* error) {
+    return state::SaveHostModulePayload(kPcContextModule, [](state::SnapshotWriter&) {}, out, error);
+}
+bool ValidatePcContext(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    if (size != 0) {
+        if (error) *error = "pc_context module must be empty";
+        return false;
+    }
+    (void)data;
+    return true;
+}
+bool PreparePcContext(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    return ValidatePcContext(data, size, nullptr, error);
+}
+bool RestorePcContext(const uint8_t* data, size_t size, std::string* error) {
+    if (!ValidatePcContext(data, size, nullptr, error)) return false;
+    ResetTransient();
+    return true;
+}
+const state::HostStateModule kPcContextState = {kPcContextModule, "pc-context", SavePcContext, ValidatePcContext,
+                                                RestorePcContext, nullptr, PreparePcContext, RestorePcContext};
+const bool kPcContextRegistered = state::RegisterHostStateModule(&kPcContextState);
+}  // namespace
 
 }  // namespace pcx

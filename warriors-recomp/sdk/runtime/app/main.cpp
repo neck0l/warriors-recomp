@@ -27,6 +27,7 @@
 #include "gpu/backend.h"
 #include "image_symbols.h"
 #include "kernel/kernel.h"
+#include "state/controller.h"
 #include "xdk/dsound_host.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -128,7 +129,22 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (input::HandleWindowMessage(hwnd, msg, wp, lp)) return 0;
 
     // Host hotkeys before ImGui / game so F9 is never swallowed (D3D flip BitBlt is black — GPU path handles it).
+    if (msg == WM_KEYUP && (wp == VK_F5 || wp == VK_F6)) return 0;
     if (msg == WM_KEYDOWN) {
+        if (wp == VK_F5) {
+            if ((lp & (1 << 30)) == 0) {
+                const bool queued = state::controller::RequestQuickSave();
+                LOGI("F5: quick save requested%s", queued ? "" : " (rejected)");
+            }
+            return 0;
+        }
+        if (wp == VK_F6) {
+            if ((lp & (1 << 30)) == 0) {
+                const bool queued = state::controller::RequestQuickLoad();
+                LOGI("F6: quick load requested%s", queued ? "" : " (rejected)");
+            }
+            return 0;
+        }
         if (wp == VK_F3) {
             DumpThreads();
             return 0;
@@ -228,157 +244,6 @@ std::recursive_mutex& UiLock() {
 void ApplyDisplay() { PostMessageW(g_hwnd, kApplyDisplay, 0, 0); }
 void OpenGameWindow(bool apply) { SendMessageW(g_hwnd, kOpenWindow, apply, 0); }
 
-namespace {
-
-using Clock = std::chrono::steady_clock;
-
-// the game window's monitor's refresh rate, read again each second (a mode change, a move to another monitor); 0
-// when unreadable
-uint32_t RefreshRate() {
-    static uint32_t rate = 0;
-    static ULONGLONG next = 0;
-    if (ULONGLONG now = GetTickCount64(); now >= next) {
-        next = now + 1000;
-        MONITORINFOEXW mi{};
-        mi.cbSize = sizeof(mi);
-        DEVMODEW mode{};
-        mode.dmSize = sizeof(mode);
-        rate = GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTOPRIMARY), &mi) &&
-                       EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1
-                   ? mode.dmDisplayFrequency
-                   : 0;
-    }
-    return rate;
-}
-
-// One epoch for guest VBlank + Pace while sim is still locked to PAL 50 Hz.
-const Clock::time_point g_frame_epoch = Clock::now();
-std::atomic<uint64_t> g_guest_frame{0};
-std::atomic<uint64_t> g_present_frame{0};
-std::atomic<uint64_t> g_block_vb{0};
-std::atomic<uint64_t> g_presents{0};
-std::atomic<uint64_t> g_last_present_ns{0};
-std::atomic<float> g_measured_dt{0.f};
-
-std::chrono::nanoseconds HzPeriod(uint32_t hz) {
-    if (!hz) hz = kGuestRefreshHz;
-    return std::chrono::nanoseconds(1000000000ull / hz);
-}
-
-void WaitUntil(Clock::time_point target) {
-    for (;;) {
-        auto left = target - Clock::now();
-        if (left <= std::chrono::nanoseconds(0)) break;
-        if (left > std::chrono::milliseconds(2)) Sleep(1);
-        else std::this_thread::yield();
-    }
-}
-
-void LogTimingStats() {
-    static Clock::time_point next = Clock::now() + std::chrono::seconds(5);
-    static uint64_t prev_p = 0, prev_b = 0;
-    auto now = Clock::now();
-    if (now < next) return;
-    next = now + std::chrono::seconds(5);
-    uint64_t p = g_presents.load(std::memory_order_relaxed);
-    uint64_t b = g_block_vb.load(std::memory_order_relaxed);
-    double sec = 5.0;
-    LOGR("timing: present=%.1f Hz block_vb=%.1f Hz scale=%.3f target=%u guest=%u vsync_present=%d refresh=%u",
-         (p - prev_p) / sec, (b - prev_b) / sec, FrameTimeScale(), TargetDisplayHz(), kGuestRefreshHz,
-         PresentUseVsync() ? 1 : 0, RefreshRate());
-    prev_p = p;
-    prev_b = b;
-}
-
-}  // namespace
-
-uint32_t TargetDisplayHz() {
-    uint32_t cap = Get().fps_cap;
-    if (cap == kFpsCapRefresh) cap = RefreshRate();
-    if (cap == 0) {
-        // Uncapped: pace to the panel if known, else leave guest rate (hooks still see measured dt).
-        uint32_t ref = RefreshRate();
-        return ref > 1 ? ref : kGuestRefreshHz;
-    }
-    if (cap > 240) cap = 240;
-    // PAL guest is 50 Hz. Presenting at 120+ (scale≈0.42) makes fog/XACT frame-count logic
-    // wobble — brightness flash + sticky cues. Cap paced presents at 60 until sim is
-    // decoupled from present (frame_generation is not wired yet).
-    constexpr uint32_t kMaxStableHz = 60;
-    if (cap > kMaxStableHz) {
-        static bool once = false;
-        if (!once) {
-            once = true;
-            LOGR("timing: fps_cap=%u clamped to %u for EUR stability (fog/audio); set 50 or 60", cap,
-                 kMaxStableHz);
-        }
-        cap = kMaxStableHz;
-    }
-    return cap;
-}
-
-float FrameTimeScale() {
-    uint32_t disp = TargetDisplayHz();
-    if (!disp || disp <= kGuestRefreshHz) return 1.f;
-    return float(kGuestRefreshHz) / float(disp);
-}
-
-float MeasuredFrameDt() { return g_measured_dt.load(std::memory_order_relaxed); }
-
-uint32_t DisplayFrameUs() {
-    uint32_t hz = TargetDisplayHz();
-    if (!hz) hz = kGuestRefreshHz;
-    return 1000000u / hz;
-}
-
-Clock::time_point FrameEpoch() { return g_frame_epoch; }
-
-void FrameClockWaitGuest() {
-    uint64_t i = g_guest_frame.fetch_add(1, std::memory_order_relaxed) + 1;
-    WaitUntil(g_frame_epoch + HzPeriod(TargetDisplayHz()) * i);
-}
-
-void NoteBlockUntilVBlank() { g_block_vb.fetch_add(1, std::memory_order_relaxed); }
-
-void NotePresentedFrame() {
-    using namespace std::chrono;
-    auto now = Clock::now();
-    uint64_t ns = uint64_t(duration_cast<nanoseconds>(now.time_since_epoch()).count());
-    uint64_t prev = g_last_present_ns.exchange(ns, std::memory_order_relaxed);
-    if (prev) {
-        float dt = float(ns - prev) * 1e-9f;
-        if (dt > 0.f && dt < 0.25f) g_measured_dt.store(dt, std::memory_order_relaxed);
-    }
-    g_presents.fetch_add(1, std::memory_order_relaxed);
-    LogTimingStats();
-}
-
-bool PresentUseVsync() {
-    if (!Get().vsync) return false;
-    uint32_t target = TargetDisplayHz();
-    uint32_t ref = RefreshRate();
-    // VSync only when the panel divides the target evenly — else Present(1) on e.g. 164 Hz fights Pace@50.
-    return ref && target && (ref % target) == 0;
-}
-
-void Pace() {
-    uint32_t hz = TargetDisplayHz();
-    if (!hz) hz = kGuestRefreshHz;
-    uint64_t i = g_present_frame.fetch_add(1, std::memory_order_relaxed) + 1;
-    auto period = HzPeriod(hz);
-    auto target = g_frame_epoch + period * i;
-    auto now = Clock::now();
-    // Late by a full period or more: skip whole periods (no catch-up burst of presents).
-    if (target + period < now) {
-        uint64_t behind = uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(now - g_frame_epoch).count() /
-                                   std::max<int64_t>(period.count(), 1)) +
-                          1;
-        g_present_frame.store(behind, std::memory_order_relaxed);
-        target = g_frame_epoch + period * behind;
-    }
-    WaitUntil(target);
-}
-
 }  // namespace app
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
@@ -428,6 +293,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_Init(app::g_hwnd);
 
     input::Init();
+    state::controller::Init();
     if (app::kGame.window) app::kGame.window(app::g_hwnd);
     std::wstring hdd = app::Instance() > 1 ? L"hdd" + std::to_wstring(app::Instance()) : L"hdd";
     if (app::Instance())
@@ -444,6 +310,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         DispatchMessageW(&msg);
     }
     if (app::g_mode_changed) ChangeDisplaySettingsW(nullptr, 0);
+    state::controller::Shutdown();
     logx::Flush();
     kernel::Shutdown(0);
 }

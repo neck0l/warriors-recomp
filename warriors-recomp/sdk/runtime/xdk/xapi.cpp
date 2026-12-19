@@ -1,7 +1,11 @@
 // XAPI functions that talk to hardware: controller ports and the hard disk cache partition
 #include <chrono>
+#include <mutex>
+#include <thread>
 
 #include "core/input.h"
+#include "state/exec.h"
+#include "state/gamestate.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
 
@@ -20,6 +24,7 @@ constexpr uint32_t kGamepadType = SYM(XPP_GamepadType);
 constexpr uint32_t kMemoryUnitType = SYM(XPP_MemoryUnitType);
 
 std::mutex g_ports_lock;
+std::mutex g_poller_lock;
 bool g_poller = false;
 
 void UpdatePorts() {
@@ -42,6 +47,34 @@ struct Handle {
 };
 std::unordered_map<uint32_t, Handle> g_handles;
 
+void RunPoller(X86Context& ctx) {
+    struct ClearOnExit {
+        ~ClearOnExit() {
+            std::lock_guard<std::mutex> lock(g_poller_lock);
+            g_poller = false;
+        }
+    } clear;
+    for (;;) {
+        state::HostPausePoint(ctx);
+        UpdatePorts();
+        for (int i = 0; i < 10; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            if (state::FastPending()) break;
+        }
+    }
+}
+
+bool StartPoller() {
+    std::lock_guard<std::mutex> lock(g_poller_lock);
+    if (g_poller) return true;
+    g_poller = true;
+    if (!state::StartHostWorkerThread("xapi poll", RunPoller)) {
+        g_poller = false;
+        return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 HLE_STDCALL(XMountUtilityDrive, 1) {
@@ -60,15 +93,7 @@ HLE_STDCALL(XInitDevices, 2) {
         W32(kMemoryUnitType + XDK_XPP_Previous, 0);
     }
     UpdatePorts();
-    if (!g_poller) {
-        g_poller = true;
-        std::thread([] {
-            for (;;) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(250));
-                UpdatePorts();
-            }
-        }).detach();
-    }
+    StartPoller();
     return 0;
 }
 
@@ -157,9 +182,100 @@ X86_EXTERN_FUNC(GUEST_ORIG(XLaunchNewImageA));
 X86_FUNC(GUEST(XLaunchNewImageA)) {
     std::string path = ReadCString(R32(ctx.esp + 4));
     if (ImageExe(path)) {
+        state::HostOverrideScope host_override(ctx);
         GUEST_ORIG(XLaunchNewImageA)(ctx, base);
         return;
     }
     LOGW("xapi: launch of %s refused, it is not recompiled", path.c_str());
     Return(ctx, 2, 2);  // ERROR_FILE_NOT_FOUND
 }
+
+// M2 host state: the controller poller is a pause-aware host worker; remember whether it was running so a load
+// restarts it (the poller itself unwinds on load abort).
+namespace {
+constexpr uint32_t kXapiModule = state::SnapshotChunkId('X', 'A', 'P', 'I');
+std::shared_ptr<state::HostWorkerStart> g_xapi_prepared;
+
+bool ParseXapiStarted(const uint8_t* data, size_t size, uint8_t& started, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        started = r.U8();
+        if (started > 1 || !r.AtEnd()) {
+            if (error) *error = "xapi module payload is invalid";
+            return false;
+        }
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+bool SaveXapi(std::vector<uint8_t>& out, std::string* error) {
+    bool poller;
+    {
+        std::lock_guard<std::mutex> lock(g_poller_lock);
+        poller = g_poller;
+    }
+    return state::SaveHostModulePayload(kXapiModule, [&](state::SnapshotWriter& w) { w.U8(poller ? 1 : 0); }, out, error);
+}
+bool ValidateXapi(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    uint8_t started = 0;
+    return ParseXapiStarted(data, size, started, error);
+}
+bool PrepareXapi(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    uint8_t started = 0;
+    return ParseXapiStarted(data, size, started, error);
+}
+bool CommitXapi(const uint8_t* data, size_t size, std::string* error) {
+    uint8_t started = 0;
+    if (!ParseXapiStarted(data, size, started, error)) return false;
+    {
+        std::lock_guard<std::mutex> lock(g_poller_lock);
+        g_poller = false;
+    }
+    return true;
+}
+bool PrepareXapiStart(const uint8_t* data, size_t size, std::string* error) {
+    uint8_t started = 0;
+    if (!ParseXapiStarted(data, size, started, error)) return false;
+    if (g_xapi_prepared) state::CancelHostWorkerThread(g_xapi_prepared);
+    g_xapi_prepared.reset();
+    if (!started) return true;
+    if (!state::PrepareHostWorkerThread("xapi poll", RunPoller, g_xapi_prepared)) {
+        if (error) *error = "xapi poller could not be prepared";
+        return false;
+    }
+    return true;
+}
+bool StartXapiAfterRestore(std::string* error) {
+    (void)error;
+    if (g_xapi_prepared) {
+        // Set the live flag before releasing the worker: if the worker exits immediately its ClearOnExit clears it,
+        // and while it runs StartPoller/XInitDevices sees it as running and does not spawn a duplicate.
+        {
+            std::lock_guard<std::mutex> lock(g_poller_lock);
+            g_poller = true;
+        }
+        state::CommitHostWorkerThread(std::move(g_xapi_prepared));
+        g_xapi_prepared.reset();
+    } else {
+        std::lock_guard<std::mutex> lock(g_poller_lock);
+        g_poller = false;
+    }
+    return true;
+}
+void CancelXapiStart(std::string*) {
+    if (g_xapi_prepared) state::CancelHostWorkerThread(std::move(g_xapi_prepared));
+    g_xapi_prepared.reset();
+}
+void StopXapi(std::string*) {
+    CancelXapiStart(nullptr);
+    {
+        std::lock_guard<std::mutex> lock(g_poller_lock);
+        g_poller = false;
+    }
+}
+const state::HostStateModule kXapiState = {kXapiModule, "xapi-poller", SaveXapi, ValidateXapi, CommitXapi, StartXapiAfterRestore,
+                                           PrepareXapi, CommitXapi, PrepareXapiStart, CancelXapiStart, StopXapi};
+const bool kXapiRegistered = state::RegisterHostStateModule(&kXapiState);
+}  // namespace
