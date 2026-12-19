@@ -289,6 +289,7 @@ void CodeGen::EmitInsn(uint32_t va, const ZydisDecodedInstruction& in, const Zyd
         }
         case ZYDIS_MNEMONIC_RET: {
             uint32_t n = in.operand_count_visible && ops[0].type == ZYDIS_OPERAND_TYPE_IMMEDIATE ? uint32_t(ops[0].imm.value.u) : 0;
+            Line("\tctx.last_ret = X86_MEM32(ctx.esp);");
             Line(Fmt("\tctx.esp += %u; return;", 4 + n));
             pending_.valid = false;
             return;

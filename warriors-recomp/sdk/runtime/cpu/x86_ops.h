@@ -33,6 +33,8 @@ extern "C" __attribute__((used)) inline int _fltused = 0;
 #elif defined(_WIN32)
 #define X86_HOST_API __declspec(dllexport)
 #define X86_HOST_EXPORT __declspec(dllexport)
+// same weak-binding mechanism as the game code DLL, so generated code can also be linked into a synthetic test exe
+#define X86_WEAK_FUNC(name, impl) __pragma(comment(linker, "/alternatename:" #name "=" #impl))
 #else
 // the headless harness links the generated code into its executable
 #define X86_HOST_API
@@ -43,9 +45,14 @@ extern "C" __attribute__((used)) inline int _fltused = 0;
 
 #define X86_FUNC(name) extern "C" X86_HOST_EXPORT void name(X86Context& __restrict ctx, uint8_t* base)
 #define X86_EXTERN_FUNC(name) extern "C" void name(X86Context& __restrict ctx, uint8_t* base)
-// [xbe] trace: logs the caller and arguments on entry, eax on return
+// [xbe] trace: logs the caller and arguments on entry, eax on return. A resumed entry (resume_pc != 0) skips tracing:
+// the original entry was traced before the snapshot and the wrapper would log a false call.
 #define X86_TRACED_FUNC(name, impl, va)                                       \
     extern "C" void name##_traced(X86Context& __restrict ctx, uint8_t* base) { \
+        if (ctx.resume_pc) {                                                  \
+            impl(ctx, base);                                                  \
+            return;                                                           \
+        }                                                                     \
         uint32_t x86_ret = x86_trace(ctx, va, 0);                             \
         impl(ctx, base);                                                      \
         x86_trace(ctx, va, x86_ret);                                          \
@@ -61,6 +68,7 @@ extern "C" __attribute__((used)) inline int _fltused = 0;
 
 #define X86_SAVE_FLAGS() (ctx.cf = cf, ctx.zf = zf, ctx.sf = sf, ctx.of = of, ctx.pf = pf)
 #define X86_LOAD_FLAGS() uint32_t cf = ctx.cf, zf = ctx.zf, sf = ctx.sf, of = ctx.of, pf = ctx.pf
+#define X86_RELOAD_FLAGS() (cf = ctx.cf, zf = ctx.zf, sf = ctx.sf, of = ctx.of, pf = ctx.pf)
 #define X86_BARRIER() __asm__ volatile("" ::: "memory")
 #define X86_PARITY(r) ((uint32_t)(__builtin_parity((uint32_t)(r)&0xFF) ^ 1))
 
@@ -72,8 +80,38 @@ X86_HOST_API void x86_icall(X86Context& ctx, uint8_t* base, uint32_t target);
 struct X86Resume {
     uint32_t target, esp;
 };
+// load-abort unwind: distinct from X86Resume so generated catch(X86Resume) clauses let it pass through to the thread root
+struct X86LoadAbort {};
 X86_HOST_API void x86_resume(X86Context& ctx, uint8_t* base, const X86Resume& r);
 X86_HOST_API void x86_kernel(X86Context& ctx, uint8_t* base, uint32_t ordinal);
+
+// safepoints: generated code checks the exported flag (one memory load) and only calls x86_safepoint on the slow path.
+// x86_safepoint parks the thread when a controller pause is pending; on abort it throws X86LoadAbort.
+extern "C" X86_HOST_API volatile uint32_t x86_safepoint_flag;
+X86_HOST_API void x86_safepoint(X86Context& ctx, uint8_t* base, uint32_t va, uint32_t function);
+// per-thread SEH frame-base stack (the generated SEH guard adopts the saved base when resuming mid-body)
+X86_HOST_API uint32_t x86_seh_enter(X86Context& ctx, uint32_t fn);
+X86_HOST_API void x86_seh_leave(X86Context& ctx);
+
+// function is the owning generated function entry: overlapping bodies can share a guest VA, so the exact owner lets
+// the resume trampoline pick the right generated body.
+#define X86_SAFEPOINT(function, va)                          \
+    do {                                                     \
+        if (x86_safepoint_flag) {                            \
+            X86_SAVE_FLAGS();                                \
+            x86_safepoint(ctx, base, (va), (function));      \
+            X86_RELOAD_FLAGS();                              \
+        }                                                    \
+    } while (0)
+
+struct X86SehGuard {
+    X86Context& ctx;
+    uint32_t frame;
+    X86SehGuard(X86Context& c, uint32_t fn) : ctx(c), frame(x86_seh_enter(c, fn)) {}
+    ~X86SehGuard() { x86_seh_leave(ctx); }
+    X86SehGuard(const X86SehGuard&) = delete;
+    X86SehGuard& operator=(const X86SehGuard&) = delete;
+};
 [[noreturn]] X86_HOST_API void x86_trap(X86Context& ctx, uint32_t va, const char* what);
 X86_HOST_API void x86_priv(X86Context& ctx, uint32_t va, const char* what);
 // ret 0 on entry, returns the return address

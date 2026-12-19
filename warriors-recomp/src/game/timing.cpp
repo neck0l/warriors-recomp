@@ -7,6 +7,7 @@
 
 #include "app/app.h"
 #include "cpu/x86_ops.h"
+#include "state/exec.h"
 #include "xdk/hle.h"
 
 namespace {
@@ -44,27 +45,32 @@ X86_EXTERN_FUNC(__imp__sub_000B7B00);  // fld [this+0xE0]
 X86_EXTERN_FUNC(__imp__sub_000B7850);  // set four floats → +0xDC..+0xE8
 
 X86_FUNC(sub_000B7AD0) {
+    state::HostOverrideScope host_override(ctx);
     __imp__sub_000B7AD0(ctx, base);
     X87_ST(0) = ScaleDt(float(X87_ST(0)));
 }
 
 X86_FUNC(sub_000B7AE0) {
+    state::HostOverrideScope host_override(ctx);
     __imp__sub_000B7AE0(ctx, base);
     X87_ST(0) = ScaleDt(float(X87_ST(0)));
 }
 
 X86_FUNC(sub_000B7AF0) {
+    state::HostOverrideScope host_override(ctx);
     __imp__sub_000B7AF0(ctx, base);
     X87_ST(0) = ScaleDt(float(X87_ST(0)));
 }
 
 X86_FUNC(sub_000B7B00) {
+    state::HostOverrideScope host_override(ctx);
     __imp__sub_000B7B00(ctx, base);
     X87_ST(0) = ScaleDt(float(X87_ST(0)));
 }
 
 // thiscall: ret, f0, f1, f2, f3 at +4..+16
 X86_FUNC(sub_000B7850) {
+    state::HostOverrideScope host_override(ctx);
     ScaleStackFloat(ctx, base, 4);
     ScaleStackFloat(ctx, base, 8);
     ScaleStackFloat(ctx, base, 12);

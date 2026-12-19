@@ -20,7 +20,7 @@
 #include "xbe/xbe.h"
 
 namespace dispatch {
-void Init();
+bool Init();
 uint32_t EntryPoint();
 uint32_t KernelThunkAddress(uint32_t ordinal);
 }  // namespace dispatch
@@ -115,8 +115,11 @@ bool Boot(std::vector<uint8_t> xbe, const std::string& xbe_name, const std::stri
     }
     if (app::kGame.loaded) app::kGame.loaded();
 
+    if (!dispatch::Init()) {
+        LOGE("boot: generated code tables failed validation, aborting boot");
+        return false;
+    }
     InitKernelData();
-    dispatch::Init();
 
     uint32_t missing = 0;
     for (uint32_t slot = img.kernel_thunk;; slot += 4) {

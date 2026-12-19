@@ -3,6 +3,7 @@
 #include "core/log.h"
 #include "kernel/kernel.h"
 #include "xdk/dsound_host.h"
+#include "state/exec.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -14,6 +15,7 @@ constexpr uint32_t kRockstarLogo = 0x41D9E0;
 
 X86_EXTERN_FUNC(__imp__sub_0024A040);
 X86_FUNC(sub_0024A040) {
+    state::HostOverrideScope host_override(ctx);
     uint32_t name = R32(ctx.esp + 4);
     if (name == kRockstarLogo) W32(ctx.esp + 8, 1);
     char label[48] = {};

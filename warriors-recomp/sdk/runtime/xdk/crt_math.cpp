@@ -10,6 +10,7 @@
     X86_FUNC(GUEST(name)) {        \
         (void)base;                \
         X87_ST(0) = fn(X87_ST(0)); \
+        ctx.last_ret = X86_MEM32(ctx.esp); \
         ctx.esp += 4;              \
     }
 #ifndef SYM_crt_sin
@@ -38,6 +39,7 @@ CRT_MATH(crt_log10, std::log10)
 // x and y above the return address, y in st0
 X86_FUNC(GUEST(crt_pow)) {
     X87_ST(0) = std::pow(double(X86_MEMF64(ctx.esp + 4)), double(X86_MEMF64(ctx.esp + 12)));
+    ctx.last_ret = X86_MEM32(ctx.esp);
     ctx.esp += 4;
 }
 
@@ -45,11 +47,13 @@ X86_FUNC(GUEST(crt_pow)) {
 X86_FUNC(GUEST(_CIacos)) {
     (void)base;
     X87_ST(0) = std::acos(X87_ST(0));
+    ctx.last_ret = X86_MEM32(ctx.esp);
     ctx.esp += 4;
 }
 
 X86_FUNC(GUEST(_CIasin)) {
     (void)base;
     X87_ST(0) = std::asin(X87_ST(0));
+    ctx.last_ret = X86_MEM32(ctx.esp);
     ctx.esp += 4;
 }

@@ -3,6 +3,7 @@
 
 #include "kernel/memory.h"
 #include "xdk/dsound_host.h"
+#include "state/exec.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
@@ -82,6 +83,7 @@ constexpr uint32_t kHrtfTable = 0x3CD868;
 X86_EXTERN_FUNC(__imp__sub_003AFC2B);
 X86_EXTERN_FUNC(__imp__sub_003AC6DF);
 X86_FUNC(sub_003AC6DF) {
+    state::HostOverrideScope host_override(ctx);
     if (!R32(kHrtfTable)) {
         X86_PUSH32(0);
         __imp__sub_003AFC2B(ctx, base);
@@ -92,7 +94,9 @@ X86_FUNC(sub_003AC6DF) {
 // IDirectSound_CreateSoundStream → DirectSoundCreateStream
 X86_EXTERN_FUNC(sub_003AD589);
 X86_FUNC(sub_003AD1C1) {
+    state::HostOverrideScope host_override(ctx);
     uint32_t ret = R32(ctx.esp), desc = R32(ctx.esp + 8), out = R32(ctx.esp + 12);
+    ctx.last_ret = ret;
     ctx.esp += 20;
     X86_PUSH32(out);
     X86_PUSH32(desc);
@@ -151,13 +155,16 @@ X86_FUNC(sub_003ABF45) {
 // Ignoring PlayEx/PauseEx left intro/XACT voices running into the tutorial ("wrong" audio).
 X86_EXTERN_FUNC(__imp__sub_003A9EA0);  // IDirectSoundBuffer_Play
 X86_FUNC(sub_003A9EC4) {
+    state::HostOverrideScope host_override(ctx);
     __imp__sub_003A9EA0(ctx, base);
 }
 
 // PauseEx(this, tLow, tHigh, flags) → Pause(this, flags) immediately
 X86_EXTERN_FUNC(__imp__sub_003A9F24);  // IDirectSoundBuffer_Pause
 X86_FUNC(sub_003A9F40) {
+    state::HostOverrideScope host_override(ctx);
     uint32_t ret = R32(ctx.esp), thiz = R32(ctx.esp + 4), flags = R32(ctx.esp + 16);
+    ctx.last_ret = ret;
     ctx.esp += 20;
     X86_PUSH32(flags);
     X86_PUSH32(thiz);

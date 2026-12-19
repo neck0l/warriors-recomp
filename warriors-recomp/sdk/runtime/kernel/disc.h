@@ -28,6 +28,8 @@ public:
     // from the root, any case, ".." steps up; null when missing
     const Entry* Find(const std::vector<std::string>& parts) const;
     const Entry* Find(std::string_view path) const;  // backslash separated
+    // savestate: locate a previously opened entry by its immutable identity (offset/size/dir/name)
+    const Entry* FindByIdentity(uint64_t offset, uint32_t size, bool dir, std::string_view name) const;
     // at a position in the file, from any thread; the count read, short at the file's end
     uint32_t Read(const Entry& file, uint64_t pos, void* out, uint32_t len) const;
     bool Load(std::string_view path, std::vector<uint8_t>& out) const;

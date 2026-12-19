@@ -12,6 +12,8 @@
 
 #include "app/app.h"
 #include "audio/audio.h"
+#include "state/exec.h"
+#include "state/gamestate.h"
 #include "xbe/xbe.h"
 #include "xdk/hle.h"
 #include "xdk/dsp_image.h"
@@ -309,6 +311,7 @@ std::condition_variable_any g_done_cv;
 thread_local std::vector<Done> t_flushed;  // run by the STREAM call that flushed them, once g_lock is let go
 std::atomic<int64_t> g_pumped{0};          // the last DirectSoundDoWork, steady ms
 bool g_started = false;
+std::atomic<bool> g_pump_started{false};   // host pump worker (separate from audio output lifecycle, M3)
 uint32_t g_ds = 0;
 // IDirectSound_SetMixBinHeadroom: the voice processor halves a bin per step, 1 for every bin but the last by default
 uint8_t g_bin_headroom[kBins] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -1103,24 +1106,36 @@ std::vector<Done> TakeDone() {
     return done;
 }
 
-void Start() {
-    if (g_started) return;
-    g_started = true;
-    audio::StartOutput(Render);
+void StartPumpWorker() {
+    bool expected = false;
+    if (!g_pump_started.compare_exchange_strong(expected, true)) return;
     // for a title that never calls DirectSoundDoWork: its callbacks come from here instead
-    StartHostThread("dsound", [](X86Context& ctx) {
+    bool ok = StartHostThread("dsound", [](X86Context& ctx) {
+        struct ClearFlag {
+            ~ClearFlag() { g_pump_started.store(false, std::memory_order_release); }
+        } clear;
         constexpr int64_t kPumpMs = 250;
         for (;;) {
+            state::HostPausePoint(ctx);
             std::vector<Done> done;
             {
                 std::unique_lock<std::recursive_mutex> lock(g_lock);
                 g_done_cv.wait_for(lock, std::chrono::milliseconds(50));
+                if (state::FastPending()) continue;
                 if (NowMs() - g_pumped < kPumpMs) continue;
                 done = TakeDone();
             }
             Run(ctx, done);
         }
     });
+    if (!ok) g_pump_started.store(false, std::memory_order_release);
+}
+
+void Start() {
+    if (g_started) return;
+    g_started = true;
+    audio::StartOutput(Render);
+    StartPumpWorker();
 }
 
 // WAVEFORMATEX
@@ -1893,6 +1908,14 @@ STREAM(SetI3DL2Source, 3) { return 0; }
 // After a skipped Bink movie the title may leave stream packets queued; streams mix without
 // DSBSTATUS_PLAYING, so audio keeps playing under gameplay until the queue drains.
 namespace xdk {
+// M1/M2 worker lifecycle: the pump parks at HostPausePoint and unwinds on load abort. Reset clears the stale started
+// flag after WaitUnwound; RestartPumpAfterLoad is exposed for M3 (audio output state is not restored yet).
+void DirectSoundResetPumpForRestore() { g_pump_started.store(false, std::memory_order_release); }
+bool DirectSoundRestartPumpAfterLoad() {
+    StartPumpWorker();
+    return g_pump_started.load(std::memory_order_acquire);
+}
+
 void DirectSoundSilenceAll() {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t gen = g_silence_gen.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -2019,3 +2042,31 @@ void DirectSoundGetVoiceProperties(uint32_t voice, uint32_t props) {
 }
 
 }  // namespace xdk
+
+// M2 host state: reset the pump worker's stale started flag after load abort. Audio output state is M3; the pump
+// restart interface is exposed through xdk/dsound_host.h for M3.
+namespace {
+constexpr uint32_t kDsoundPumpModule = state::SnapshotChunkId('D', 'S', 'N', 'D');
+bool SaveDsoundPump(std::vector<uint8_t>& out, std::string* error) {
+    return state::SaveHostModulePayload(kDsoundPumpModule, [](state::SnapshotWriter&) {}, out, error);
+}
+bool ValidateDsoundPump(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    (void)data;
+    if (size != 0) {
+        if (error) *error = "dsound module must be empty";
+        return false;
+    }
+    return true;
+}
+bool PrepareDsoundPump(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    return ValidateDsoundPump(data, size, nullptr, error);
+}
+bool RestoreDsoundPump(const uint8_t* data, size_t size, std::string* error) {
+    if (!ValidateDsoundPump(data, size, nullptr, error)) return false;
+    xdk::DirectSoundResetPumpForRestore();
+    return true;
+}
+const state::HostStateModule kDsoundPumpState = {kDsoundPumpModule, "dsound-pump", SaveDsoundPump, ValidateDsoundPump,
+                                                 RestoreDsoundPump, nullptr, PrepareDsoundPump, RestoreDsoundPump};
+const bool kDsoundPumpRegistered = state::RegisterHostStateModule(&kDsoundPumpState);
+}  // namespace

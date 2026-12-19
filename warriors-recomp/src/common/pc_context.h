@@ -13,4 +13,7 @@ void NoteWorldUpdate();
 void NotePlayCamera();
 bool In3DGameplay();
 
+// M2 load: clear transient timestamps/action windows so a restored snapshot does not inherit host wall-clock windows.
+void ResetTransient();
+
 }  // namespace pcx

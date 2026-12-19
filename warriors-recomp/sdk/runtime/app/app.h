@@ -97,6 +97,15 @@ std::chrono::steady_clock::time_point FrameEpoch();
 void FrameClockWaitGuest();   // VerticalBlank thread: next blank (display-timed)
 void NoteBlockUntilVBlank();  // stats: title waited on VB
 void NotePresentedFrame();    // stats + measured dt
+// M2 savestate: frame counters and the shared epoch phase. Restore rebases the epoch to the current steady clock
+// using the saved offset so the next FrameClockWaitGuest/Pace waits normally instead of bursting or sleeping long.
+struct ClockSnapshot {
+    uint64_t guest_frame = 0, present_frame = 0, block_vb = 0, presents = 0, last_present_ns = 0;
+    float measured_dt = 0.f;
+    int64_t frame_epoch_offset_ns = 0;  // g_frame_epoch - steady_clock::now() at snapshot time
+};
+ClockSnapshot SnapshotClockState();
+void RestoreClockState(const ClockSnapshot& state);
 // Prefer Present(0)+Pace when monitor Hz does not divide evenly by the target (e.g. 50 on 164).
 bool PresentUseVsync();
 // Microseconds for one display frame (BlockUntil / raster); follows TargetDisplayHz.

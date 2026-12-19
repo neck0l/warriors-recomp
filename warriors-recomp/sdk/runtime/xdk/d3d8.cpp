@@ -26,6 +26,9 @@
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
+#include "xdk/vblank_wait.h"
+#include "state/exec.h"
+#include "state/gamestate.h"
 
 using namespace kernel;
 
@@ -312,15 +315,21 @@ void SetFrameBuffers(const char* caller, uint32_t pp) {
 
 constexpr bool kVBlank = XDK_CDevice_VBlankCount != xdk::kUnknown && XDK_CDevice_VBlankEvent != xdk::kUnknown &&
                          XDK_CDevice_VBlankCallback != xdk::kUnknown;
+std::atomic<bool> g_vblank_started{false};
 
 // what the library's vertical blank interrupt leaves for the title: count, event, callback.
 // EUR PAL-I: 50 Hz, phase-locked to Pace via FrameClockWaitGuest (same epoch).
 void VerticalBlank(X86Context& ctx) {
+    struct ClearOnExit {
+        ~ClearOnExit() { g_vblank_started.store(false, std::memory_order_release); }
+    } clear;
     uint32_t info = mem::AllocSystem(12), shown = 0;
     LOGR("d3d: VBlank display=%u Hz (PAL sim %u, scale=%.3f), epoch locked with Pace", app::TargetDisplayHz(),
          app::kGuestRefreshHz, app::FrameTimeScale());
     for (;;) {
+        state::HostPausePoint(ctx);
         app::FrameClockWaitGuest();
+        state::HostPausePoint(ctx);
         uint32_t count = Dev(XDK_CDevice_VBlankCount) + 1, swaps = Dev(kDevSwapCount);
         SetDev(XDK_CDevice_VBlankCount, count);
         ObjectRef event = FromPointer(kDevice + XDK_CDevice_VBlankEvent);
@@ -343,6 +352,19 @@ void VerticalBlank(X86Context& ctx) {
 
 gpu::State& State() { return g_state; }
 std::recursive_mutex& Lock() { return g_lock; }
+bool VBlankWorkerStarted() { return g_vblank_started.load(std::memory_order_acquire); }
+void ResetVBlankWorker() { g_vblank_started.store(false, std::memory_order_release); }
+bool StartVBlankWorker() {
+    if (g_vblank_started.load(std::memory_order_acquire)) return true;
+    if (!kVBlank) return false;
+    g_vblank_started.store(true, std::memory_order_release);
+    if (!StartHostThread("vertical blank", VerticalBlank,
+                         [] { g_vblank_started.store(false, std::memory_order_release); })) {
+        g_vblank_started.store(false, std::memory_order_release);
+        return false;
+    }
+    return true;
+}
 
 }  // namespace d3d
 
@@ -383,9 +405,7 @@ HLE_STDCALL(Direct3D_CreateDevice, 6) {
         // notification event, signalled
         SetDev(XDK_CDevice_VBlankEvent, 0x00040000);
         SetDev(XDK_CDevice_VBlankEvent + 4, 1);
-        static bool started = false;
-        if (!started) StartHostThread("vertical blank", VerticalBlank);
-        started = true;
+        StartVBlankWorker();
     }
     ApplyDefaultStates(ctx);
     if (a[5]) W32(a[5], kDevice);
@@ -494,17 +514,9 @@ HLE_STDCALL(D3D_MakeRequestedSpace, 2) {
 }
 
 HLE_STDCALL(D3DDevice_BlockUntilVerticalBlank, 0) {
-    // Wait for the next blank (display-timed; dt hooks keep PAL game speed above 50 Hz).
-    app::NoteBlockUntilVBlank();
-    if (kVBlank) {
-        ObjectRef event = FromPointer(kDevice + XDK_CDevice_VBlankEvent);
-        // relative timeout in 100 ns units: one display frame
-        int64_t timeout = -int64_t(app::DisplayFrameUs()) * 10;
-        Wait({event}, false, timeout, false);
-    } else {
-        std::this_thread::sleep_for(std::chrono::microseconds(app::DisplayFrameUs()));
-    }
-    return 0;
+    // Wait for the next blank (display-timed; dt hooks keep PAL game speed above 50 Hz). The wait is recorded as an
+    // explicit replayable HLE host wait so a snapshot taken while a thread rests here can resume after load.
+    return BlockUntilVerticalBlankWait(ctx, int64_t(app::DisplayFrameUs()) * 1000, true);
 }
 // (status): D3DRASTER_STATUS {InVBlank, ScanLine} on the display frame clock.
 HLE_STDCALL(D3DDevice_GetRasterStatus, 1) {
@@ -1530,3 +1542,92 @@ HLE_STDCALL(D3DDevice_End, 0) {
     SetDev(XDK_CDevice_Flags, Dev(XDK_CDevice_Flags) & ~0x1800u);
     return 0;
 }
+
+// M2 host state: whether the VBlank worker was running at snapshot time. The old worker unwinds on load abort; the
+// restore resets the stale started flag and restarts the worker after the guest clock has been restored.
+namespace {
+constexpr uint32_t kD3dVBlankModule = state::SnapshotChunkId('V', 'B', 'L', 'K');
+bool SaveVBlank(std::vector<uint8_t>& out, std::string* error) {
+    return state::SaveHostModulePayload(kD3dVBlankModule, [](state::SnapshotWriter& w) { w.U8(d3d::VBlankWorkerStarted() ? 1 : 0); },
+                                        out, error);
+}
+bool ValidateVBlank(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        uint8_t started = r.U8();
+        if (started > 1 || !r.AtEnd()) {
+            if (error) *error = "vblank module payload is invalid";
+            return false;
+        }
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+bool g_vblank_restore_wanted = false;
+std::shared_ptr<kernel::HostThreadStart> g_vblank_prepared;
+
+bool ParseVBlankStarted(const uint8_t* data, size_t size, uint8_t& started, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        started = r.U8();
+        if (started > 1 || !r.AtEnd()) {
+            if (error) *error = "vblank module payload is invalid";
+            return false;
+        }
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+bool PrepareVBlank(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    uint8_t started = 0;
+    return ParseVBlankStarted(data, size, started, error);
+}
+bool CommitVBlank(const uint8_t* data, size_t size, std::string* error) {
+    uint8_t started = 0;
+    if (!ParseVBlankStarted(data, size, started, error)) return false;
+    d3d::ResetVBlankWorker();
+    g_vblank_restore_wanted = started != 0;
+    return true;
+}
+bool PrepareVBlankStart(const uint8_t* data, size_t size, std::string* error) {
+    uint8_t started = 0;
+    if (!ParseVBlankStarted(data, size, started, error)) return false;
+    if (g_vblank_prepared) kernel::CancelHostThread(g_vblank_prepared);
+    g_vblank_prepared.reset();
+    if (!started) return true;
+    if (!kVBlank) {
+        if (error) *error = "vblank worker is not supported by this build";
+        return false;
+    }
+    if (!kernel::PrepareHostThread("vertical blank", VerticalBlank, g_vblank_prepared, error,
+                                   [] { g_vblank_started.store(false, std::memory_order_release); }))
+        return false;
+    return true;
+}
+bool StartVBlankAfterRestore(std::string* error) {
+    (void)error;
+    if (g_vblank_prepared) {
+        g_vblank_started.store(true, std::memory_order_release);
+        kernel::CommitHostThread(std::move(g_vblank_prepared));
+        g_vblank_prepared.reset();
+    }
+    return true;
+}
+void CancelVBlankStart(std::string*) {
+    if (g_vblank_prepared) kernel::CancelHostThread(std::move(g_vblank_prepared));
+    g_vblank_prepared.reset();
+}
+void StopVBlank(std::string*) {
+    CancelVBlankStart(nullptr);
+    d3d::ResetVBlankWorker();
+    g_vblank_restore_wanted = false;
+}
+const state::HostStateModule kD3dVBlankState = {kD3dVBlankModule, "d3d-vblank", SaveVBlank, ValidateVBlank, CommitVBlank,
+                                                StartVBlankAfterRestore, PrepareVBlank, CommitVBlank, PrepareVBlankStart,
+                                                CancelVBlankStart, StopVBlank};
+const bool kD3dVBlankRegistered = state::RegisterHostStateModule(&kD3dVBlankState);
+}  // namespace

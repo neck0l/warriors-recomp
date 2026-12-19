@@ -20,6 +20,7 @@
 #include "app/app.h"
 #include "kernel/crypto.h"
 #include "kernel/exports.h"
+#include "state/exec.h"
 #include "xbe/xbe.h"
 
 namespace kernel {
@@ -71,7 +72,19 @@ void PutAnsi(uint32_t str, const char* text) {
 
 uint8_t& Irql() { return G<uint8_t>(Current()->kpcr + 0x24); }
 
-int64_t TimeoutArg(uint32_t ptr) { return ptr ? int64_t(R64(ptr)) : INT64_MAX; }
+int64_t ReplayRelativeTicks(int64_t rem_ns) {
+    if (rem_ns <= 0) return 0;
+    int64_t ticks = rem_ns / 100 + (rem_ns % 100 != 0);
+    return ticks > 0 ? -ticks : 0;
+}
+
+int64_t TimeoutArg(X86Context& ctx, uint32_t ptr) {
+    int64_t original = ptr ? int64_t(R64(ptr)) : INT64_MAX;
+    if (!ptr) return original;
+    int64_t rem_ns = 0;
+    if (state::KernelWaitReplayRemaining(ctx, rem_ns)) return ReplayRelativeTicks(rem_ns);
+    return original;
+}
 
 // KSYSTEM_TIME: readers retry until High1Time equals High2Time
 void PutSystemTime(uint32_t va, uint64_t t) {
@@ -80,10 +93,69 @@ void PutSystemTime(uint32_t va, uint64_t t) {
     W32(va + 4, uint32_t(t >> 32));
 }
 
-uint64_t InterruptTime() {
+int64_t SteadyNsNow() {
     using namespace std::chrono;
-    static const auto start = steady_clock::now();
-    return uint64_t(duration_cast<nanoseconds>(steady_clock::now() - start).count() / 100);
+    return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+int64_t EnsureClockBase(std::atomic<int64_t>& base) {
+    int64_t b = base.load(std::memory_order_acquire);
+    if (b == INT64_MIN) {
+        int64_t now = SteadyNsNow();
+        int64_t expected = INT64_MIN;
+        if (base.compare_exchange_strong(expected, now, std::memory_order_acq_rel))
+            b = now;
+        else
+            b = expected;
+    }
+    return b;
+}
+
+uint64_t NsToPerf(uint64_t ns) {
+    constexpr uint64_t kPerfFrequency = 3375000;
+    return ns / 1000000000ull * kPerfFrequency + ns % 1000000000ull * kPerfFrequency / 1000000000ull;
+}
+
+uint64_t PerfToNs(uint64_t v) {
+    constexpr uint64_t kPerfFrequency = 3375000;
+    return v / kPerfFrequency * 1000000000ull + v % kPerfFrequency * 1000000000ull / kPerfFrequency;
+}
+
+std::atomic<int64_t> g_interrupt_base_ns{INT64_MIN};
+std::atomic<int64_t> g_perf_base_ns{INT64_MIN};
+std::mutex g_tick_worker_mu;
+bool g_tick_worker_started = false;
+bool g_tick_needs_new_worker = false;
+std::atomic<uint32_t> g_tick_base_ms{0};
+std::atomic<int64_t> g_tick_start_ns{0};
+
+uint64_t InterruptTime() {
+    int64_t d = SteadyNsNow() - EnsureClockBase(g_interrupt_base_ns);
+    return d > 0 ? uint64_t(d) / 100 : 0;
+}
+
+uint64_t PerfCounter() {
+    int64_t d = SteadyNsNow() - EnsureClockBase(g_perf_base_ns);
+    return NsToPerf(d > 0 ? uint64_t(d) : 0);
+}
+
+void RunKernelTick(X86Context& ctx) {
+    struct ClearOnExit {
+        ~ClearOnExit() {
+            std::lock_guard<std::mutex> lock(g_tick_worker_mu);
+            g_tick_worker_started = false;
+        }
+    } clear;
+    for (;;) {
+        state::HostPausePoint(ctx);
+        int64_t elapsed = SteadyNsNow() - g_tick_start_ns.load(std::memory_order_acquire);
+        uint32_t ms = g_tick_base_ms.load(std::memory_order_relaxed) +
+                      uint32_t(elapsed > 0 ? elapsed / 1000000 : 0);
+        if (g_tick_count_va) W32(g_tick_count_va, ms);
+        PutSystemTime(DataAddress(120), InterruptTime());
+        PutSystemTime(DataAddress(154), uint64_t(Now100ns()));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
 }
 
 }  // namespace
@@ -115,17 +187,96 @@ void InitKernelData() {
     W32(queue + 4, queue);
     G<uint8_t>(DataAddress(89)) = 1;
     W32(DataAddress(157), 10000);  // 1 ms in 100 ns units
-    // the start of the clock
-    std::thread([] {
-        auto start = std::chrono::steady_clock::now();
-        for (;;) {
-            auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
-            W32(g_tick_count_va, uint32_t(ms));
-            PutSystemTime(DataAddress(120), InterruptTime());
-            PutSystemTime(DataAddress(154), uint64_t(Now100ns()));
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    g_tick_base_ms.store(0, std::memory_order_relaxed);
+    StartKernelTickWorker();
+}
+
+void ResetKernelTickWorker() {
+    std::lock_guard<std::mutex> lock(g_tick_worker_mu);
+    g_tick_worker_started = false;
+}
+
+bool StartKernelTickWorker() {
+    std::lock_guard<std::mutex> lock(g_tick_worker_mu);
+    if (g_tick_worker_started) return true;
+    g_tick_start_ns.store(SteadyNsNow(), std::memory_order_release);
+    g_tick_worker_started = true;
+    if (!StartHostThread("kernel tick", RunKernelTick, [] {
+            std::lock_guard<std::mutex> lock(g_tick_worker_mu);
+            g_tick_worker_started = false;
+        })) {
+        g_tick_worker_started = false;
+        LOGE("kernel tick worker could not be spawned");
+        return false;
+    }
+    return true;
+}
+
+bool PrepareKernelTickWorker(std::shared_ptr<HostThreadStart>& out, std::string* error) {
+    out.reset();
+    g_tick_needs_new_worker = false;
+    // A snapshot captured before the tick worker existed has no restored host-worker Thread object; in that case
+    // there is no worker to restart (real titles start it during kernel data init, so it is present in snapshots).
+    if (!PendingHasRestoredHostWorker("kernel tick")) {
+        g_tick_needs_new_worker = true;
+        return true;
+    }
+    return PrepareHostThread("kernel tick", RunKernelTick, out, error, [] {
+        std::lock_guard<std::mutex> lock(g_tick_worker_mu);
+        g_tick_worker_started = false;
+    });
+}
+
+bool CommitKernelTickWorker(std::shared_ptr<HostThreadStart> start) {
+    if (start) {
+        {
+            std::lock_guard<std::mutex> lock(g_tick_worker_mu);
+            g_tick_start_ns.store(SteadyNsNow(), std::memory_order_release);
+            g_tick_worker_started = true;
         }
-    }).detach();
+        CommitHostThread(std::move(start));
+        return true;
+    }
+    if (g_tick_needs_new_worker) {
+        g_tick_needs_new_worker = false;
+        return StartKernelTickWorker();
+    }
+    return true;
+}
+
+void CancelKernelTickWorker(std::shared_ptr<HostThreadStart> start) {
+    CancelHostThread(start);
+    std::lock_guard<std::mutex> lock(g_tick_worker_mu);
+    g_tick_worker_started = false;
+    g_tick_needs_new_worker = false;
+}
+
+GuestClocks CaptureGuestClocks() {
+    GuestClocks c;
+    c.rdtsc = state::RdtscValue();
+    c.interrupt_100ns = InterruptTime();
+    c.perf_counter = PerfCounter();
+    c.system_time_100ns = Now100ns();
+    c.tick_count = g_tick_count_va ? R32(g_tick_count_va) : 0;
+    return c;
+}
+
+void RestoreGuestClocks(const GuestClocks& clocks) {
+    int64_t now = SteadyNsNow();
+    uint64_t interrupt = std::min(clocks.interrupt_100ns, kMaxInterrupt100ns);
+    uint64_t perf = std::min(clocks.perf_counter, kMaxPerfCounter);
+    int64_t system = std::clamp(clocks.system_time_100ns, int64_t(0), kMaxSystemTime100ns);
+    uint32_t tick = std::min(clocks.tick_count, kMaxTickCountMs);
+    state::RestoreRdtscValue(clocks.rdtsc);
+    g_interrupt_base_ns.store(now - int64_t(interrupt) * 100, std::memory_order_release);
+    g_perf_base_ns.store(now - int64_t(PerfToNs(perf)), std::memory_order_release);
+    g_system_time_offset_100ns.store(system - HostSystemTime100ns(), std::memory_order_release);
+    g_tick_base_ms.store(tick, std::memory_order_release);
+    g_tick_start_ns.store(now, std::memory_order_release);
+    // Publish the restored clock values immediately (before the tick worker's next iteration).
+    if (g_tick_count_va) W32(g_tick_count_va, tick);
+    if (DataAddress(120)) PutSystemTime(DataAddress(120), InterruptTime());
+    if (DataAddress(154)) PutSystemTime(DataAddress(154), uint64_t(Now100ns()));
 }
 
 // critical sections
@@ -249,10 +400,7 @@ KERNEL_EXPORT(228, NtSetSystemTime, 2) {
 constexpr uint64_t kPerfFrequency = 3375000;
 
 KERNEL_EXPORT(126, KeQueryPerformanceCounter, 0) {
-    using namespace std::chrono;
-    static const auto start = steady_clock::now();
-    uint64_t ns = uint64_t(duration_cast<nanoseconds>(steady_clock::now() - start).count());
-    uint64_t v = ns / 1000000000ull * kPerfFrequency + ns % 1000000000ull * kPerfFrequency / 1000000000ull;
+    uint64_t v = PerfCounter();
     ctx.edx = uint32_t(v >> 32);
     return uint32_t(v);
 }
@@ -263,26 +411,42 @@ KERNEL_EXPORT(127, KeQueryPerformanceFrequency, 0) {
 }
 
 KERNEL_EXPORT(151, KeStallExecutionProcessor, 1) {
-    auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(a[0]);
-    while (std::chrono::steady_clock::now() < until) std::this_thread::yield();
+    using namespace std::chrono;
+    int64_t rem_ns = 0;
+    int64_t dur_ns = state::KernelWaitReplayRemaining(ctx, rem_ns) ? std::max<int64_t>(rem_ns, 0)
+                                                                   : int64_t(a[0]) * 1000;
+    auto until = steady_clock::now() + nanoseconds(dur_ns);
+    state::KernelWaitDeadlineScope wait_deadline(
+        &ctx, true, duration_cast<nanoseconds>(until.time_since_epoch()).count());
+    state::RestoreResumeBlocked(ctx);
+    while (steady_clock::now() < until) {
+        if (state::FastPending()) state::KernelWaitPauseCheck(&ctx);
+        std::this_thread::yield();
+    }
     return 0;
 }
 
 KERNEL_EXPORT(99, KeDelayExecutionThread, 3) {
     int64_t interval = int64_t(R64(a[2]));
+    int64_t replay_rem = 0;
+    if (state::KernelWaitReplayRemaining(ctx, replay_rem)) interval = ReplayRelativeTicks(replay_rem);
     bool alertable = a[1] & 0xFF;
     Thread* t = Current();
     if (alertable && t && RunApcs(*t)) return kUserApc;
     int64_t deadline = ToDeadline(interval);
+    state::KernelWaitDeadlineScope wait_deadline(&ctx, interval != 0, deadline);
     auto now = [] {
         return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     };
     SuspendPoint();
     if (interval == 0) {
+        if (state::FastPending()) state::KernelWaitPauseCheck(&ctx);
         std::this_thread::yield();
         return kSuccess;
     }
     while (now() < deadline) {
+        if (state::FastPending()) state::KernelWaitPauseCheck(&ctx);
+        state::RestoreResumeBlocked(ctx);
         int64_t left = deadline - now();
         std::this_thread::sleep_for(std::chrono::nanoseconds(std::min<int64_t>(left, 2000000)));
         if (alertable && t && RunApcs(*t)) return kUserApc;
@@ -644,19 +808,19 @@ KERNEL_EXPORT(230, NtSignalAndWaitForSingleObjectEx, 5) {
         default: return kObjectTypeMismatch;
     }
     if (st != kSuccess) return st;
-    return Wait({w}, false, TimeoutArg(a[4]), a[3] & 0xFF);
+    return Wait({w}, false, TimeoutArg(ctx, a[4]), a[3] & 0xFF);
 }
 
 KERNEL_EXPORT(233, NtWaitForSingleObject, 3) {
     ObjectRef o = FromHandle(a[0]);
     if (!o) return kInvalidHandle;
-    return Wait({o}, false, TimeoutArg(a[2]), a[1] & 0xFF);
+    return Wait({o}, false, TimeoutArg(ctx, a[2]), a[1] & 0xFF);
 }
 
 KERNEL_EXPORT(234, NtWaitForSingleObjectEx, 4) {
     ObjectRef o = FromHandle(a[0]);
     if (!o) return kInvalidHandle;
-    return Wait({o}, false, TimeoutArg(a[3]), a[2] & 0xFF);
+    return Wait({o}, false, TimeoutArg(ctx, a[3]), a[2] & 0xFF);
 }
 
 KERNEL_EXPORT(235, NtWaitForMultipleObjectsEx, 6) {
@@ -666,18 +830,18 @@ KERNEL_EXPORT(235, NtWaitForMultipleObjectsEx, 6) {
         if (!o) return kInvalidHandle;
         objs.push_back(o);
     }
-    return Wait(objs, a[2] == 0, TimeoutArg(a[5]), a[4] & 0xFF);
+    return Wait(objs, a[2] == 0, TimeoutArg(ctx, a[5]), a[4] & 0xFF);
 }
 
 KERNEL_EXPORT(159, KeWaitForSingleObject, 5) {
     ObjectRef o = FromPointer(a[0]);
-    return Wait({o}, false, TimeoutArg(a[4]), a[3] & 0xFF);
+    return Wait({o}, false, TimeoutArg(ctx, a[4]), a[3] & 0xFF);
 }
 
 KERNEL_EXPORT(158, KeWaitForMultipleObjects, 8) {
     std::vector<ObjectRef> objs;
     for (uint32_t i = 0; i < a[0]; i++) objs.push_back(FromPointer(R32(a[1] + i * 4)));
-    return Wait(objs, a[2] == 0, TimeoutArg(a[6]), a[5] & 0xFF);
+    return Wait(objs, a[2] == 0, TimeoutArg(ctx, a[6]), a[5] & 0xFF);
 }
 
 KERNEL_EXPORT(145, KeSetEvent, 3) { return uint32_t(SetEvent(*FromPointer(a[0]))); }
@@ -808,6 +972,7 @@ KERNEL_EXPORT(255, PsCreateSystemThreadEx, 10) {
     bool suspended = a[7] & 0xFF;
     uint32_t system = a[9];
     ThreadRef t = CreateThread(stack ? stack : 0x10000, tls, system, start, context, suspended);
+    if (!t) return kNoMemory;
     if (handle_out) W32(handle_out, NewHandle(t));
     if (id_out) W32(id_out, t->id);
     StartThread(t);
@@ -854,6 +1019,7 @@ KERNEL_EXPORT(92, KeAlertResumeThread, 1) { return kimpl_KeResumeThread(ctx, a);
 
 KERNEL_EXPORT(238, NtYieldExecution, 0) {
     SuspendPoint();
+    if (state::FastPending()) state::KernelWaitPauseCheck(&ctx);
     std::this_thread::yield();
     return kSuccess;
 }
@@ -862,6 +1028,7 @@ KERNEL_EXPORT(104, KeGetCurrentThread, 0) { return Current()->ethread; }
 
 KERNEL_EXPORT(254, PsCreateSystemThread, 5) {
     ThreadRef t = CreateThread(0x10000, 0, 0, a[2], a[3], false);
+    if (!t) return kNoMemory;
     if (a[0]) W32(a[0], NewHandle(t));
     if (a[1]) W32(a[1], t->id);
     StartThread(t);
@@ -1139,6 +1306,7 @@ static std::string FormatGuest(X86Context& ctx, uint32_t fmt_va, uint32_t args_v
 static void DbgPrintEntry(X86Context& ctx, uint8_t*) {
     LOGI("DbgPrint: %s", FormatGuest(ctx, R32(ctx.esp + 4), ctx.esp + 8).c_str());
     ctx.eax = 0;
+    ctx.last_ret = R32(ctx.esp);
     ctx.esp += 4;  // cdecl
 }
 static const bool kreg_DbgPrint = (RegisterExport(8, "DbgPrint", DbgPrintEntry), true);
@@ -1149,6 +1317,7 @@ static void SprintfEntry(X86Context& ctx, uint8_t*) {
     std::string s = FormatGuest(ctx, R32(ctx.esp + 8), ctx.esp + 12, false);
     std::memcpy(HostPtr(R32(ctx.esp + 4)), s.c_str(), s.size() + 1);
     ctx.eax = uint32_t(s.size());
+    ctx.last_ret = R32(ctx.esp);
     ctx.esp += 4;
 }
 static void SnprintfEntry(X86Context& ctx, uint8_t*) {
@@ -1157,6 +1326,7 @@ static void SnprintfEntry(X86Context& ctx, uint8_t*) {
     uint32_t n = std::min<uint32_t>(uint32_t(s.size()) + 1, count);
     std::memcpy(HostPtr(R32(ctx.esp + 4)), s.c_str(), n);
     ctx.eax = s.size() < count ? uint32_t(s.size()) : 0xFFFFFFFFu;
+    ctx.last_ret = R32(ctx.esp);
     ctx.esp += 4;
 }
 static const bool kreg_RtlSprintf = (RegisterExport(362, "RtlSprintf", SprintfEntry), true);

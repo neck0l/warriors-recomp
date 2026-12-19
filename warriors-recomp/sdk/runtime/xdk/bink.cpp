@@ -3,12 +3,14 @@
 #include <mutex>
 #include <unordered_set>
 
+#include "state/exec.h"
 #include "xdk/hle.h"
 
 using namespace kernel;
 
 X86_EXTERN_FUNC(GUEST_ORIG(BinkGetSummary));
 X86_FUNC(GUEST(BinkGetSummary)) {
+    state::HostOverrideScope host_override(ctx);
     uint32_t bink = R32(ctx.esp + 4);
     if (bink) {
         // 0x134 bytes read, 0x13C read time in ms
@@ -31,11 +33,13 @@ std::unordered_set<uint32_t> g_held;  // movies whose frame was not decoded this
 
 X86_EXTERN_FUNC(GUEST_ORIG(BinkDoFrame));
 X86_FUNC(GUEST(BinkDoFrame)) {
+    state::HostOverrideScope host_override(ctx);
     uint32_t bink = R32(ctx.esp + 4);
     if (bink && CallGuest(ctx, kBinkWait, {bink})) {
         std::lock_guard<std::mutex> lock(g_held_lock);
         g_held.insert(bink);
         ctx.eax = 0;
+        ctx.last_ret = R32(ctx.esp);
         ctx.esp += 8;
         return;
     }
@@ -44,10 +48,12 @@ X86_FUNC(GUEST(BinkDoFrame)) {
 
 X86_EXTERN_FUNC(GUEST_ORIG(BinkNextFrame));
 X86_FUNC(GUEST(BinkNextFrame)) {
+    state::HostOverrideScope host_override(ctx);
     uint32_t bink = R32(ctx.esp + 4);
     {
         std::lock_guard<std::mutex> lock(g_held_lock);
         if (g_held.erase(bink)) {
+            ctx.last_ret = R32(ctx.esp);
             ctx.esp += 8;
             return;
         }

@@ -23,4 +23,9 @@ void DirectSoundUse3DVoiceData(uint32_t voice, bool use);
 void DirectSoundGetVoiceProperties(uint32_t voice, uint32_t props);
 void DirectSoundSetPitch(uint32_t voice, int32_t pitch);
 
+// M1/M2 worker lifecycle (M3 restarts audio output state): reset the pump's stale started flag after load abort and
+// optionally restart the callback pump without touching the audio output thread.
+void DirectSoundResetPumpForRestore();
+bool DirectSoundRestartPumpAfterLoad();
+
 }  // namespace xdk
