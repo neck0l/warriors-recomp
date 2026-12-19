@@ -1347,11 +1347,7 @@ Target* D3D12Backend::EnsureTarget(const Surface& s, bool depth) {
 }
 
 void D3D12Backend::UpdateTargetUsed(uint32_t data) {
-    for (const UsedTarget& u : recent_used_) {
-        if (u.data == data && u.frame == frame_) return;
-    }
-    target_used_[data] = frame_;
-    recent_used_[recent_used_next_++ % recent_used_.size()] = {data, frame_};
+    if (D3d12RecordRecentTarget(recent_used_, recent_used_next_, data, frame_)) target_used_[data] = frame_;
 }
 
 bool D3D12Backend::BindTargets(const State& s) {
@@ -1875,7 +1871,10 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, ID3DBlob* vs,
     if (k.topo == uint32_t(Topology::Points)) ExpandPoints(d, k.sprite);
     ComPtr<ID3D12PipelineState> pso;
     g_perf.psos++;
-    if (FAILED(dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) LOGE("d3d12: pipeline creation failed");
+    HRESULT hr = dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso));
+    if (FAILED(hr))
+        LOGE("d3d12: pipeline creation failed hr=%08X device_removed=%08X", uint32_t(hr),
+             uint32_t(dev_->GetDeviceRemovedReason()));
     psos_[h] = pso;
     return pso.Get();
 }
@@ -4509,7 +4508,7 @@ bool D3D12Backend::CaptureState(state::SnapshotWriter& w, const mem::GuestMemory
     s.target_used.assign(target_used_.begin(), target_used_.end());
     std::sort(s.target_used.begin(), s.target_used.end());
     s.recent_used = recent_used_;
-    s.recent_used_next = recent_used_next_;
+    s.recent_used_next = D3d12NormalizeRecentCursor(recent_used_next_, s.recent_used.size());
     for (size_t i = 0; i < kFrames + 1; i++) s.present_fence[i] = present_fence_[i].load();
     s.presents_seen = presents_seen_.load();
 
@@ -4624,6 +4623,7 @@ bool D3D12Backend::RestoreState(state::SnapshotReader& r, const mem::GuestMemory
         if (error) *error = "renderer is not initialized";
         return false;
     }
+    const uint32_t live_frame_slot = uint32_t(frame_ % kFrames);
     Flush();
     size_t old_color = 0, old_depth = 0, new_color = 0, new_depth = 0;
     for (auto& [key, t] : targets_) (t.depth ? old_depth : old_color)++;
@@ -4693,10 +4693,10 @@ bool D3D12Backend::RestoreState(state::SnapshotReader& r, const mem::GuestMemory
         }
         std::memcpy(ptr, dto.raw.data(), dto.raw.size());
         p.upload->Unmap(0, nullptr);
-        D3D12_TEXTURE_COPY_LOCATION dl{p.upload.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
-        dl.PlacedFootprint = fp;
-        D3D12_TEXTURE_COPY_LOCATION sl{t.res.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
-        cl_->CopyTextureRegion(&dl, 0, 0, 0, &sl, nullptr);
+        D3D12_TEXTURE_COPY_LOCATION dst{t.res.Get(), D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX};
+        D3D12_TEXTURE_COPY_LOCATION src{p.upload.Get(), D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT};
+        src.PlacedFootprint = fp;
+        cl_->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
         t.state = D3D12_RESOURCE_STATE_COPY_DEST;
         Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATES(dto.state));
         pending.push_back(std::move(p));
@@ -4750,7 +4750,7 @@ bool D3D12Backend::RestoreState(state::SnapshotReader& r, const mem::GuestMemory
     }
     for (auto& [data, frame] : s.target_used) target_used_[data] = frame;
     recent_used_ = s.recent_used;
-    recent_used_next_ = s.recent_used_next;
+    recent_used_next_ = D3d12NormalizeRecentCursor(s.recent_used_next, recent_used_.size());
     guest_w_ = s.guest_w;
     guest_h_ = s.guest_h;
     frame_ = s.frame;
@@ -4786,6 +4786,13 @@ bool D3D12Backend::RestoreState(state::SnapshotReader& r, const mem::GuestMemory
     } else {
         // gamma=false keeps the stored ramp (e.g. Present-cleared state) without uploading or applying it.
         ramp_dirty_ = false;
+    }
+    // The target uploads flushed on the frame slot live before the load. Rebind the command list to the restored
+    // frame slot so its allocator and fence bookkeeping stay paired; all earlier GPU work has completed.
+    uint32_t restored_slot = uint32_t(frame_ % kFrames);
+    if (restored_slot != live_frame_slot) {
+        frames_[restored_slot].alloc->Reset();
+        cl_->Reset(frames_[restored_slot].alloc.Get(), nullptr);
     }
     Begin();
     return true;

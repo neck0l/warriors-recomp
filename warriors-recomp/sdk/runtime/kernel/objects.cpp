@@ -40,8 +40,17 @@ constexpr uint32_t kStamp = 0x4A424F4Bu;  // written into WaitListHead.Blink of 
 std::mutex g_names_lock;
 std::unordered_map<std::string, std::weak_ptr<Object>> g_names;
 
-std::mutex g_factory_lock;
-std::unordered_map<int, ObjectFactory> g_factories;
+// Function-local, heap-allocated registry: files.cpp/threads.cpp register factories from static initializers, which
+// may run before any namespace-scope object in this translation unit is constructed or after this TU's static
+// destructors have run. Calling these accessors constructs the registry on first use regardless of link order.
+std::mutex& FactoryLock() {
+    static std::mutex* m = new std::mutex();
+    return *m;
+}
+std::unordered_map<int, ObjectFactory>& Factories() {
+    static std::unordered_map<int, ObjectFactory>* m = new std::unordered_map<int, ObjectFactory>();
+    return *m;
+}
 std::vector<std::weak_ptr<Object>> g_objects_by_id;  // restored object table, index id-1 (weak: no extra owner)
 std::mutex g_live_lock;
 std::vector<std::weak_ptr<Object>> g_live_objects;  // all live kernel objects (weak; used by ObjectCount/tests)
@@ -64,16 +73,16 @@ void RegisterLiveObject(const ObjectRef& o) {
 }  // namespace
 
 void RegisterObjectFactory(ObjType type, ObjectFactory factory) {
-    std::lock_guard<std::mutex> lock(g_factory_lock);
-    g_factories[int(type)] = factory;
+    std::lock_guard<std::mutex> lock(FactoryLock());
+    Factories()[int(type)] = factory;
 }
 
 ObjectRef CreateObjectForRestore(ObjType type) {
     ObjectFactory f = nullptr;
     {
-        std::lock_guard<std::mutex> lock(g_factory_lock);
-        auto it = g_factories.find(int(type));
-        if (it != g_factories.end()) f = it->second;
+        std::lock_guard<std::mutex> lock(FactoryLock());
+        auto it = Factories().find(int(type));
+        if (it != Factories().end()) f = it->second;
     }
     if (f) return f();
     if (type == ObjType::Thread || type == ObjType::File || type == ObjType::SymLink)

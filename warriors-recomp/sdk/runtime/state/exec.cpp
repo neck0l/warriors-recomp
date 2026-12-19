@@ -1211,7 +1211,7 @@ uint32_t x86_seh_enter(X86Context& ctx, uint32_t fn) {
     return frame;
 }
 
-void x86_seh_leave(X86Context& ctx) {
+void x86_seh_leave(X86Context& ctx) noexcept {
     auto* es = static_cast<state::ExecState*>(ctx.host);
     if (!es) return;
     if (!es->seh_stack.empty()) es->seh_stack.pop_back();

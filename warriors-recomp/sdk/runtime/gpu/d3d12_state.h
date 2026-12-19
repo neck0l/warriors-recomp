@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -37,6 +38,22 @@ struct UsedTarget {
     uint32_t data = 0;
     uint64_t frame = UINT64_MAX;
 };
+
+// The recent-target ring cursor is always stored as an index into the ring (0..size-1), so captures validate even
+// after many distinct target uses or frames. Normalize on save/restore and advance modulo the ring size on use.
+inline uint32_t D3d12NormalizeRecentCursor(uint32_t cursor, size_t count) {
+    return count ? cursor % uint32_t(count) : 0;
+}
+
+// Returns false when the target was already recorded for this frame. Advances the cursor modulo the ring size.
+inline bool D3d12RecordRecentTarget(std::array<UsedTarget, 4>& recent, uint32_t& cursor, uint32_t data, uint64_t frame) {
+    for (const UsedTarget& u : recent)
+        if (u.data == data && u.frame == frame) return false;
+    cursor = D3d12NormalizeRecentCursor(cursor, recent.size());
+    recent[cursor] = {data, frame};
+    cursor = (cursor + 1) % uint32_t(recent.size());
+    return true;
+}
 
 struct SavedTargetState {
     uint64_t key = 0;

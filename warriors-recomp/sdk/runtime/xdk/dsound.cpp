@@ -122,6 +122,10 @@ constexpr uint32_t kMultipass = 31;
 constexpr uint32_t kBins = dsp::kBins;
 constexpr uint32_t kInvalidCall = 0x88780032u;  // DSERR_INVALIDCALL
 constexpr uint32_t kMaxChannels = 8;
+constexpr uint16_t kFormatPcm = 1;              // WAVE_FORMAT_PCM
+constexpr uint16_t kFormatXboxAdpcm = 0x69;     // WAVE_FORMAT_XBOX_ADPCM
+constexpr uint32_t kAdpcmBlockBytes = 36;       // per channel, 64 frames
+constexpr uint32_t kMaxRate = 384000;
 // rows of a voice's mix: its channels, then a mono 3D voice's two ears
 constexpr uint32_t kLeftEar = kMaxChannels;
 constexpr uint32_t kRightEar = kMaxChannels + 1;
@@ -333,11 +337,11 @@ float Db(int32_t hundredths) { return hundredths <= -10000 ? 0.0f : std::pow(10.
 int32_t ClampMb(int64_t mb) { return int32_t(std::clamp<int64_t>(mb, -10000, 0)); }
 
 uint32_t FramesOf(const Voice& v, uint32_t bytes) {
-    if (v.tag == 0x69) return bytes / (36u * v.channels) * 64;  // WAVE_FORMAT_XBOX_ADPCM
+    if (v.tag == kFormatXboxAdpcm) return bytes / (kAdpcmBlockBytes * v.channels) * 64;
     return bytes / std::max<uint32_t>(v.align, 1);
 }
 uint32_t BytesOf(const Voice& v, uint32_t frames) {
-    if (v.tag == 0x69) return frames / 64 * 36 * v.channels;
+    if (v.tag == kFormatXboxAdpcm) return frames / 64 * kAdpcmBlockBytes * v.channels;
     return frames * v.align;
 }
 
@@ -387,8 +391,8 @@ const int16_t* DecodedBlock(Voice& v, int64_t at) {
 float Sample(Voice& v, uint32_t data, uint32_t f, int c) {
     c = std::min<int>(c, v.channels - 1);
     const uint8_t* p = static_cast<const uint8_t*>(HostPtr(data));
-    if (v.tag == 0x69) {
-        int64_t at = int64_t(data) + int64_t(f / 64) * 36 * v.channels;
+    if (v.tag == kFormatXboxAdpcm) {
+        int64_t at = int64_t(data) + int64_t(f / 64) * int64_t(kAdpcmBlockBytes) * v.channels;
         return DecodedBlock(v, at)[(f % 64) * v.channels + c] / 32768.0f;
     }
     if (v.bits == 8) return (p[f * v.align + c] - 128) / 128.0f;
@@ -764,7 +768,7 @@ std::vector<Lane> AudibleLanes(const Gains& from, const Gains& to, uint32_t fram
 // the voice's recent samples, the ear further from the sound reads them later
 void PushEar(Voice& v, float x) {
     v.ear[v.ear_pos % kEarLength] = x;
-    v.ear_pos++;
+    v.ear_pos = (v.ear_pos + 1) % kEarLength;  // ring cursor stays in range for state validation
 }
 float EarAt(const Voice& v, float delay) {
     float back = std::max(delay, 0.0f);
@@ -942,7 +946,7 @@ void MixVoice(Voice& v, float* bins, uint32_t frames, Voice* to) {
                 if (!(read >> c & 1)) continue;
                 float x0 = Sample(v, cursor->data, cursor->f, int(c));
                 float x1 = Sample(v, cursor->next_data, cursor->next_f, int(c));
-                if (hq && v.tag != 0x69 && cursor->f > 0) {
+                if (hq && v.tag != kFormatXboxAdpcm && cursor->f > 0) {
                     float xm1 = Sample(v, cursor->data, cursor->f - 1, int(c));
                     // next+1 may sit past the region — fall back to x1 (still better than linear).
                     float x2 = x1;
@@ -1139,15 +1143,37 @@ void Start() {
     StartPumpWorker();
 }
 
+// The runtime plays 8/16-bit PCM (block align channels * bytes per sample) and Xbox ADPCM
+// (a 36-byte IMA block per channel: mono 36, stereo 72, ...). Keep live voices in those bounds so
+// every captured voice passes AUDIO state validation.
+bool ValidFormat(uint16_t tag, uint16_t channels, uint16_t bits, uint16_t align, uint32_t rate) {
+    if (channels < 1 || channels > kMaxChannels || rate < 1 || rate > kMaxRate) return false;
+    if (tag == kFormatPcm) {
+        if (bits != 8 && bits != 16) return false;
+        return uint32_t(align) == uint32_t(channels) * (bits / 8);
+    }
+    if (tag == kFormatXboxAdpcm) return bits == 4 && uint32_t(align) == kAdpcmBlockBytes * channels;
+    return false;
+}
+
 // WAVEFORMATEX
 void ReadFormat(Voice& v, uint32_t wfx) {
     if (!wfx) return;
     v.tag = R16(wfx);
-    v.channels = std::max<uint16_t>(R16(wfx + 2), 1);
-    v.rate = R32(wfx + 4);
-    v.align = std::max<uint16_t>(R16(wfx + 12), 1);
+    v.channels = std::clamp<uint16_t>(R16(wfx + 2), 1, kMaxChannels);
+    v.rate = std::clamp<uint32_t>(R32(wfx + 4), 1, kMaxRate);
+    v.align = R16(wfx + 12);
     v.bits = R16(wfx + 14);
-    if (v.tag != 1 && v.tag != 0x69) LOG_FIRST(8, "dsound: format tag %X not supported", v.tag);
+    if (v.tag == kFormatPcm) {
+        if (v.bits != 8 && v.bits != 16) v.bits = 16;  // mixer decodes every non-8-bit PCM as 16-bit
+        v.align = uint16_t(v.channels * (v.bits / 8));
+    } else if (v.tag == kFormatXboxAdpcm) {
+        v.bits = 4;
+        v.align = uint16_t(kAdpcmBlockBytes * v.channels);
+    } else {
+        v.align = std::max<uint16_t>(v.align, 1);
+        LOG_FIRST(8, "dsound: format tag %X not supported", v.tag);
+    }
 }
 
 // DSMIXBINS: the voice's bins and their volumes. Multipass (31) is the output-buffer send — kept off the list.
@@ -1452,7 +1478,12 @@ HLE_STDCALL(IDirectSound_CreateSoundBuffer, 4) { return NewBuffer(a[1], a[2]); }
 
 BUFFER(Release, 1) {
     if (--v.refs > 0) return uint32_t(v.refs);
-    if (v.mixin()) StopFeedersOf(v.obj);
+    if (v.mixin()) {
+        StopFeedersOf(v.obj);
+        // The mix-in is gone; clear stale links so the remaining voices still form a valid snapshot.
+        for (auto& [obj, o] : g_voices)
+            if (o.output == v.obj) o.output = 0;
+    }
     if (v.owned) mem::FreeContiguous(v.owned);
     uint32_t obj = v.obj;
     g_voices.erase(obj);
@@ -1777,7 +1808,7 @@ STREAM(Release, 1) {
 STREAM(GetInfo, 2) {
     uint32_t info = a[1];
     W32(info, 0x3);  // fixed sample size, fixed packet alignment
-    W32(info + 4, v.tag == 0x69 ? 36u * v.channels : v.align);
+    W32(info + 4, v.tag == kFormatXboxAdpcm ? kAdpcmBlockBytes * v.channels : v.align);
     W32(info + 8, 0);
     W32(info + 12, 0);
     return 0;
@@ -2194,8 +2225,7 @@ bool ReadVoice(state::SnapshotReader& r, Voice& v, const mem::GuestMemoryMap* ma
     v.bits = r.U16();
     v.align = r.U16();
     v.rate = r.U32();
-    if ((v.tag != 1 && v.tag != 0x69) || v.channels < 1 || v.channels > kMaxChannels || v.align < 1 || v.align > 64 ||
-        v.rate < 1 || v.rate > 384000)
+    if (!ValidFormat(v.tag, v.channels, v.bits, v.align, v.rate))
         return fail("DirectSound voice format is invalid");
     v.data = r.U32();
     v.bytes = r.U32();

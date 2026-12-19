@@ -91,7 +91,10 @@ extern "C" X86_HOST_API volatile uint32_t x86_safepoint_flag;
 X86_HOST_API void x86_safepoint(X86Context& ctx, uint8_t* base, uint32_t va, uint32_t function);
 // per-thread SEH frame-base stack (the generated SEH guard adopts the saved base when resuming mid-body)
 X86_HOST_API uint32_t x86_seh_enter(X86Context& ctx, uint32_t fn);
-X86_HOST_API void x86_seh_leave(X86Context& ctx);
+// noexcept: the guard destructor runs in EH cleanup funclets inside the CRT-free generated DLL. A potentially
+// throwing declaration makes clang emit a __std_terminate cleanup for the noexcept destructor, which is not linkable
+// without a C runtime; the implementation only pops the per-thread frame stack.
+X86_HOST_API void x86_seh_leave(X86Context& ctx) noexcept;
 
 // function is the owning generated function entry: overlapping bodies can share a guest VA, so the exact owner lets
 // the resume trampoline pick the right generated body.
@@ -108,7 +111,7 @@ struct X86SehGuard {
     X86Context& ctx;
     uint32_t frame;
     X86SehGuard(X86Context& c, uint32_t fn) : ctx(c), frame(x86_seh_enter(c, fn)) {}
-    ~X86SehGuard() { x86_seh_leave(ctx); }
+    ~X86SehGuard() noexcept { x86_seh_leave(ctx); }
     X86SehGuard(const X86SehGuard&) = delete;
     X86SehGuard& operator=(const X86SehGuard&) = delete;
 };

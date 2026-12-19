@@ -71,20 +71,29 @@ void WaitUntil(Clock::time_point target) {
     }
 }
 
+// Timing baselines are reset with the clock on load: saved frame counters can be far below the live ones.
+Clock::time_point g_timing_next{};
+bool g_timing_initialized = false;
+uint64_t g_timing_prev_p = 0, g_timing_prev_b = 0;
+
 void LogTimingStats() {
-    static Clock::time_point next = Clock::now() + std::chrono::seconds(5);
-    static uint64_t prev_p = 0, prev_b = 0;
     auto now = Clock::now();
-    if (now < next) return;
-    next = now + std::chrono::seconds(5);
+    if (!g_timing_initialized) {
+        g_timing_initialized = true;
+        g_timing_next = now + std::chrono::seconds(5);
+        return;
+    }
+    if (now < g_timing_next) return;
+    g_timing_next = now + std::chrono::seconds(5);
     uint64_t p = g_presents.load(std::memory_order_relaxed);
     uint64_t b = g_block_vb.load(std::memory_order_relaxed);
     double sec = 5.0;
     LOGR("timing: present=%.1f Hz block_vb=%.1f Hz scale=%.3f target=%u guest=%u vsync_present=%d refresh=%u",
-         (p - prev_p) / sec, (b - prev_b) / sec, FrameTimeScale(), TargetDisplayHz(), kGuestRefreshHz,
-         PresentUseVsync() ? 1 : 0, RefreshRate());
-    prev_p = p;
-    prev_b = b;
+         (p >= g_timing_prev_p ? p - g_timing_prev_p : 0) / sec,
+         (b >= g_timing_prev_b ? b - g_timing_prev_b : 0) / sec, FrameTimeScale(), TargetDisplayHz(),
+         kGuestRefreshHz, PresentUseVsync() ? 1 : 0, RefreshRate());
+    g_timing_prev_p = p;
+    g_timing_prev_b = b;
 }
 
 }  // namespace
@@ -205,6 +214,11 @@ void RestoreClockState(const ClockSnapshot& s) {
     g_presents.store(presents, std::memory_order_relaxed);
     g_last_present_ns.store(last_present_ns, std::memory_order_relaxed);
     g_measured_dt.store(dt, std::memory_order_relaxed);
+    // Drop the pre-load timing baselines so the next report measures presents since the restore.
+    g_timing_initialized = true;
+    g_timing_next = Clock::now() + std::chrono::seconds(5);
+    g_timing_prev_p = presents;
+    g_timing_prev_b = block_vb;
     // Rebase the shared epoch to the current steady clock preserving the saved phase offset: the next guest VBlank
     // and present pace wait the remaining part of the frame instead of bursting or sleeping for the paused time.
     int64_t now = SteadyNs();

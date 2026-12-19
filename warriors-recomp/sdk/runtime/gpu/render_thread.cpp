@@ -468,8 +468,10 @@ private:
         sent_ = State{};
         state_ = State{};
         ring_pos_ = 0;
-        next_id_ = next_id;
-        done_.store(next_id);
+        // next_id is the sender's open batch id at capture; reuse it for the first post-restore batch and keep
+        // the completed high-water mark at done so waits for earlier presentations stay satisfied.
+        next_id_ = next_id ? next_id - 1 : 0;
+        done_.store(done);
         last_present_ = last_present;
         presents_ = presents;
         Batch* b = nullptr;
