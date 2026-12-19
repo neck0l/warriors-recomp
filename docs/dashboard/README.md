@@ -15,7 +15,8 @@ generator reads only tracked repository metadata:
 - the required verified recompilation snapshot at
   `docs/recompilation-manifest.json` (missing, malformed, mismatched, or
   forbidden fields fail validation);
-- an optional committed coverage manifest at `docs/coverage-manifest.json`;
+- the committed coverage manifest at `docs/coverage-manifest.json` (optional
+  for the generator; currently tracked);
 - an optional GitHub Releases API lookup (skipped or marked `untracked` when no
   token is available or the request fails).
 
@@ -39,10 +40,44 @@ commands when data cannot be loaded.
 
 ## Coverage status
 
-No per-library coverage manifest is tracked at this time. Every module is
-therefore reported with `coverage_status: "untracked"` and `coverage: null`.
-Missing coverage is never rendered as 0% or 100%, and no completed counts are
-invented.
+`docs/coverage-manifest.json` is tracked with real measured entries for **8 of
+the 15** tracked module groups at commit
+`3739494be286bb831b849daa5019404ca45ee864` (v0.2.0 main). All eight measured
+modules are `partial`; none is `complete`:
+
+| Module id | Covered / total mapped executable lines | Percent |
+| --- | ---: | ---: |
+| `runtime-cpu` | 380 / 605 | 62.8% |
+| `runtime-kernel` | 4,589 / 6,484 | 70.8% |
+| `runtime-gpu` | 3,794 / 6,647 | 57.1% |
+| `runtime-xdk` | 3,851 / 5,582 | 69.0% |
+| `runtime-audio` | 327 / 353 | 92.6% |
+| `app-input` | 1,008 / 1,979 | 50.9% |
+| `game-hooks` | 940 / 1,227 | 76.6% |
+| `pc-layer` | 299 / 358 | 83.5% |
+| **Measured overall** | **15,188 / 23,235** | **65.4%** |
+
+The counts come from LLVM source-based line coverage (clang 22.1.0-rc3
+`-fprofile-instr-generate -fcoverage-mapping`, `llvm-cov` 22.1.8 LCOV) on the
+clean v0.2.0 main source. The tracked runtime/game `.cpp` files were compiled
+into an instrumented host runtime exercised by a live tutorial smoke run and
+into independent temp M0/M1/M3/M4/audio test harnesses (all passed). Totals are
+executable lines mapped in tracked files of each named module; uninstantiated
+templates, declaration-only headers, and comment-only `src/game/hooks.cpp` have
+no mapped lines. The live exit used a temp-only line-preserving profile flush
+hook before `std::_Exit` in a copy of `kernel/boot.cpp`; the tracked source at
+the commit is unchanged. The manifest `source` and per-module `method` fields
+record the exact scope and exclusions.
+
+The remaining 7 of 15 groups are reported with `coverage_status: "untracked"`
+and `coverage: null` because no measured entry exists for them: `recompiler`
+(codegen/recompiler tools), `sdk-harness`, `sdk-config`, `tools-symbols`,
+`coverage-ci`, `docs`, and `other` (state sources and files outside the named
+groups). The manifest schema accepts only the 14 named module IDs, so `other`
+stays untracked even though the raw run includes state sources. The overall
+percentage covers only the measured modules, not the whole repository. Missing
+coverage is never rendered as 0% or 100%, no module is marked complete without
+`covered_lines == total_lines`, and no counts are estimated or invented.
 
 ## Recompilation snapshot
 
@@ -62,22 +97,26 @@ the v0.2.0 clean build, not a coverage percentage:
 
 The dashboard shows this snapshot in a separate **Recompilation snapshot**
 panel, and the overall headline reads
-`Recompiled: 27,262 functions mapped · Coverage measurement: untracked` while
-no measured coverage manifest is committed.
+`Recompiled: 27,262 functions mapped · Coverage measurement: 65.4% measured`.
 
 ## Overall progress
 
-`coverage.json` includes an `overall` summary computed from the optional
-committed coverage manifest and the recompilation snapshot:
+`coverage.json` includes an `overall` summary computed from the committed
+coverage manifest and the recompilation snapshot:
 
+- Current snapshot (measured partial): `status: "partial"`, `percent: 65.4`,
+  `covered_lines: 15188`, `total_lines: 23235`, `modules_tracked: 8`,
+  `modules_total: 15`, `label: "65.4% measured"`, and `detail: "8 of 15
+  modules tracked · 15,188 / 23,235 lines"`. The SVG bar fills to 65.4%; the
+  headline reads `Recompiled: 27,262 functions mapped · Coverage measurement:
+  65.4% measured`. The percentage is over measured entries only; unmeasured
+  modules stay untracked.
 - Without measured entries: `status: "untracked"`, `percent: null`,
   `covered_lines: null`, `total_lines: null`, `modules_tracked: 0`,
   `modules_total` equal to the number of tracked module groups, `label:
   "Coverage measurement: untracked"`, and `detail: "No measured coverage
-  manifest committed"`. The SVG bar is hatched and empty; the headline reads
-  `Recompiled: 27,262 functions mapped · Coverage measurement: untracked`.
-  Recompiled code exists, but per-module measured coverage is not yet tracked.
-  No percentage is shown.
+  manifest committed"`. The SVG bar is hatched and empty and no percentage is
+  shown.
 - With measured entries: `percent` is `round(covered_lines / total_lines * 100,
   1)` over the measured entries, `status` is `partial` or `complete`, and the
   SVG bar fills to that percentage. The headline becomes
@@ -85,13 +124,15 @@ committed coverage manifest and the recompilation snapshot:
   (or `100% complete`). `modules_tracked` counts modules with measured entries;
   unmeasured modules stay untracked.
 
-The committed `data/overall-progress.svg` is a snapshot generated from the
-previous commit; the Pages workflow regenerates and validates both files from
-the checked-out commit before deployment.
+The committed `data/overall-progress.svg` and `data/coverage.json` are a
+snapshot generated from the base commit before this docs commit; the Pages
+workflow regenerates and validates both files from the checked-out deployed
+commit before deployment.
 
-### Optional manifest schema
+### Coverage manifest schema
 
-If measured coverage is committed later, add `docs/coverage-manifest.json`:
+The committed `docs/coverage-manifest.json` follows this schema (a manifest is
+optional for the generator, but when present it must validate):
 
 ```json
 {
@@ -117,6 +158,11 @@ Rules enforced by the generator and validator:
 - `complete` requires `covered_lines == total_lines`; `partial` requires
   `covered_lines < total_lines`.
 - `verified_at` must be a 40-character commit SHA and `method` must be non-empty.
+- Module IDs must be one of the 14 named generator module IDs (`recompiler`,
+  `runtime-cpu`, `runtime-kernel`, `runtime-gpu`, `runtime-xdk`,
+  `runtime-audio`, `app-input`, `game-hooks`, `pc-layer`, `sdk-harness`,
+  `sdk-config`, `tools-symbols`, `coverage-ci`, `docs`); `other` is not a valid
+  manifest ID and stays untracked.
 - Modules without a measured entry stay `untracked`. An overall status is
   `complete` only when every tracked module has a complete measured entry.
 

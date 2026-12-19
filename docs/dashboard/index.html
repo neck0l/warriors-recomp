@@ -15,7 +15,7 @@
       <div class="header-copy">
         <p class="eyebrow">The Warriors Recomp <span aria-hidden="true">/</span> EUR Xbox <span aria-hidden="true">/</span> Title ID 5454009B</p>
         <h1>Library &amp; Recomp Coverage Progress</h1>
-        <p class="lede">Verified tracked-file and line counts from <code>git ls-files</code>. Per-module coverage is shown as <strong>untracked</strong> until a measured manifest is committed.</p>
+        <p class="lede">Verified tracked-file and line counts from <code>git ls-files</code>. Per-module coverage is measured from the committed <code>docs/coverage-manifest.json</code> where present and shown as <strong>untracked</strong> otherwise.</p>
       </div>
       <nav class="header-links" aria-label="Repository links">
         <a id="repo-link" href="https://github.com/neck0l/warriors-recomp">Repository</a>
@@ -51,7 +51,7 @@ python -m http.server 8000 --directory docs/dashboard</code></pre>
           <div>
             <p class="overall-eyebrow">Recompilation &amp; coverage</p>
             <h2 id="overall-heading">Recompiled: 27,262 functions mapped</h2>
-            <p id="overall-status" class="overall-status">Coverage measurement: untracked</p>
+            <p id="overall-status" class="overall-status">Coverage measurement: 65.4% measured</p>
           </div>
           <p id="overall-detail" class="overall-detail"></p>
         </div>
@@ -87,7 +87,7 @@ python -m http.server 8000 --directory docs/dashboard</code></pre>
             </select>
           </div>
         </div>
-        <p class="section-note">Rectangle area is the selected verified count. Color is coverage status, not progress: hatched slate means <strong>untracked</strong>; no module is marked complete without a committed manifest.</p>
+        <p class="section-note">Rectangle area is the selected verified count. Color is coverage status, not progress: hatched slate means <strong>untracked</strong>; measured modules use their <code>partial</code> or <code>complete</code> status from <code>docs/coverage-manifest.json</code>, and none is marked complete unless fully covered.</p>
         <div class="treemap-wrap">
           <div id="treemap" class="treemap"></div>
           <div id="treemap-legend" class="legend" aria-label="Coverage status legend"></div>

@@ -56,7 +56,7 @@ Goal: full static-recompilation and hook coverage across reachable game code, wi
 - Replace stubbed and partially handled functions with accurate implementations.
 - Keep coverage measurable so remaining gaps stay visible.
 
-Status: not complete.
+Status: not complete. Measured LLVM source-based line coverage at commit `3739494` is 15,188 / 23,235 executable lines (65.4%) across 8 of 15 tracked module groups; all 8 measured modules are partial, and the remaining groups stay untracked. See [Library & Recomp Coverage Progress](#library--recomp-coverage-progress).
 
 ## 5. Native Playability
 
@@ -76,9 +76,22 @@ The [coverage dashboard](https://neck0l.github.io/warriors-recomp/) tracks what 
 
 The dashboard shows the commit, date, branch, tags, and release metadata, a treemap and status grid of tracked module groups (recompiler/codegen, runtime CPU, kernel, GPU, XDK/D3D, audio, app/input, game hooks, PC layer, SDK harness/config/tools, docs, and the dashboard/CI files), and verified file and line counts for each group. Counts cover tracked text files only; binary files are counted as files, not lines. No untracked files, `out/`, disc images, XBE files, extracted game data, or compiled binaries are read.
 
-Per-library coverage is currently **untracked**. No measured coverage manifest is committed at `docs/coverage-manifest.json`, so every module is reported as `coverage: untracked` with no percentage or completed count. If measured coverage is committed later, the manifest schema and validation rules are documented in [docs/dashboard/README.md](docs/dashboard/README.md); modules without a measured entry stay untracked, and coverage is never estimated.
+Per-library coverage is now **partially measured** in the committed [docs/coverage-manifest.json](docs/coverage-manifest.json) (commit `3739494be286bb831b849daa5019404ca45ee864`). LLVM source-based line coverage over tracked runtime/game sources compiled from v0.2.0 main, exercised by the M0/M1/M3/M4/audio test harnesses (all passed) and an instrumented live tutorial smoke run, measured **15,188 / 23,235 executable lines (65.4%)** across **8 of 15** tracked module groups, and every measured module is `partial` (none is `complete`):
 
-The README and dashboard also show a clearly separated **Recompilation snapshot** from the committed [docs/recompilation-manifest.json](docs/recompilation-manifest.json) alongside one overall progress bar generated from the optional coverage manifest (`docs/dashboard/data/overall-progress.svg` and the `overall` summary in `docs/dashboard/data/coverage.json`). The verified snapshot records **27,262 mapped functions** across 128 partitions, 191 SEH functions, 3 EH continuations, and 621 unimplemented-instruction trap sites (all in library sections; none in `.text`) for the EUR target (Title ID `5454009B`, EUR XBE SHA-1 `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk `0040FB20`). These are recompilation build statistics, not a coverage percentage. Because no measured coverage manifest is committed, the overall state reads `Recompiled: 27,262 functions mapped · Coverage measurement: untracked` with `percent: null` and a hatched neutral bar; no 0% or 100% is shown. When a real measured manifest exists, the bar fills to the measured percentage and reports how many modules are tracked.
+| Module | Covered / total mapped executable lines | Percent | Status |
+| --- | ---: | ---: | --- |
+| Runtime CPU | 380 / 605 | 62.8% | partial |
+| Kernel / XBE | 4,589 / 6,484 | 70.8% | partial |
+| GPU / D3D12 | 3,794 / 6,647 | 57.1% | partial |
+| XDK / D3D8 / HLE | 3,851 / 5,582 | 69.0% | partial |
+| Runtime audio | 327 / 353 | 92.6% | partial |
+| App / input / core | 1,008 / 1,979 | 50.9% | partial |
+| Game hooks | 940 / 1,227 | 76.6% | partial |
+| PC layer / overlay | 299 / 358 | 83.5% | partial |
+
+The overall percentage covers only these measured modules; totals count executable lines mapped in tracked files (uninstantiated templates, declaration-only headers, and comment-only `src/game/hooks.cpp` have no mapped lines; `sdk/runtime/kernel/rtl.cpp` is mapped at 0 hits, and `sdk/runtime/kernel/boot.cpp` used a temp-only line-preserving profile flush hook before `std::_Exit` for the live smoke). The remaining 7 of 15 groups stay **untracked** because they were not measured for this manifest: `recompiler`/codegen, `sdk-harness`, `sdk-config`, `tools-symbols`, `coverage-ci`, `docs`, and `other` (state sources and files outside the named groups). Unmeasured modules are not rendered as 0% or 100%, and coverage is never estimated. The manifest schema and validation rules are documented in [docs/dashboard/README.md](docs/dashboard/README.md).
+
+The README and dashboard also show a clearly separated **Recompilation snapshot** from the committed [docs/recompilation-manifest.json](docs/recompilation-manifest.json) alongside one overall progress bar generated from the coverage manifest (`docs/dashboard/data/overall-progress.svg` and the `overall` summary in `docs/dashboard/data/coverage.json`). The verified snapshot records **27,262 mapped functions** across 128 partitions, 191 SEH functions, 3 EH continuations, and 621 unimplemented-instruction trap sites (all in library sections; none in `.text`) for the EUR target (Title ID `5454009B`, EUR XBE SHA-1 `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk `0040FB20`). These are recompilation build statistics, not a coverage percentage. The overall state reads `Recompiled: 27,262 functions mapped · Coverage measurement: 65.4% measured` with `percent: 65.4`, `status: "partial"`, `modules_tracked: 8`, and `modules_total: 15`; the bar fills to the measured percentage, unmeasured modules stay untracked, and coverage is not shown as complete until every tracked module has a complete measured entry.
 
 Milestones on the dashboard come from git tags and this roadmap: `v0.2.0` is the latest released tag (with `v0.1.4` and earlier releases listed as released tags), while Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability remain not complete and USA game dump support is planned. Quick Save / Quick Load appears as released through the `v0.2.0` tag rather than a separate in-progress roadmap entry; full-game validation of it remains open. Nothing incomplete or planned is shown as shipped.
 

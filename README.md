@@ -4,11 +4,11 @@
 
 **Roadmap:** [ROADMAP.md](ROADMAP.md) — v0.2.0 is released with Quick Save / Quick Load (F5/F6), and the remaining milestones are tracked there.
 
-**Coverage:** [Library & Recomp Coverage Progress](https://neck0l.github.io/warriors-recomp/) — tracked module file and line counts, commit/tag/release snapshot, and explicit `untracked` coverage status. Per-library coverage is untracked until a measured manifest is committed; see [ROADMAP.md](ROADMAP.md#library--recomp-coverage-progress).
+**Coverage:** [Library & Recomp Coverage Progress](https://neck0l.github.io/warriors-recomp/) — tracked module file and line counts, commit/tag/release snapshot, and measured line coverage from [docs/coverage-manifest.json](docs/coverage-manifest.json). Eight runtime/game modules currently have measured partial coverage (65.4% of their mapped executable lines, 15,188 / 23,235); unmeasured modules stay untracked and the 100% Code Coverage milestone is still not complete. See [ROADMAP.md](ROADMAP.md#library--recomp-coverage-progress).
 
-[![Recompiled: 27,262 functions mapped · Coverage measurement: untracked](docs/dashboard/data/overall-progress.svg)](https://neck0l.github.io/warriors-recomp/)
+[![Recompiled: 27,262 functions mapped · Coverage measurement: 65.4% measured](docs/dashboard/data/overall-progress.svg)](https://neck0l.github.io/warriors-recomp/)
 
-**Recompilation & coverage:** [Recompiled: 27,262 functions mapped · Coverage measurement: untracked](https://neck0l.github.io/warriors-recomp/). Recompiled code exists; per-module measured coverage is not yet tracked because no measured coverage manifest is committed. The 0–100% bar fills only when a real manifest is committed; no percentage is shown while coverage is untracked.
+**Recompilation & coverage:** [Recompiled: 27,262 functions mapped · Coverage measurement: 65.4% measured](https://neck0l.github.io/warriors-recomp/). LLVM source-based line coverage on v0.2.0 main measured 15,188 of 23,235 executable lines (65.4%) across 8 of 15 tracked module groups (runtime CPU, kernel/XBE, GPU, XDK, audio, app/input, game hooks, PC layer); all eight are partial, and the remaining modules stay untracked. The overall percentage covers only the measured modules, not the whole repository; see the [coverage manifest](docs/coverage-manifest.json) for scope, commit, and method.
 
 <table>
   <tr>
@@ -122,7 +122,7 @@ Verified build statistics from the v0.2.0 clean build, recorded in [docs/recompi
 - **Target:** EUR Xbox, Title ID `5454009B`, EUR XBE SHA-1 `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk `0040FB20`.
 - **Code generation:** **27,262 mapped functions** across **128 partitions**, **191 SEH functions**, and **3 EH continuations**; **175,643 resume points / 190,720 owner entries** for safepoint resume.
 - **Trap sites:** **621 unimplemented-instruction trap sites**, all in library sections; **0 in `.text`**.
-- **Coverage measurement:** untracked. No measured per-module coverage manifest is committed, so no coverage percentage is shown.
+- **Coverage measurement:** partial. LLVM source-based line coverage at commit `3739494` measured **15,188 / 23,235 executable lines (65.4%)** across 8 of 15 tracked module groups; all measured modules are partial and unmeasured modules remain untracked. See [docs/coverage-manifest.json](docs/coverage-manifest.json).
 
 ### Ghidra and symbols
 

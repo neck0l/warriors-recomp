@@ -261,7 +261,7 @@
       if (counts[mod.coverage_status] !== undefined) counts[mod.coverage_status] += 1;
     });
     var entries = [
-      ["untracked", "untracked (no measured manifest)"],
+      ["untracked", "untracked (not measured)"],
       ["partial", "partial"],
       ["complete", "complete"]
     ];
