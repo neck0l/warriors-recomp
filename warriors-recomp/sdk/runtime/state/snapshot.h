@@ -12,7 +12,7 @@
 // snapshot (magic, version, checksums, XBE identity, generated-code ABI) before mutating any live state.
 namespace state {
 
-constexpr uint32_t kSnapshotVersion = 2;
+constexpr uint32_t kSnapshotVersion = 3;
 constexpr uint8_t kSnapshotMagic[8] = {'W', 'R', 'S', 'S', 'N', 'A', 'P', '1'};
 constexpr uint32_t kSnapshotHeaderBytes = 80;
 constexpr uint32_t kChunkHeaderBytes = 16;

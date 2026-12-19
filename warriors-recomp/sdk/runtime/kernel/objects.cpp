@@ -940,7 +940,8 @@ bool ValidateObjectState(state::SnapshotReader& r, std::string* error, std::vect
             auto sit = seq_by_timer.find(tid);
             if (sit == seq_by_timer.end() || sit->second != seq)
                 return ObjFail(error, "kernel objects: timer entry sequence does not match the timer's current sequence");
-            timer_entry_ids.insert(tid);
+            if (!timer_entry_ids.insert(tid).second)
+                return ObjFail(error, "kernel objects: duplicate timer entry for the same timer");
             if (apc && (apc > count || types[apc - 1] != ObjType::Thread))
                 return ObjFail(error, "kernel objects: timer APC references an invalid thread");
             if (apc && (!apc_routine || !dispatch::Find(apc_routine)))

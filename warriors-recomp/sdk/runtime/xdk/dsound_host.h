@@ -1,6 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+
+#include "state/snapshot.h"
+
+namespace mem {
+struct GuestMemoryMap;
+}
 
 namespace xdk {
 
@@ -27,5 +34,10 @@ void DirectSoundSetPitch(uint32_t voice, int32_t pitch);
 // optionally restart the callback pump without touching the audio output thread.
 void DirectSoundResetPumpForRestore();
 bool DirectSoundRestartPumpAfterLoad();
+
+// M3 AUDIO chunk: DirectSound voices/globals/pending callbacks + DSP effects/reverb/X memory.
+bool SaveAudioState(state::SnapshotWriter& w, std::string* error);
+bool ValidateAudioState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error);
+bool RestoreAudioState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error);
 
 }  // namespace xdk

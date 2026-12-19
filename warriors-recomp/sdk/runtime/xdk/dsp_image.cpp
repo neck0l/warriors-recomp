@@ -460,4 +460,284 @@ void Run(float* bins, uint32_t frames) {
     }
 }
 
+
+namespace {
+
+constexpr uint32_t kDspStateFormat = 0x44535031u;  // "DSP1"
+constexpr uint32_t kDspStateVersion = 1;
+constexpr uint32_t kDspMaxEffects = 4096;
+constexpr uint32_t kDspMaxBuffers = 4096;
+constexpr uint32_t kDspMaxDelay = 1u << 20;  // reverb delay taps wrap modulo their line; generous sanity bound
+
+uint32_t FloatBits(float f) {
+    uint32_t u;
+    std::memcpy(&u, &f, 4);
+    return u;
+}
+float BitsFloat(uint32_t u) {
+    float f;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+void WriteFloat(state::SnapshotWriter& w, float f) { w.U32(FloatBits(f)); }
+bool ReadFloat(state::SnapshotReader& r, float& f, const char* what, std::string* error) {
+    f = BitsFloat(r.U32());
+    if (!std::isfinite(f)) {
+        if (error) *error = std::string("DSP state has a non-finite ") + what;
+        return false;
+    }
+    return true;
+}
+void WritePole(state::SnapshotWriter& w, const Reverb::Pole& p) {
+    WriteFloat(w, p.a);
+    WriteFloat(w, p.b);
+    WriteFloat(w, p.z);
+}
+bool ReadPole(state::SnapshotReader& r, Reverb::Pole& p, std::string* error) {
+    return ReadFloat(r, p.a, "pole a", error) && ReadFloat(r, p.b, "pole b", error) &&
+           ReadFloat(r, p.z, "pole z", error);
+}
+void WriteParams(state::SnapshotWriter& w, const Reverb::Params& q) {
+    w.U32(q.refl);
+    for (uint32_t v : q.tap) w.U32(v);
+    for (uint32_t v : q.in) w.U32(v);
+    for (uint32_t v : q.chain) w.U32(v);
+    for (uint32_t v : q.comb) w.U32(v);
+    w.U32(q.echo);
+    for (float v : q.early) WriteFloat(w, v);
+    WriteFloat(w, q.late);
+    for (float v : q.diff) WriteFloat(w, v);
+    WriteFloat(w, q.rest);
+    WriteFloat(w, q.cross);
+    WritePole(w, q.in_lp);
+    for (const auto& p : q.chain_lp) WritePole(w, p);
+    for (const auto& p : q.loop_lp) WritePole(w, p);
+    for (const auto& p : q.echo_lp) WritePole(w, p);
+}
+bool ReadParams(state::SnapshotReader& r, Reverb::Params& q, std::string* error) {
+    q = Reverb::Params{};
+    q.refl = r.U32();
+    if (q.refl > kDspMaxDelay) {
+        if (error) *error = "DSP reverb reflection delay is out of range";
+        return false;
+    }
+    for (uint32_t& v : q.tap) {
+        v = r.U32();
+        if (v > kDspMaxDelay) {
+            if (error) *error = "DSP reverb tap delay is out of range";
+            return false;
+        }
+    }
+    for (uint32_t& v : q.in) {
+        v = r.U32();
+        if (v > kDspMaxDelay) {
+            if (error) *error = "DSP reverb input delay is out of range";
+            return false;
+        }
+    }
+    for (uint32_t& v : q.chain) {
+        v = r.U32();
+        if (v > kDspMaxDelay) {
+            if (error) *error = "DSP reverb chain delay is out of range";
+            return false;
+        }
+    }
+    for (int k = 0; k < 4; k++) {
+        q.comb[k] = r.U32();
+        if (q.comb[k] > kDspMaxDelay) {
+            if (error) *error = "DSP reverb comb delay is out of range";
+            return false;
+        }
+    }
+    q.echo = r.U32();
+    if (q.echo > kDspMaxDelay) {
+        if (error) *error = "DSP reverb echo delay is out of range";
+        return false;
+    }
+    for (float& v : q.early)
+        if (!ReadFloat(r, v, "reverb early gain", error)) return false;
+    if (!ReadFloat(r, q.late, "reverb late gain", error)) return false;
+    for (float& v : q.diff)
+        if (!ReadFloat(r, v, "reverb diffusion", error)) return false;
+    if (!ReadFloat(r, q.rest, "reverb rest", error) || !ReadFloat(r, q.cross, "reverb cross", error)) return false;
+    if (!ReadPole(r, q.in_lp, error)) return false;
+    for (auto& p : q.chain_lp)
+        if (!ReadPole(r, p, error)) return false;
+    for (auto& p : q.loop_lp)
+        if (!ReadPole(r, p, error)) return false;
+    for (auto& p : q.echo_lp)
+        if (!ReadPole(r, p, error)) return false;
+    return true;
+}
+
+void WriteReverb(state::SnapshotWriter& w, const Reverb& rv) {
+    for (int i = 0; i < 14; i++) {
+        w.U32(rv.line[i].w);
+        w.U32(uint32_t(rv.line[i].s.size()));
+        if (!rv.line[i].s.empty()) w.Raw(rv.line[i].s.data(), rv.line[i].s.size() * sizeof(float));
+    }
+    WriteParams(w, rv.now);
+    WriteParams(w, rv.next);
+    w.U8(rv.on ? 1 : 0);
+    w.U8(rv.pending ? 1 : 0);
+    WriteFloat(w, rv.fade);
+    for (float v : rv.held) WriteFloat(w, v);
+    w.U32(rv.tick);
+}
+
+bool ReadReverb(state::SnapshotReader& r, Reverb& rv, std::string* error) {
+    rv = Reverb();
+    for (int i = 0; i < 14; i++) {
+        uint32_t w = r.U32();
+        uint32_t n = r.U32();
+        if (n != rv.line[i].s.size() || w >= n) {
+            if (error) *error = "DSP reverb delay line size or cursor is invalid";
+            return false;
+        }
+        rv.line[i].w = w;
+        if (n) r.Raw(rv.line[i].s.data(), size_t(n) * sizeof(float));
+        for (float v : rv.line[i].s)
+            if (!std::isfinite(v)) {
+                if (error) *error = "DSP reverb delay line has non-finite samples";
+                return false;
+            }
+    }
+    if (!ReadParams(r, rv.now, error) || !ReadParams(r, rv.next, error)) return false;
+    uint8_t on = r.U8(), pending = r.U8();
+    if (on > 1 || pending > 1) {
+        if (error) *error = "DSP reverb flags are invalid";
+        return false;
+    }
+    rv.on = on != 0;
+    rv.pending = pending != 0;
+    if (!ReadFloat(r, rv.fade, "reverb fade", error)) return false;
+    for (float& v : rv.held)
+        if (!ReadFloat(r, v, "reverb held output", error)) return false;
+    rv.tick = r.U32();
+    return true;
+}
+
+void WriteEffect(state::SnapshotWriter& w, const Effect& e) {
+    w.U32(uint32_t(e.kind));
+    w.U32(e.state);
+    for (int p = 0; p < 2; p++) {
+        for (int i = 0; i < 2; i++)
+            for (uint32_t k = 0; k < Crosstalk::kDelay; k++) WriteFloat(w, e.crosstalk[p].line[i][k]);
+        for (int i = 0; i < 2; i++) WriteFloat(w, e.crosstalk[p].lp[i]);
+        w.U32(e.crosstalk[p].at);
+    }
+    WriteFloat(w, e.biquad.x1);
+    WriteFloat(w, e.biquad.x2);
+    WriteFloat(w, e.biquad.y1);
+    WriteFloat(w, e.biquad.y2);
+}
+
+bool ReadEffect(state::SnapshotReader& r, Effect& e, const mem::GuestMemoryMap* map, std::string* error) {
+    e = Effect{};
+    uint32_t kind = r.U32();
+    if (kind > uint32_t(Kind::Crosstalk)) {
+        if (error) *error = "DSP effect kind is invalid";
+        return false;
+    }
+    e.kind = Kind(kind);
+    e.state = r.U32();
+    if (!e.state || e.state > 0xFFFFFFC0u || (map && !mem::IsRangeCommitted(*map, e.state, 4))) {
+        if (error) *error = "DSP effect state address is not committed in snapshot memory";
+        return false;
+    }
+    for (int p = 0; p < 2; p++) {
+        for (int i = 0; i < 2; i++)
+            for (uint32_t k = 0; k < Crosstalk::kDelay; k++)
+                if (!ReadFloat(r, e.crosstalk[p].line[i][k], "crosstalk delay", error)) return false;
+        for (int i = 0; i < 2; i++)
+            if (!ReadFloat(r, e.crosstalk[p].lp[i], "crosstalk low-pass", error)) return false;
+        e.crosstalk[p].at = r.U32();
+        if (e.crosstalk[p].at >= Crosstalk::kDelay) {
+            if (error) *error = "DSP crosstalk cursor is out of range";
+            return false;
+        }
+    }
+    if (!ReadFloat(r, e.biquad.x1, "biquad x1", error) || !ReadFloat(r, e.biquad.x2, "biquad x2", error) ||
+        !ReadFloat(r, e.biquad.y1, "biquad y1", error) || !ReadFloat(r, e.biquad.y2, "biquad y2", error))
+        return false;
+    return true;
+}
+
+struct DspSavedState {
+    std::vector<Effect> effects;
+    std::map<uint32_t, Buffer> x;
+    Reverb reverb;
+    int32_t reverb_index = -1;
+};
+
+bool ParseDspState(state::SnapshotReader& r, DspSavedState& s, const mem::GuestMemoryMap* map, std::string* error) {
+    auto fail = [&](const std::string& msg) {
+        if (error) *error = msg;
+        return false;
+    };
+    try {
+        if (r.U32() != kDspStateFormat) return fail("DSP state has an unsupported format");
+        if (r.U32() != kDspStateVersion) return fail("DSP state has an unsupported version");
+        uint32_t effect_count = r.U32();
+        if (effect_count > kDspMaxEffects) return fail("DSP effect count exceeds limit");
+        s.effects.resize(effect_count);
+        for (auto& e : s.effects)
+            if (!ReadEffect(r, e, map, error)) return false;
+        uint32_t buffer_count = r.U32();
+        if (buffer_count > kDspMaxBuffers) return fail("DSP X-memory buffer count exceeds limit");
+        for (uint32_t i = 0; i < buffer_count; i++) {
+            uint32_t address = r.U32();
+            Buffer b{};
+            for (float& v : b)
+                if (!ReadFloat(r, v, "X-memory sample", error)) return false;
+            if (!s.x.emplace(address, b).second) return fail("DSP state has a duplicate X-memory buffer");
+        }
+        if (!ReadReverb(r, s.reverb, error)) return false;
+        s.reverb_index = r.I32();
+        if (s.reverb_index < -1 || (s.reverb_index >= 0 && uint32_t(s.reverb_index) >= effect_count))
+            return fail("DSP reverb effect index is out of range");
+        if (!r.AtEnd()) return fail("DSP state has trailing bytes");
+        return true;
+    } catch (const state::SnapshotError& e) {
+        return fail(std::string("DSP state: ") + e.what());
+    }
+}
+
+}  // namespace
+
+bool SaveState(state::SnapshotWriter& w, std::string* error) {
+    try {
+        w.U32(kDspStateFormat);
+        w.U32(kDspStateVersion);
+        w.U32(uint32_t(g_effects.size()));
+        for (const auto& e : g_effects) WriteEffect(w, e);
+        w.U32(uint32_t(g_x.size()));
+        for (const auto& [address, b] : g_x) {
+            w.U32(address);
+            for (float v : b) WriteFloat(w, v);
+        }
+        WriteReverb(w, g_reverb);
+        w.I32(g_reverb_index);
+        return true;
+    } catch (const std::exception& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+
+bool ValidateState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) {
+    DspSavedState s;
+    return ParseDspState(r, s, map, error);
+}
+
+bool RestoreState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error) {
+    DspSavedState s;
+    if (!ParseDspState(r, s, map, error)) return false;
+    g_effects = std::move(s.effects);
+    g_x = std::move(s.x);
+    g_reverb = std::move(s.reverb);
+    g_reverb_index = s.reverb_index;
+    return true;
+}
+
 }  // namespace dsp

@@ -194,7 +194,6 @@ X86_FUNC(GUEST(XLaunchNewImageA)) {
 // restarts it (the poller itself unwinds on load abort).
 namespace {
 constexpr uint32_t kXapiModule = state::SnapshotChunkId('X', 'A', 'P', 'I');
-bool g_xapi_restore_wanted = false;
 std::shared_ptr<state::HostWorkerStart> g_xapi_prepared;
 
 bool ParseXapiStarted(const uint8_t* data, size_t size, uint8_t& started, std::string* error) {
@@ -234,7 +233,6 @@ bool CommitXapi(const uint8_t* data, size_t size, std::string* error) {
         std::lock_guard<std::mutex> lock(g_poller_lock);
         g_poller = false;
     }
-    g_xapi_restore_wanted = started != 0;
     return true;
 }
 bool PrepareXapiStart(const uint8_t* data, size_t size, std::string* error) {
@@ -264,7 +262,6 @@ bool StartXapiAfterRestore(std::string* error) {
         std::lock_guard<std::mutex> lock(g_poller_lock);
         g_poller = false;
     }
-    g_xapi_restore_wanted = false;
     return true;
 }
 void CancelXapiStart(std::string*) {
@@ -277,7 +274,6 @@ void StopXapi(std::string*) {
         std::lock_guard<std::mutex> lock(g_poller_lock);
         g_poller = false;
     }
-    g_xapi_restore_wanted = false;
 }
 const state::HostStateModule kXapiState = {kXapiModule, "xapi-poller", SaveXapi, ValidateXapi, CommitXapi, StartXapiAfterRestore,
                                            PrepareXapi, CommitXapi, PrepareXapiStart, CancelXapiStart, StopXapi};

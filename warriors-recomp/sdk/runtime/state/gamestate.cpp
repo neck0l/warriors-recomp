@@ -15,6 +15,8 @@
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 #include "state/exec.h"
+#include "xdk/d3d8.h"
+#include "xdk/dsound_host.h"
 
 namespace state {
 
@@ -40,6 +42,78 @@ GameStateResult Result(GameStateError code, std::string msg = {}) {
 constexpr uint32_t kHostChunkFormat = 1;
 constexpr uint32_t kClockChunkFormat = 1;
 constexpr uint32_t kMaxHostModules = 1024;
+constexpr uint32_t kGpuInactiveFormat = 0x47505530u;  // "GPU0": captured with no GPU backend initialized
+constexpr uint32_t kGpuInactiveVersion = 1;
+
+GameStateError ValidateGpuChunk(const SnapshotChunk& c, const mem::GuestMemoryMap* map, std::string* error) {
+    try {
+        SnapshotReader r(c.data);
+        uint32_t format = r.U32();
+        if (format == kGpuInactiveFormat) {
+            uint32_t version = r.U32();
+            if (version != kGpuInactiveVersion) {
+                if (error) *error = "GPU chunk has an unsupported inactive-state version";
+                return GameStateError::ValidationFailed;
+            }
+            if (!r.AtEnd()) {
+                if (error) *error = "GPU chunk has trailing bytes";
+                return GameStateError::ValidationFailed;
+            }
+            if (d3d::GpuBackendAvailable()) {
+                if (error) *error = "snapshot has no GPU state but a GPU backend is active";
+                return GameStateError::ValidationFailed;
+            }
+            return GameStateError::Ok;
+        }
+        if (!d3d::GpuBackendAvailable()) {
+            if (error) *error = "snapshot contains GPU state but no GPU backend is initialized";
+            return GameStateError::ValidationFailed;
+        }
+        SnapshotReader full(c.data);
+        if (!d3d::ValidateGpuState(full, map, error)) return GameStateError::ValidationFailed;
+        if (!full.AtEnd()) {
+            if (error) *error = "GPU chunk has trailing bytes";
+            return GameStateError::ValidationFailed;
+        }
+        return GameStateError::Ok;
+    } catch (const SnapshotError& e) {
+        if (error) *error = std::string("GPU chunk: ") + e.what();
+        return GameStateError::ValidationFailed;
+    }
+}
+
+GameStateError RestoreGpuChunk(const SnapshotChunk& c, const mem::GuestMemoryMap* map, std::string* error) {
+    try {
+        SnapshotReader r(c.data);
+        uint32_t format = r.U32();
+        if (format == kGpuInactiveFormat) {
+            uint32_t version = r.U32();
+            if (version != kGpuInactiveVersion || !r.AtEnd()) {
+                if (error) *error = "GPU chunk is invalid";
+                return GameStateError::RestoreFailed;
+            }
+            if (d3d::GpuBackendAvailable()) {
+                if (error) *error = "snapshot has no GPU state but a GPU backend is active";
+                return GameStateError::RestoreFailed;
+            }
+            return GameStateError::Ok;
+        }
+        if (!d3d::GpuBackendAvailable()) {
+            if (error) *error = "snapshot contains GPU state but no GPU backend is initialized";
+            return GameStateError::RestoreFailed;
+        }
+        SnapshotReader full(c.data);
+        if (!d3d::RestoreGpuState(full, map, error)) return GameStateError::RestoreFailed;
+        if (!full.AtEnd()) {
+            if (error) *error = "GPU chunk has trailing bytes";
+            return GameStateError::RestoreFailed;
+        }
+        return GameStateError::Ok;
+    } catch (const SnapshotError& e) {
+        if (error) *error = std::string("GPU chunk: ") + e.what();
+        return GameStateError::RestoreFailed;
+    }
+}
 
 const HostStateModule* FindHostModule(uint32_t id) {
     auto& reg = HostModules();
@@ -532,6 +606,21 @@ GameStateResult CaptureGameState(Snapshot& out, const Identity& identity, const 
         if (!SaveHostChunk(w, &err)) return Result(GameStateError::IoError, err);
         w.EndChunk();
 
+        w.BeginChunk(kChunkGpu);
+        if (d3d::GpuBackendAvailable()) {
+            if (!d3d::CaptureGpuState(w, &err))
+                return Result(GameStateError::CollectFailed, "GPU state capture failed: " + err);
+        } else {
+            w.U32(kGpuInactiveFormat);
+            w.U32(kGpuInactiveVersion);
+        }
+        w.EndChunk();
+
+        w.BeginChunk(kChunkAudio);
+        if (!xdk::SaveAudioState(w, &err))
+            return Result(GameStateError::CollectFailed, "audio state capture failed: " + err);
+        w.EndChunk();
+
         out = w.Finish(identity, abi, created_ms);
         return Result(GameStateError::Ok);
     } catch (const SnapshotError& e) {
@@ -554,6 +643,8 @@ GameStateResult ValidateGameState(const Snapshot& in, const Identity& identity, 
     const SnapshotChunk* udata_chunk = nullptr;
     const SnapshotChunk* clock_chunk = nullptr;
     const SnapshotChunk* host_chunk = nullptr;
+    const SnapshotChunk* gpu_chunk = nullptr;
+    const SnapshotChunk* audio_chunk = nullptr;
     for (const auto& c : in.chunks) {
         auto take = [&](const SnapshotChunk*& slot, const char* name) -> GameStateResult {
             if (slot) return Result(GameStateError::DuplicateChunk, std::string("duplicate ") + name + " chunk");
@@ -573,8 +664,10 @@ GameStateResult ValidateGameState(const Snapshot& in, const Identity& identity, 
             r = take(clock_chunk, "CLCK");
         else if (c.id == kChunkHost)
             r = take(host_chunk, "HOST");
-        else if (c.id == kChunkGpu || c.id == kChunkAudio)
-            return Result(GameStateError::UnsupportedChunk, "GPU/audio chunks are not supported before M3");
+        else if (c.id == kChunkGpu)
+            r = take(gpu_chunk, "GPU");
+        else if (c.id == kChunkAudio)
+            r = take(audio_chunk, "AUDIO");
         else
             return Result(GameStateError::UnsupportedChunk, "snapshot contains an unknown chunk");
         if (!r.ok()) return r;
@@ -585,6 +678,8 @@ GameStateResult ValidateGameState(const Snapshot& in, const Identity& identity, 
     if (!udata_chunk) return Result(GameStateError::MissingChunk, "snapshot is missing the UDAT chunk");
     if (!clock_chunk) return Result(GameStateError::MissingChunk, "snapshot is missing the CLCK chunk");
     if (!host_chunk) return Result(GameStateError::MissingChunk, "snapshot is missing the HOST chunk");
+    if (!gpu_chunk) return Result(GameStateError::MissingChunk, "snapshot is missing the GPU chunk");
+    if (!audio_chunk) return Result(GameStateError::MissingChunk, "snapshot is missing the AUDIO chunk");
 
     mem::GuestMemoryMap map;
     {
@@ -611,6 +706,12 @@ GameStateResult ValidateGameState(const Snapshot& in, const Identity& identity, 
     if (GameStateError he = ValidateHostChunk(host_chunk->data.data(), host_chunk->data.size(), &map, &err);
         he != GameStateError::Ok)
         return Result(he, err);
+    if (GameStateError ge = ValidateGpuChunk(*gpu_chunk, &map, &err); ge != GameStateError::Ok) return Result(ge, err);
+    {
+        SnapshotReader r(audio_chunk->data);
+        if (!xdk::ValidateAudioState(r, &map, &err))
+            return Result(GameStateError::ValidationFailed, "AUDIO chunk: " + err);
+    }
     return Result(GameStateError::Ok);
 }
 
@@ -622,6 +723,8 @@ GameStateResult RestoreGameState(const Snapshot& in, const Identity& identity, c
     const SnapshotChunk* udata_chunk = in.Find(kChunkUdata);
     const SnapshotChunk* clock_chunk = in.Find(kChunkClock);
     const SnapshotChunk* host_chunk = in.Find(kChunkHost);
+    const SnapshotChunk* gpu_chunk = in.Find(kChunkGpu);
+    const SnapshotChunk* audio_chunk = in.Find(kChunkAudio);
     std::string err;
     mem::GuestMemoryMap map;
     {
@@ -766,9 +869,11 @@ GameStateResult RestoreGameState(const Snapshot& in, const Identity& identity, c
             timer_start.reset();
             dpc_start.reset();
         }
-        // Cancel prepared module workers/gates and reset host flags before waiting for participants to unwind.
-        StopHostChunk();
+        // Request abort before stopping host modules so paused/active workers unwind instead of blocking module stop
+        // (e.g. DirectSound PauseOutput/StopOutput waiting on an audio worker). Then cancel prepared module
+        // workers/gates and reset host flags before waiting for participants to unwind.
         state::RequestAbort();
+        StopHostChunk();
         bool unwound = state::WaitUnwound(5000);
         if (unwound) state::FinishAbort();
         kernel::ClearRestoredThreadRegistry();
@@ -781,6 +886,12 @@ GameStateResult RestoreGameState(const Snapshot& in, const Identity& identity, c
         return Result(GameStateError::RestoreFailed, msg);
     };
     if (!CommitHostChunk(&err)) return recover(err);
+    if (GameStateError ge = RestoreGpuChunk(*gpu_chunk, &map, &err); ge != GameStateError::Ok) return recover(err);
+    {
+        SnapshotReader r(audio_chunk->data);
+        if (!xdk::RestoreAudioState(r, &map, &err))
+            return recover("audio state restore failed: " + err);
+    }
     if (!StartHostChunkPostCommit(&err)) return recover(err);
     if (!kernel::CommitKernelTickWorker(tick_start)) return recover("kernel tick worker could not be started");
     if (!kernel::CommitTimerDpcWorkers(timer_start, dpc_start)) return recover("timer/dpc worker could not be started");

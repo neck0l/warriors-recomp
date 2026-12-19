@@ -11,10 +11,10 @@ namespace mem {
 struct GuestMemoryMap;
 }
 
-// M2 full guest/kernel/memory/UDATA/clock savestate orchestration. The controller pauses and quiesces all guest and
-// host worker threads (RequestPause + WaitQuiesced) before CaptureGameState; for a load it aborts and unwinds the
-// current guest threads (RequestAbort + WaitUnwound + FinishAbort) before RestoreGameState. GPU/audio chunks are
-// reserved for M3 and are not required yet.
+// M2/M3 full guest/kernel/memory/UDATA/clock/GPU/audio savestate orchestration. The controller pauses and quiesces
+// all guest and host worker threads (RequestPause + WaitQuiesced) before CaptureGameState; for a load it aborts and
+// unwinds the current guest threads (RequestAbort + WaitUnwound + FinishAbort) before RestoreGameState. GPU and
+// AUDIO chunks are required; the GPU chunk records an explicit inactive marker when no GPU backend is initialized.
 namespace state {
 
 enum class GameStateError : uint32_t {

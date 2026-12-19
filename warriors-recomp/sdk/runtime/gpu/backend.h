@@ -2,8 +2,14 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 #include "gpu/state.h"
+#include "state/snapshot.h"
+
+namespace mem {
+struct GuestMemoryMap;
+}
 
 namespace gpu {
 
@@ -41,6 +47,24 @@ public:
     // count, GetReport writes it to a 16 byte report once the GPU is past those draws; without them it stays pending
     virtual void ClearReport() {}
     virtual void GetReport(uint32_t /*report*/) {}
+
+    // M3 savestate: GPU state capture/validation/restore. Capture and restore run on the render thread for the
+    // threaded backend; ValidateState is non-mutating and may run on the controller thread. Backends that do not
+    // implement state serialization fail explicitly rather than pretending success.
+    virtual bool CaptureState(state::SnapshotWriter& /*w*/, const mem::GuestMemoryMap* /*map*/, std::string* error) {
+        if (error) *error = "backend does not support savestate capture";
+        return false;
+    }
+    virtual bool ValidateState(state::SnapshotReader& /*r*/, const mem::GuestMemoryMap* /*map*/, std::string* error) {
+        if (error) *error = "backend does not support savestate validation";
+        return false;
+    }
+    virtual bool RestoreState(state::SnapshotReader& /*r*/, const mem::GuestMemoryMap* /*map*/, std::string* error) {
+        if (error) *error = "backend does not support savestate restore";
+        return false;
+    }
+    // Ensures the render worker is running (the threaded backend restarts it after a load abort).
+    virtual bool EnsureWorker() { return true; }
 
     // the XDK's fences and busy checks against the render thread; a backend that draws at once is never behind
     virtual uint32_t Fence() { return ++fence_; }

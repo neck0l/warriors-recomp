@@ -250,6 +250,10 @@ void KernelWaitPauseCheck(X86Context* ctx);
 void SuspendPauseCheck(X86Context& ctx);
 void PrestartPauseCheck(X86Context& ctx);
 void HostPausePoint(X86Context& ctx);
+// Host worker pause point that remains parked for the barrier while servicing control requests (render thread
+// capture/restore/flush). service() is called periodically while paused; it must not block indefinitely. Returning
+// false from service leaves the pause point so the worker can shut down.
+void HostPauseService(X86Context& ctx, const std::function<bool()>& service);
 void HostWorkerBegin(X86Context& ctx, const char* name);
 void HostWorkerEnd(X86Context& ctx);
 // Spawns a detached non-guest host worker that participates in the pause barrier (HostPausePoint) and unwinds on

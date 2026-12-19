@@ -1,7 +1,13 @@
 #pragma once
 #include <mutex>
+#include <string>
 
 #include "gpu/state.h"
+#include "state/snapshot.h"
+
+namespace mem {
+struct GuestMemoryMap;
+}
 
 namespace d3d {
 
@@ -13,5 +19,11 @@ std::recursive_mutex& Lock();
 bool VBlankWorkerStarted();
 void ResetVBlankWorker();
 bool StartVBlankWorker();
+
+// M3 GPU chunk access (renderer state + D3D8 host state is a separate HOST module).
+bool GpuBackendAvailable();
+bool CaptureGpuState(state::SnapshotWriter& w, std::string* error);
+bool ValidateGpuState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error);
+bool RestoreGpuState(state::SnapshotReader& r, const mem::GuestMemoryMap* map, std::string* error);
 
 }  // namespace d3d

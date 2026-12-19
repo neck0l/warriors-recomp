@@ -450,6 +450,67 @@ void HostPausePoint(X86Context& ctx) {
     Park(es, ParkKind::HostWorker, false);
 }
 
+void HostPauseService(X86Context& ctx, const std::function<bool()>& service) {
+    if (!FastPending()) return;
+    if (g_b.abort.load(std::memory_order_acquire)) throw X86LoadAbort{};
+    ExecState& es = EnsureExec(ctx);
+    std::unique_lock<std::mutex> lock(g_b.mu);
+    if (!g_b.pause.load(std::memory_order_relaxed)) return;
+    if (g_b.abort.load(std::memory_order_relaxed)) {
+        lock.unlock();
+        throw X86LoadAbort{};
+    }
+    es.park_kind = ParkKind::HostWorker;
+    es.park_resumable = false;
+    if (es.part.active) {
+        es.part.parked = true;
+        es.part.kind = ParkKind::HostWorker;
+    }
+    g_b.cv.notify_all();
+    for (;;) {
+        if (g_b.abort.load(std::memory_order_relaxed)) {
+            if (es.part.active) {
+                es.part.parked = false;
+                es.part.kind = ParkKind::None;
+            }
+            es.park_kind = ParkKind::None;
+            es.park_resumable = false;
+            lock.unlock();
+            g_b.cv.notify_all();
+            throw X86LoadAbort{};
+        }
+        if (!g_b.pause.load(std::memory_order_relaxed)) break;
+        lock.unlock();
+        bool keep = true;
+        try {
+            keep = service ? service() : true;
+        } catch (...) {
+            lock.lock();
+            if (es.part.active) {
+                es.part.parked = false;
+                es.part.kind = ParkKind::None;
+            }
+            es.park_kind = ParkKind::None;
+            es.park_resumable = false;
+            lock.unlock();
+            g_b.cv.notify_all();
+            throw;
+        }
+        lock.lock();
+        if (!keep) break;
+        if (!g_b.pause.load(std::memory_order_relaxed) || g_b.abort.load(std::memory_order_relaxed)) continue;
+        g_b.cv.wait_for(lock, std::chrono::milliseconds(1));
+    }
+    if (es.part.active) {
+        es.part.parked = false;
+        es.part.kind = ParkKind::None;
+    }
+    es.park_kind = ParkKind::None;
+    es.park_resumable = false;
+    lock.unlock();
+    g_b.cv.notify_all();
+}
+
 int64_t NormalizeHostWaitTimeout(int64_t timeout_ns) {
     if (timeout_ns < 0) throw std::invalid_argument("negative host wait timeout");
     if (timeout_ns > kMaxHostWaitNs) timeout_ns = kMaxHostWaitNs;

@@ -19,9 +19,15 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <random>
+#include <thread>
 
 #include "app/app.h"
+#include "state/exec.h"
+#include "state/gamestate.h"
 #include "xdk/hle.h"
 
 using kernel::HostPtr;
@@ -73,6 +79,14 @@ uint32_t g_next_socket = 0x100;
 std::vector<PendingRecv> g_pending;
 
 std::once_flag g_init;
+std::mutex g_pump_lock;
+std::condition_variable g_pump_cv;
+bool g_pump_spawned = false;
+bool g_pump_registered = false;
+bool g_pump_suspended = false;
+bool g_pump_resume = false;
+bool g_pump_stop = false;
+bool g_pump_exited = true;
 int g_instance = 0;
 uint32_t g_local = 0;  // network order
 std::array<uint8_t, 8> g_kid{};
@@ -144,7 +158,25 @@ uint32_t PrimaryAddress() {
     return addr;
 }
 
-void Pump();
+void PumpMain();
+
+void StartPumpThread() {
+    std::lock_guard lk(g_pump_lock);
+    if (g_pump_spawned) return;
+    g_pump_spawned = true;
+    g_pump_stop = false;
+    g_pump_resume = false;
+    g_pump_suspended = false;
+    g_pump_registered = false;
+    g_pump_exited = false;
+    try {
+        std::thread(PumpMain).detach();
+    } catch (const std::exception& e) {
+        g_pump_spawned = false;
+        g_pump_exited = true;
+        LOGE("xnet: pump thread could not be started: %s", e.what());
+    }
+}
 
 void Init() {
     std::call_once(g_init, [] {
@@ -153,8 +185,11 @@ void Init() {
         g_instance = app::Instance();
         g_local = g_instance ? htonl(0x7F000000u | uint32_t(g_instance)) : PrimaryAddress();
         LOGI("xnet: %s address %s", g_instance ? "loopback instance" : "LAN", Ip(g_local).c_str());
-        std::thread(Pump).detach();
     });
+    // Always ensure the pump is running: after restoring a snapshot taken before XNetStartup the old pump thread is
+    // stopped and g_pump_spawned is cleared, so the next XNetStartup/WSAStartup must be able to spawn a fresh one
+    // even though std::call_once has already run in this process.
+    StartPumpThread();
 }
 
 uint32_t Fail(int err) {
@@ -301,8 +336,51 @@ bool TryComplete(PendingRecv& p) {
     return true;
 }
 
-void Pump() {
+// The pump is a pause-aware host worker: it parks at the pause barrier so it cannot write guest memory while a
+// snapshot is captured, and on load abort it unregisters and waits for ResumePumpAfterRestore. Host sockets and
+// pending receives are not part of the snapshot (capture rejects pending receives; restore closes old sockets).
+void PumpMain() {
+    X86Context ctx{};
+    ctx.fcw = 0x27F;
+    ctx.mxcsr = 0x1F80;
+    bool registered = false;
+    auto register_worker = [&] {
+        registered = false;
+        try {
+            state::HostWorkerBegin(ctx, "xnet");
+            registered = true;
+        } catch (...) {
+            registered = false;
+        }
+        std::lock_guard lk(g_pump_lock);
+        g_pump_registered = registered;
+        g_pump_cv.notify_all();
+    };
+    register_worker();
     for (;;) {
+        {
+            std::lock_guard lk(g_pump_lock);
+            if (g_pump_stop) break;
+        }
+        if (registered && state::FastPending()) {
+            try {
+                state::HostPausePoint(ctx);
+            } catch (const X86LoadAbort&) {
+                state::HostWorkerEnd(ctx);
+                registered = false;
+                std::unique_lock lk(g_pump_lock);
+                g_pump_registered = false;
+                g_pump_suspended = true;
+                g_pump_cv.notify_all();
+                g_pump_cv.wait(lk, [] { return g_pump_resume || g_pump_stop; });
+                if (g_pump_stop) break;
+                g_pump_resume = false;
+                g_pump_suspended = false;
+                lk.unlock();
+                register_worker();
+                continue;
+            }
+        }
         fd_set set;
         FD_ZERO(&set);
         {
@@ -321,6 +399,7 @@ void Pump() {
             Sleep(1);
             continue;
         }
+        if (state::FastPending()) continue;
         std::lock_guard<std::mutex> lock(g_lock);
         for (size_t i = 0; i < g_pending.size();) {
             auto it = g_sockets.find(g_pending[i].sock);
@@ -330,6 +409,14 @@ void Pump() {
             else
                 i++;
         }
+    }
+    if (registered) state::HostWorkerEnd(ctx);
+    {
+        std::lock_guard lk(g_pump_lock);
+        g_pump_registered = false;
+        g_pump_suspended = false;
+        g_pump_exited = true;
+        g_pump_cv.notify_all();
     }
 }
 
@@ -358,6 +445,45 @@ void CloseSockets() {
     for (auto& [id, socket] : g_sockets) ::closesocket(socket.s);
     g_sockets.clear();
     g_pending.clear();
+}
+
+bool PumpStarted() {
+    std::lock_guard lk(g_pump_lock);
+    return g_pump_spawned;
+}
+
+bool HasPendingReceives() {
+    std::lock_guard<std::mutex> lock(g_lock);
+    return !g_pending.empty();
+}
+
+bool ResumePumpAfterRestore(uint32_t timeout_ms) {
+    Init();  // spawns the pump thread if this process never started it
+    std::unique_lock lk(g_pump_lock);
+    if (!g_pump_spawned) return false;
+    if (!g_pump_suspended && g_pump_registered) return true;
+    g_pump_resume = true;
+    g_pump_cv.notify_all();
+    return g_pump_cv.wait_for(lk, std::chrono::milliseconds(timeout_ms),
+                              [] { return !g_pump_suspended && g_pump_registered; });
+}
+
+// Restoring a snapshot taken before XNetStartup: stop any live/suspended pump thread and clear the spawned flag so
+// the next XNetStartup (Init -> StartPumpThread) spawns a fresh pump instead of seeing a stale spawned=true.
+bool StopPumpForRestore(uint32_t timeout_ms) {
+    std::unique_lock lk(g_pump_lock);
+    if (!g_pump_spawned) return true;
+    g_pump_stop = true;
+    g_pump_resume = true;
+    g_pump_cv.notify_all();
+    bool exited = g_pump_cv.wait_for(lk, std::chrono::milliseconds(timeout_ms), [] { return g_pump_exited; });
+    if (!exited) return false;
+    g_pump_spawned = false;
+    g_pump_stop = false;
+    g_pump_resume = false;
+    g_pump_suspended = false;
+    g_pump_registered = false;
+    return true;
 }
 
 }  // namespace xnet
@@ -775,3 +901,77 @@ HLE_STDCALL(WSACancelOverlappedIO, 1) {
     }
     return 0;
 }
+
+// M3 host state: the xnet pump worker is quiesced at the pause barrier and resumed after restore. Host sockets and
+// pending receives are host-side resources and are not serialized; capture rejects pending receives explicitly.
+namespace {
+constexpr uint32_t kXnetModule = state::SnapshotChunkId('X', 'N', 'E', 'T');
+bool ParseXnetStarted(const uint8_t* data, size_t size, uint8_t& started, std::string* error) {
+    try {
+        state::SnapshotReader r(data, size);
+        started = r.U8();
+        if (started > 1 || !r.AtEnd()) {
+            if (error) *error = "xnet module payload is invalid";
+            return false;
+        }
+        return true;
+    } catch (const state::SnapshotError& e) {
+        if (error) *error = e.what();
+        return false;
+    }
+}
+bool SaveXnet(std::vector<uint8_t>& out, std::string* error) {
+    if (xnet::HasPendingReceives()) {
+        if (error) *error = "xnet has pending socket receives that cannot be snapshotted";
+        return false;
+    }
+    return state::SaveHostModulePayload(
+        kXnetModule, [](state::SnapshotWriter& w) { w.U8(xnet::PumpStarted() ? 1 : 0); }, out, error);
+}
+bool ValidateXnet(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    uint8_t started = 0;
+    return ParseXnetStarted(data, size, started, error);
+}
+bool g_xnet_restore_started = false;
+bool PrepareXnet(const uint8_t* data, size_t size, const mem::GuestMemoryMap*, std::string* error) {
+    uint8_t started = 0;
+    return ParseXnetStarted(data, size, started, error);
+}
+bool CommitXnet(const uint8_t* data, size_t size, std::string* error) {
+    uint8_t started = 0;
+    if (!ParseXnetStarted(data, size, started, error)) return false;
+    xnet::CloseSockets();  // host sockets are not part of the snapshot
+    return true;
+}
+bool PrepareXnetStart(const uint8_t* data, size_t size, std::string* error) {
+    uint8_t started = 0;
+    if (!ParseXnetStarted(data, size, started, error)) return false;
+    g_xnet_restore_started = started != 0;
+    return true;
+}
+bool StartXnetAfterRestore(std::string* error) {
+    if (!g_xnet_restore_started) {
+        // Snapshot predates XNetStartup: leave no pump thread suspended/spawned so a later XNetStartup starts one.
+        if (!xnet::StopPumpForRestore(5000)) {
+            if (error) *error = "xnet pump worker could not be stopped for restore";
+            return false;
+        }
+        return true;
+    }
+    xnet::CloseSockets();  // drop pre-restore sockets/pending receives before the pump runs again
+    if (!xnet::ResumePumpAfterRestore(5000)) {
+        if (error) *error = "xnet pump worker could not be resumed";
+        return false;
+    }
+    return true;
+}
+void CancelXnetStart(std::string*) { g_xnet_restore_started = false; }
+void StopXnet(std::string*) {
+    g_xnet_restore_started = false;
+    // Recovery leaves the host quiescent; stop the pump so a later XNetStartup can spawn it cleanly.
+    (void)xnet::StopPumpForRestore(5000);
+}
+const state::HostStateModule kXnetState = {kXnetModule, "xnet", SaveXnet, ValidateXnet, nullptr, StartXnetAfterRestore,
+                                           PrepareXnet, CommitXnet, PrepareXnetStart, CancelXnetStart, StopXnet};
+const bool kXnetRegistered = state::RegisterHostStateModule(&kXnetState);
+}  // namespace
