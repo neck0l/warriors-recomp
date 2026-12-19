@@ -48,7 +48,7 @@ invented.
 
 `coverage.json` includes a `recompilation` section copied from
 `docs/recompilation-manifest.json`. It is a verified build-stats snapshot from
-the v0.1.3 clean build, not a coverage percentage:
+the v0.1.4 clean build, not a coverage percentage:
 
 - Target: EUR Xbox, Title ID `5454009B`, EUR XBE SHA-1
   `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk
@@ -56,7 +56,7 @@ the v0.1.3 clean build, not a coverage percentage:
 - Stats: 27,262 mapped functions, 128 partitions, 191 SEH functions, 3 EH
   continuations, 621 unimplemented-instruction trap sites, 0 traps in `.text`,
   and 621 traps in library sections.
-- Provenance: `v0.1.3 clean build`; sources `README.md`, `docs/BUILDING.md`,
+- Provenance: `v0.1.4 clean build`; sources `README.md`, `docs/BUILDING.md`,
   `docs/PROVENANCE.md`, and `CHANGELOG.md`. The manifest stores counts,
   addresses, and hashes only.
 

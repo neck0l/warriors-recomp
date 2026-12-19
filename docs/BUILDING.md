@@ -1,6 +1,6 @@
 # Build and verification notes
 
-Build details and test results behind the **v0.1.3 alpha / experimental** release. It is a PC keyboard/mouse build of the MIT-licensed `warriors-recomp` source (upstream `Matt-code-d/TheWarriorsRecomp` at `ab1d106`, plus the local PC layer described in [PROVENANCE.md](PROVENANCE.md)).
+Build details and test results behind the **v0.1.4 alpha / experimental** release. It is a PC keyboard/mouse build of the MIT-licensed `warriors-recomp` source (upstream `Matt-code-d/TheWarriorsRecomp` at `ab1d106`, plus the local PC layer described in [PROVENANCE.md](PROVENANCE.md)). v0.1.4 adds the 3D-gameplay Esc pause-menu pulse and reserves Enter for menus.
 
 ## Clean build
 
@@ -40,8 +40,8 @@ The slim upstream compiler bundle ships `clang.exe` and `lld-link.exe` without `
 
 | Module | Bytes | SHA-256 | Origin |
 |---|---:|---|---|
-| `Warriors.exe` | 5,451,264 | `bf7db4f657e76b036196584b13146461ecc42cef635166c0d716da3f590c5cbc` | Host + PC layer, built from this tree |
-| `Warriors.dll` (development build, not shipped) | 15,513,600 | `efa7dc0ec98f118b3d903ea35d295c76d3112f52842428d4597f30ee4e5b5f9f` | Recompiled from the EUR XBE during the clean build |
+| `Warriors.exe` | 5,451,264 | `0f44bd125a903ebb71dfd14eb74fd4a5c7ff191c60db8094d1ecf5652ed21306` | Host + PC layer, built from this tree |
+| `Warriors.dll` (development build, not shipped) | 15,513,600 | `261ac7f0109d246be67184d49d9099666e27684d20527f6360218b3d849208f6` | Recompiled from the EUR XBE during the clean build |
 
 The host release archive ships `Warriors.exe` and the compiler/toolchain only. It does not ship `Warriors.dll`; each player builds their own DLL locally from their own XBE.
 
@@ -53,11 +53,24 @@ The host-only layout (host + compiler without `work/`, no `Warriors.dll`, no `hd
 - `compiler/work/Warriors/` held 267 files (201.4 MB); `logs/compile.log` had 0 errors/warnings; `warriors.log` had 92 lines with 0 errors.
 - The exact v0.1.1 zip re-extracted to a clean folder also built its DLL in 19.0 s, reached D3D12 with the overlay active, logged 0 errors, and exited 0.
 
-The v0.1.3 host archive uses the same compiler and layout with the updated host executable. It was not separately re-extracted for first-start build verification.
+The v0.1.4 host archive was re-extracted to a clean folder with no DLL and built its DLL locally in 18.36 s (267 files, 201.4 MB under `compiler/work/Warriors/`; `logs/compile.log` had 40 lines with 0 errors/warnings); the resulting archive run reached the title and tutorial with 0 error-like log lines. The v0.1.3 archive was not separately re-extracted for a first-start build check.
 
 ## Verification
 
-### v0.1.3 clean-build smoke
+### v0.1.4 clean-build and clean-archive smoke
+
+Run on the final clean binaries (`Warriors.exe` `0f44bd12…`, `Warriors.dll` `261ac7f0…`) and on the clean extracted `Warriors-v0.1.4-host.zip` without a DLL, with `XBE_PC_TRACE=1` and `XBE_PROMPT_TRACE=1`:
+
+- Clean build: 494 of 494 steps, 0 errors, 77 third-party warning lines; 27,262 mapped functions, 621 unimplemented-instruction traps, none in `.text`.
+- Clean archive first run: `Warriors.dll` built locally in 18.36 s; 267 files (201.4 MB) under `compiler\work\Warriors\`; `logs\compile.log` 40 lines with 0 errors/warnings. The game reached the title prompt (`PRESS START` to `PRESS ENTER`), completed the fresh-profile flow, and entered the Coney Island tutorial.
+- Enter in active 3D gameplay: no new Esc pulse/menu log, no `Enter -> A (menu confirm/OK)` trace, and no capture change.
+- Esc in active 3D gameplay: logged `pc: Esc -> in-game menu (Start pulse, cursor free)`, released the cursor, and showed the pause menu (`Coney / New Blood`, `Objectives Stats Options`, `Controls Restart Resume Quit`, `[Enter] ok [Backspace] back`).
+- Backspace in the pause menu: returned to gameplay and re-engaged automatic capture.
+- Esc then Enter in the pause menu: Enter logged `Enter -> A (menu confirm/OK)` and returned to gameplay with automatic capture re-engaged; a second Enter in gameplay still produced no Esc pulse.
+- Clean exit: window close logged `Exit (0)`; `warriors.log` had 1,333 lines and 0 error-like lines.
+- Not exercised live in v0.1.4: Flash-use prompt display, E pickup/steal/Flash-buy actions, car-radio minigame, full missions, minigames, long sessions, audio by ear.
+
+### Earlier v0.1.3 clean-build smoke
 
 Run on the final clean binaries (`Warriors.exe` `bf7db4f6…`, `Warriors.dll` `efa7dc0e…`) with `XBE_PC_TRACE=1` and `XBE_PROMPT_TRACE=1`:
 
@@ -87,7 +100,7 @@ The v0.1.2 final rebuild after that smoke added the **Enter = OK / Backspace = B
 
 ### Screenshots in docs/media
 
-The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-controls.png` and `06-build-pipeline.png` are diagrams from v0.1.2. They were not regenerated for v0.1.3; the README captions note the automatic-capture change.
+The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-controls.png` and `06-build-pipeline.png` are diagrams from v0.1.2. They were not regenerated for v0.1.3 or v0.1.4; the README captions note the automatic-capture and pause-menu changes.
 
 - `01-title-and-menus.png`: title with overlay re-shown via F4; shows `PRESS ENTER`, `Enter Confirm / OK`, `Backspace Back`.
 - `02-coney-island.png`: Coney Island tutorial, prompt `Use WASD to move. Move into the yellow marker.`, `WASD` highlighted.
@@ -113,6 +126,7 @@ The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-cont
 - Flash-use fixes cover the TT_13 tutorial line and Flash pickup popup in English, Spanish, German, French, and Italian. The composed strings now name Right Arrow and remove the stale `<DL>` tag.
 - Context E matches the live HUD action label (`Get Weapon`, `Swap Weapons`, `Steal`, `$20 For Flash`, and localized equivalents) with a 350 ms timeout, and overrides the `<ST>` action tag to `[E]` while active. The gate follows the prompt state, not a direct read of `player + 0x600`; unlabelled ground pickups through `CfgPickupIsAction` may still need Space.
 - `warriors-recomp/src/common/pc_context.{h,cpp}` stores action-prompt and gameplay timestamps. `warriors-recomp/src/game/pc_context_hooks.cpp` wraps `sub_0016D8D0` (world update) and `sub_0003EEC0` (camera update, port 0). Focused 3D gameplay auto-captures in `input.cpp`; `WM_KILLFOCUS` / `WM_ACTIVATE(WA_INACTIVE)` release capture and clear pending look, wheel, and E state. Esc sets a manual-free latch; F1 toggles capture and clears or sets that latch.
+- In `warriors-recomp/sdk/runtime/core/input.cpp`, Esc in active 3D gameplay frees the cursor, sets the manual-free latch, and queues a 120 ms one-shot Start pulse (`g_esc_menu_until`) that `MergeKeyboardMouse` adds to bit 4. `ClearPendingInput` clears the pulse. In active 3D gameplay, Enter no longer sets bit 4 or the edge-triggered A confirm, keeping pause-menu opening on Esc and menu confirmation on cursor-free menus/title prompts. Backspace remains B/back and Tab remains Back while captured.
 - Car-radio mouse assist is not implemented. The active unscrew state hook was not pinned; WASD remains the only minigame input.
 
 ## Ghidra and symbol notes

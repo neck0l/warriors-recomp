@@ -190,18 +190,11 @@ MODULE_DEFS: list[dict[str, Any]] = [
 
 ROADMAP_MILESTONES: list[dict[str, str]] = [
     {
-        "id": "v0.1.4",
-        "label": "v0.1.4",
-        "status": "in_progress",
-        "needle": "v0.1.4",
-        "note": "In progress; not released.",
-    },
-    {
         "id": "exp-savestate",
         "label": "Quick Save / Quick Load (exp/savestate)",
         "status": "in_progress",
         "needle": "exp/savestate",
-        "note": "In progress on exp/savestate; not complete.",
+        "note": "In progress on exp/savestate; not released.",
     },
     {
         "id": "graphics-rendering",

@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.4 — 2026-12-19 (alpha / experimental)
+
+Pause-menu input fix on top of v0.1.3. Treat this release as alpha/experimental: visual and audio quirks and unfinished edge cases remain.
+
+- **Esc opens the in-game menu in 3D gameplay:** in active 3D gameplay (`pcx::In3DGameplay()`), a non-repeat `WM_KEYDOWN` for `VK_ESCAPE` releases mouse capture, sets the manual-free latch, and queues a one-shot 120 ms Start pulse (`g_esc_menu_until`). `MergeKeyboardMouse` ORs bit 4 (Start) while that pulse is live, so the title opens its pause/objectives/options menu without a gamepad Start press. Outside active 3D gameplay, Esc only frees a captured cursor, as before. `ClearPendingInput` clears the pulse on focus loss and capture transitions.
+- **Enter is reserved for menus and the title prompt:** in active 3D gameplay, `VK_RETURN` no longer sets the Start bit and no longer emits the edge-triggered A confirm; both remain active in cursor-free menus and outside gameplay. This prevents Enter from opening the pause menu or confirming Resume or other entries during captured gameplay, while keeping Enter confirm/OK and title `PRESS ENTER` behavior unchanged. Backspace continues to send B/back; Tab continues to send Back while captured.
+- **Clean build:** 494 of 494 steps, 0 errors. 77 compiler warning lines, all in bundled Dear ImGui (72) and SDL3 (5). 27,262 mapped functions, 621 unimplemented-instruction traps, none in `.text`.
+- **Verification (clean extracted host archive, no DLL):** the local first-run `Warriors.dll` build took 18.36 s and produced 267 files (201.4 MB) under `compiler\work\Warriors\` with 0 compile-log errors. The scripted run reached the title prompt, created a fresh profile, and reached the Coney Island tutorial. Enter in active 3D gameplay produced no Esc/menu log and no `Enter -> A` trace; Esc opened the pause menu with the cursor freed; Backspace returned to gameplay and re-engaged automatic capture; Esc followed by Enter confirmed in the pause menu and returned to gameplay; a second Enter in gameplay still did not open the menu. Log: 1,333 lines, 0 error-like lines; clean `Exit (0)`.
+- **Final modules:** `Warriors.exe` 5,451,264 bytes SHA-256 `0f44bd125a903ebb71dfd14eb74fd4a5c7ff191c60db8094d1ecf5652ed21306`; `Warriors.dll` (clean development build, not shipped) 15,513,600 bytes SHA-256 `261ac7f0109d246be67184d49d9099666e27684d20527f6360218b3d849208f6`. Archive checksum: `SHA256SUMS.txt` on the v0.1.4 release page.
+
 ## v0.1.3 — 2026-12-18 (alpha / experimental)
 
 PC input and prompt changes on top of v0.1.2. Treat this release as alpha/experimental: visual and audio quirks and unfinished edge cases remain.

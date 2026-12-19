@@ -14,7 +14,7 @@ The upstream WPF launcher, old local research notes, scratch build scripts, and 
 
 Relative to upstream `ab1d106`:
 
-- `warriors-recomp/sdk/runtime/core/input.cpp`: automatic mouse capture in focused 3D gameplay; release and pending-input clear on `WM_KILLFOCUS` / `WM_ACTIVATE(WA_INACTIVE)`; F1 manual toggle; Esc release with auto-capture pause; cursor-free Enter/Backspace menu mapping; captured gameplay mapping (mouse look, WASD, LMB=X, RMB=RT, Space=Y, E=B unless a live pickup/steal/Flash-buy action label is active, R/MMB=A, Shift=LT, F/Q/Z/C/V, Enter, Tab); optional `XBE_PC_TRACE` logging.
+- `warriors-recomp/sdk/runtime/core/input.cpp`: automatic mouse capture in focused 3D gameplay; release and pending-input clear on `WM_KILLFOCUS` / `WM_ACTIVATE(WA_INACTIVE)`; F1 manual toggle; Esc in 3D gameplay frees the cursor and opens the pause menu via a one-shot Start pulse, while outside gameplay it only releases capture; Enter is reserved for cursor-free menus and title prompts and does not send Start/A in 3D gameplay; cursor-free Enter/Backspace menu mapping; captured gameplay mapping (mouse look, WASD, LMB=X, RMB=RT, Space=Y, E=B unless a live pickup/steal/Flash-buy action label is active, R/MMB=A, Shift=LT, F/Q/Z/C/V, Enter, Tab); optional `XBE_PC_TRACE` logging.
 - `warriors-recomp/src/common/pc_context.h`, `pc_context.cpp`: action-prompt timestamp, world-update timestamp, camera timestamp, and `In3DGameplay()` query.
 - `warriors-recomp/src/game/pc_context_hooks.cpp`: whole-function hooks on `sub_0016D8D0` (world update) and `sub_0003EEC0` (camera stick update, port 0).
 - `warriors-recomp/src/game/pc_prompts.cpp`: runtime PC prompt and HUD rewriting; Flash-use prompt fixes (Right Arrow, no `<DL>` left tag); `[E]` HUD action tags and pickup/steal tutorial prompts for allowed action labels; action-label tracking for the input gate.
@@ -40,10 +40,10 @@ Car-radio mouse assist is not implemented. The active unscrew-state hook was not
 
 ## What the release archive contains
 
-Release `v0.1.3` (alpha/experimental) attaches two files:
+Release `v0.1.4` (alpha/experimental) attaches two files:
 
-1. `Warriors-v0.1.3-host.zip`
-   - `Warriors.exe` — built from the source in this repository; SHA-256 `bf7db4f657e76b036196584b13146461ecc42cef635166c0d716da3f590c5cbc`
+1. `Warriors-v0.1.4-host.zip`
+   - `Warriors.exe` — built from the source in this repository; SHA-256 `0f44bd125a903ebb71dfd14eb74fd4a5c7ff191c60db8094d1ecf5652ed21306`
    - `compiler/` — `xbe_recomp.exe`, `clang.exe`, `lld-link.exe`, `Warriors.lib`, XDK configs, support headers, and runtime DLLs, **without** `work/`
    - `fsr/`, Visual C++ runtime DLLs, `language.cfg`, `settings.toml`, `LICENSE`, `LICENSES.md`, `THIRD_PARTY.txt`, `LLVM-LICENSE.txt`, `HOW_TO_RUN.md`, and an empty `assets/` folder
 2. `SHA256SUMS.txt`
