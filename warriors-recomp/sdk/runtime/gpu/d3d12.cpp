@@ -4754,6 +4754,14 @@ bool D3D12Backend::RestoreState(state::SnapshotReader& r, const mem::GuestMemory
     guest_w_ = s.guest_w;
     guest_h_ = s.guest_h;
     frame_ = s.frame;
+    // The target uploads flushed on the frame slot live before the load. Rebind the command list to the restored
+    // frame slot so its allocator and fence bookkeeping stay paired; all earlier GPU work has completed. This must
+    // precede any gamma upload so that Flush() also submits on the restored slot.
+    uint32_t restored_slot = uint32_t(frame_ % kFrames);
+    if (restored_slot != live_frame_slot) {
+        frames_[restored_slot].alloc->Reset();
+        cl_->Reset(frames_[restored_slot].alloc.Get(), nullptr);
+    }
     presents_ = s.presents;
     uint64_t completed = fence_->GetCompletedValue();
     if (s.fence_value > completed) {
@@ -4786,13 +4794,6 @@ bool D3D12Backend::RestoreState(state::SnapshotReader& r, const mem::GuestMemory
     } else {
         // gamma=false keeps the stored ramp (e.g. Present-cleared state) without uploading or applying it.
         ramp_dirty_ = false;
-    }
-    // The target uploads flushed on the frame slot live before the load. Rebind the command list to the restored
-    // frame slot so its allocator and fence bookkeeping stay paired; all earlier GPU work has completed.
-    uint32_t restored_slot = uint32_t(frame_ % kFrames);
-    if (restored_slot != live_frame_slot) {
-        frames_[restored_slot].alloc->Reset();
-        cl_->Reset(frames_[restored_slot].alloc.Get(), nullptr);
     }
     Begin();
     return true;
