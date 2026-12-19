@@ -1,6 +1,6 @@
 # Build and verification notes
 
-Build details and test results behind the **v0.1.4 alpha / experimental** release. It is a PC keyboard/mouse build of the MIT-licensed `warriors-recomp` source (upstream `Matt-code-d/TheWarriorsRecomp` at `ab1d106`, plus the local PC layer described in [PROVENANCE.md](PROVENANCE.md)). v0.1.4 adds the 3D-gameplay Esc pause-menu pulse and reserves Enter for menus.
+Build details and test results behind the **v0.2.0 alpha / experimental** release. It is a PC keyboard/mouse build of the MIT-licensed `warriors-recomp` source (upstream `Matt-code-d/TheWarriorsRecomp` at `ab1d106`, plus the local PC layer described in [PROVENANCE.md](PROVENANCE.md)). v0.2.0 adds **Quick Save / Quick Load (F5 / F6)** on top of v0.1.4's 3D-gameplay Esc pause-menu pulse and Enter-reserved menus.
 
 ## Clean build
 
@@ -34,14 +34,17 @@ The slim upstream compiler bundle ships `clang.exe` and `lld-link.exe` without `
 
 ### Result
 
-- Clean Ninja build after `clean` (629 built files removed): **494 of 494 steps, exit 0, 0 errors, 0 FAILED**.
-- Compiler warnings: **77 warning lines**, all in bundled third-party sources: 72 in Dear ImGui (`_deps/imgui-src`) and 5 in SDL3 (`_deps/sdl3-src`). There were no warnings in the host, SDK runtime, PC layer, or generated game-code units.
-- Code generation for the EUR `default.xbe`: title `5454009B`, entry `00347897`, kernel thunk `0040FB20`; 128 partitions, **27,262 mapped functions**, and **621 unimplemented-instruction trap sites**, all in library sections with none in `.text`.
+- Clean Ninja build after a fresh configure in a temp tree (populated `_deps` source dirs, `FETCHCONTENT_FULLY_DISCONNECTED=ON`): **502 of 502 build edges, exit 0, 0 errors, 0 FAILED**.
+- Compiler warnings: **79 warning lines** — 72 in bundled Dear ImGui (`_deps/imgui-src`), 5 in SDL3 (`_deps/sdl3-src`), and 2 new Microsoft-extension cast warnings in `warriors-recomp/sdk/runtime/cpu/dispatch.cpp` (`-Wmicrosoft-cast`, implicit pointer-to-function/object conversion in the safepoint/abort dispatch path). There were no warnings in the PC layer, generated game-code units, or other host/SDK runtime sources.
+- Code generation for the EUR `default.xbe`: title `5454009B`, entry `00347897`, kernel thunk `0040FB20`; 128 partitions, **27,262 mapped functions**, **191 SEH functions** with `X86SehGuard`, **3 EH continuations**, and **621 unimplemented-instruction trap sites**, all in library sections with none in `.text`.
+- Resumable code generation (`[[savestate]]`): **175,643 resume points**, **190,720 owner entries** (**15,077 shared by overlapping bodies**), **190,720 total safepoints emitted** across 128 partitions.
+- Module linkage: `Warriors.dll` links CRT-free (`/nodefaultlib`) and dumpbin reports its only dependent module is `Warriors.exe`. The compiler bundle's `include/cpu/x86_ops.h` (12,992 bytes, SHA-256 `241743196a908713562f1223e8ef73f502dc9c992ea6714912951da7933019e0`) contains the `noexcept` `x86_seh_leave` / `X86SehGuard` fix.
 
 | Module | Bytes | SHA-256 | Origin |
 |---|---:|---|---|
-| `Warriors.exe` | 5,451,264 | `0f44bd125a903ebb71dfd14eb74fd4a5c7ff191c60db8094d1ecf5652ed21306` | Host + PC layer, built from this tree |
-| `Warriors.dll` (development build, not shipped) | 15,513,600 | `261ac7f0109d246be67184d49d9099666e27684d20527f6360218b3d849208f6` | Recompiled from the EUR XBE during the clean build |
+| `Warriors.exe` | 6,382,592 | `a558705c101f8b9dd3dc62036cbf834869c1aceb2021acc255bfcaf608f2e87b` | Host + PC layer, built from this tree |
+| `Warriors.dll` (clean development build, not shipped) | 42,852,352 | `9c68710f556f73fd5e06e3659e0ce862ecece9d57617ccb7115ed9be0d521264` | Recompiled from the EUR XBE during the clean build |
+| `Warriors.dll` (built locally from the clean extracted archive, not shipped) | 42,851,840 | varies per fresh local build (e.g. `102a87f5…` in the final smoke) | First-run local build in the clean-archive verification below |
 
 The host release archive ships `Warriors.exe` and the compiler/toolchain only. It does not ship `Warriors.dll`; each player builds their own DLL locally from their own XBE.
 
@@ -55,9 +58,30 @@ The host-only layout (host + compiler without `work/`, no `Warriors.dll`, no `hd
 
 The v0.1.4 host archive was re-extracted to a clean folder with no DLL and built its DLL locally in 18.36 s (267 files, 201.4 MB under `compiler/work/Warriors/`; `logs/compile.log` had 40 lines with 0 errors/warnings); the resulting archive run reached the title and tutorial with 0 error-like log lines. The v0.1.3 archive was not separately re-extracted for a first-start build check.
 
+The v0.2.0 host archive was re-extracted to a clean folder (33 entries, no `Warriors.dll`, no `hdd`, no `logs`; read-only EUR assets junction) and built its DLL locally in **32.33 s** in the final run: 42,851,840 bytes (SHA-256 `102a87f52f05e962ec2282a567dc4d99556002ddc716dd77af018f8765d5fa86` for that build; local-build hashes vary between fresh builds, with earlier clean runs taking 32.79–33.45 s), **267 files (275,022,044 bytes, about 262.3 MB)** under `compiler/work/Warriors/`, and `logs/compile.log` had **41 lines with 0 errors**. The run then reached the title and the Coney Island tutorial and passed the F5/F6 smoke below.
+
 ## Verification
 
-### v0.1.4 clean-build and clean-archive smoke
+### v0.2.0 source tests, clean-build, and clean-archive F5/F6 smoke
+
+Source tests re-run on the merged v0.2.0 tree in a fresh temp test workspace (host runtime objects rebuilt from the v0.2.0 sources, generated code headers from the v0.2.0 codegen, fresh work directories):
+
+- M0 (snapshot container): **172 pass / 0 fail / 1 observation** (`M0_AGENTC_V2 pass=172 fail=0 observations=1`).
+- M1 (resumable codegen, safepoint barrier): **597 / 0** (`M1_AGENTC pass=597 fail=0 observations=0`).
+- M3 (GPU/D3D8/DSP/audio/DirectSound/XNet state): **2,328 / 0** (`M3_AGENTC pass=2328 fail=0 observations=0 findings=0`).
+- M4 (F5/F6 controller, overlay, input, audio race, recovery): **3,282 / 0** (`M4_AGENTC pass=3282 fail=0 observations=0 findings=0`).
+- Audio live handshake/format/DSP/DirectSound/D3D8-backend test: **1,020 / 0** (`M4 pass=1020 fail=0`, exit 0).
+
+Final clean-archive F5/F6 smoke run on the extracted `Warriors-v0.2.0-host.zip` (no DLL, read-only EUR assets junction, fresh folder; `XBE_PC_TRACE=1`, `XBE_PROMPT_TRACE=1`; screenshots and logs kept in the temp verification workspace, not in Git):
+
+- **Clean extraction and first-run build:** 33 entries; no `Warriors.dll`, no `hdd`, no `logs` before launch. First launch built `Warriors.dll` locally in **32.33 s**: 42,851,840 bytes, SHA-256 `102a87f52f05e962ec2282a567dc4d99556002ddc716dd77af018f8765d5fa86` (this build; local-build hash varies between fresh builds); **267 files, 275,022,044 bytes (about 262.3 MB)** under `compiler\work\Warriors\`; `logs\compile.log` 41 lines, 0 errors. The game reached the title prompt (`PRESS START` -> `PRESS ENTER`) and the Coney Island tutorial (`pc prompt: ... -> 'Use WASD to move. Move into the yellow marker.'`).
+- **F5 Quick Save:** `savestate\quick.wrs` was absent before F5. F5 wrote the slot atomically in **2.23 s**: **218,200,607 bytes**, magic `WRSSNAP1`, version 3, 80-byte header, **10 chunks** (`IDNT` 63, `ABIF` 64, `MEM ` 146,451,357, `KRNL` 4,069, `THRD` 896, `UDAT` 15,891, `CLCK` 92, `HOST` 66,294, `GPU ` 72,927,980, `AUD ` 733,621), payload 218,200,527 bytes; header CRC32, payload CRC32, payload SHA-1, and all 10 chunk CRC32 trailers valid; file SHA-256 `f112188ebd8a460af5532de2b0dee27d133061300be2124caa62039eb9af6a36`. Screenshots captured the overlay toasts `Quick Save: saving...` (amber) and `Quick Save: saved` (green); process alive; 0 error lines.
+- **F6 Quick Load, same session:** after moving the player (D 1.0 s, W 0.8 s, Space; `pc trace: Space -> Y action`; screen diff from tutorial **10.31** mean absolute difference), F6 produced `d3d: VBlank display=50 Hz (PAL sim 50, scale=1.000), epoch locked with Pace`, `pc: mouse released - cursor free`, and `pc: auto-capture released (left focused 3D gameplay)` at **1.83 s**, followed by `pc: auto-capture engaged (focused 3D gameplay)` by **2.32 s**. Screenshot captured the `Quick Load: loaded` toast; process alive; 0 error lines. After the toast cleared, the restored screen matched the pre-move tutorial (mean absolute diff **0.6854**, vs 10.31 for the moved state). Holding A moved the player again (diff **9.85**) and the periodic `timing: present=...` report resumed.
+- **Session exit and relaunch:** WM_CLOSE exited cleanly with process exit code 0 and logged `Exit (0)`; 874 log lines, 0 error-like lines. `savestate\quick.wrs` was unchanged (same SHA-256). Relaunch reached the title prompt (`The Warriors (default.xbe)`, `Game: default.xbe ... sha1 1126266f...`, `pc prompt: 'PRESS START' -> 'PRESS ENTER'`). F6 at the title prompt restored directly into the tutorial: tutorial prompt trace and rewrite at **1.70 s**, auto-capture engaged by **2.18 s**; process alive; 0 error lines; restored screen matched the tutorial (diff **0.6995**); continued play diff **9.80**; WM_CLOSE exited cleanly with code 0 and `Exit (0)`; 275 log lines, 0 error-like lines; `savestate\quick.wrs` unchanged.
+- **Release log note:** Release builds (`NDEBUG`) write only Report and Error lines to `logs\warriors.log`; Info lines such as `F5: quick save requested`, `savestate: quick slot`, and `savestate: quick save written/restored` are absent from the release log. F5/F6 success was therefore verified from the atomic slot file and its CRCs/SHA-1, overlay toast screenshots, Report-level `pc:` capture/restore lines, prompt traces, image diffs, and clean exit codes. (`docs/BUILDING.md` v0.2.0 verification; evidence in the temp workspace `v020-release\verify_v020_result.json`, `verify_evidence\`, `verify_shots\`.)
+- Not exercised live in v0.2.0: Quick Save / Quick Load outside the Coney Island tutorial (full missions, minigames, cutscenes, long sessions), audio by ear, Flash-use prompt display, E pickup/steal/Flash-buy actions, car-radio minigame.
+
+### Earlier v0.1.4 clean-build and clean-archive smoke
 
 Run on the final clean binaries (`Warriors.exe` `0f44bd12…`, `Warriors.dll` `261ac7f0…`) and on the clean extracted `Warriors-v0.1.4-host.zip` without a DLL, with `XBE_PC_TRACE=1` and `XBE_PROMPT_TRACE=1`:
 
@@ -100,7 +124,7 @@ The v0.1.2 final rebuild after that smoke added the **Enter = OK / Backspace = B
 
 ### Screenshots in docs/media
 
-The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-controls.png` and `06-build-pipeline.png` are diagrams from v0.1.2. They were not regenerated for v0.1.3 or v0.1.4; the README captions note the automatic-capture and pause-menu changes.
+The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-controls.png` and `06-build-pipeline.png` are diagrams from v0.1.2. They were not regenerated for v0.1.3, v0.1.4, or v0.2.0; the README captions note the automatic-capture, pause-menu, and Quick Save / Quick Load changes. The v0.2.0 banner is `docs/assets/roadmap-banner-v020.png`.
 
 - `01-title-and-menus.png`: title with overlay re-shown via F4; shows `PRESS ENTER`, `Enter Confirm / OK`, `Backspace Back`.
 - `02-coney-island.png`: Coney Island tutorial, prompt `Use WASD to move. Move into the yellow marker.`, `WASD` highlighted.
@@ -109,14 +133,26 @@ The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-cont
 
 ### Not verified
 
+- Quick Save / Quick Load in full missions, minigames, cutscenes, long sessions, or any game state beyond the Coney Island tutorial.
+- Loading a snapshot written by a different build or XBE (rejected by design via the identity and ABI fingerprint).
+- Audio by ear (DirectSound/XAudio2/DSP mixing and F5/F6 audio resume were checked in logs and by the audio live test only).
 - Live Flash-use prompt display in the hurt or dealer state.
 - Live E pickup, steal, and Flash-buy actions; unlabelled ground pickups through the `CfgPickupIsAction` fallback.
 - Car-radio mouse assist (quarantined; not implemented).
 - Full mission completion, all minigames, and multi-hour stability.
-- Audio by ear.
 - Gamepad input and the upstream WPF launcher (launcher not included).
 - Non-English prompt rules were audited at the word-row level; live runs exercised English only.
 - Legacy PS2 memory-card save copy and non-text/baked art were not rewritten.
+
+## Quick Save / Quick Load notes
+
+- **Container:** `state/snapshot.{h,cpp}` writes `WRSSNAP1` version 3: an 80-byte header (magic, version, header size, flags, chunk count, created time, payload length/CRC32, header CRC32 over the whole header with the CRC field zeroed, 20-byte XBE SHA-1), an identity chunk (`IDNT`), a generated-code ABI chunk (`ABIF`), and 16-byte chunk headers + payloads + 4-byte CRC32 trailers. Writes are atomic (`WriteFileAtomic`); parsing enforces strict bounds and limits and rejects trailing bytes, duplicate/unknown chunks, and CRC/digest mismatches. The tested tutorial snapshot was 218,204,755 bytes in the debug smoke and 10 chunks (`IDNT`, `ABIF`, `MEM `, `KRNL`, `THRD`, `UDAT`, `CLCK`, `HOST`, `GPU `, `AUD `).
+- **Resumable codegen and execution:** `sdk/tools/recomp/codegen_emit.cpp` emits safepoints at function entries, branch targets, and call returns. The EUR XBE reports 175,643 resume points mapped to 190,720 owner entries (15,077 shared by overlapping bodies). `X86_SAFEPOINT` checks `x86_safepoint_flag` on the fast path and calls `x86_safepoint` on the slow path to park for a pause or throw `X86LoadAbort` during a load abort. `X86SehGuard` / `x86_seh_enter` / `x86_seh_leave` (`noexcept`) track per-thread SEH frame bases so resumed SEH functions adopt the saved frame base and pop it on every exit; the generated DLL links without a C runtime (only dependent: `Warriors.exe`). Restored threads dispatch through `ctx.resume_pc` to the exact safepoint label and the resume trampoline rebuilds the guest call chain from the guest stack; overlapping bodies are resolved by the owner-tagged `X86FuncRanges` table.
+- **Guest state:** `state/exec.{h,cpp}` implements the pause/quiesce barrier across guest and host workers, abort/unwind/finish-abort, kernel-call recording, wait-deadline replay tracking, and the resume trampoline. `state/gamestate.{h,cpp}` captures and restores `MEM` (guest memory map/pages), `KRNL`/`THRD` (kernel objects, handles, files, threads, timers/DPCs, XNet, guest contexts and SEH frames), `UDAT` (staged per-file UDATA restore with rollback), `CLCK` (guest clocks plus host frame/present baselines and VBlank epoch), `HOST` (two-phase host state modules with prepare/commit and worker prepare/cancel/stop), `GPU`, and `AUD`. Restore is transactional: fallible preparation and OS-thread/worker creation happen before commit; failures before commit leave live state untouched, and post-commit failures or abort timeouts leave the game quiescent/quarantined rather than saving a dead state.
+- **GPU:** `gpu/d3d12_state.h` serializes plain-data D3D12 state (no COM pointers): render targets with copies/raw bytes, states, tags/epochs/signatures, gamma ramp normalization, present fences, query/report state, target-use tables, and a normalized recent-target ring cursor. The render thread processes `Capture`/`Restore`/`Flush` control requests and rebinds the command list/allocator to the restored frame slot before target or gamma uploads. D3D8 state is saved as a host module.
+- **Audio:** `AUD` holds DirectSound state (`DSND` v1: voices, packets, buffers, 3D/effect parameters, listener/headroom/effect segments, pending callbacks) and DSP state (effects, X-memory buffers, reverb delay lines/parameters); XAudio2 pauses/flushes/resumes output with the mixer handshake. Restore validates voice formats and clears stale mix-in links.
+- **Controller, overlay, input:** `state/controller.{h,cpp}` runs one background worker for F5/F6, coalesces duplicate requests, caps the queue at 4, validates a load file before pausing/aborting, writes the quick slot atomically to `<exe>/savestate/quick.wrs`, quarantines saving after a failed load, and formats status lines. `src/common/pc_overlay.cpp` draws F5/F6 chips and an always-visible status toast (4 s hold; busy phases always visible). `input::OnStateLoaded()` clears pending look/wheel/E/Esc-pulse input and syncs the Enter menu-confirm edge while leaving capture state intact.
+- **Live smoke fixes (`23c84f2`, `c549344`):** corrected the D3D12 restored-target upload copy direction; rebind command list/allocator to the restored frame slot before target data and gamma ramp uploads; reset presentation timing baselines on clock restore; keep restored threaded GPU batch IDs contiguous with the completed fence; normalize the D3D12 recent-target ring cursor on save/restore; validate DirectSound voice formats and clear stale mix-in links; make object factories link-order independent; mark `x86_seh_leave`/`X86SehGuard` `noexcept` for the CRT-free DLL.
 
 ## Prompt and input layer notes
 

@@ -18,13 +18,13 @@
     "traps_in_library_sections": 621
   },
   "provenance": {
-    "snapshot": "v0.1.4 clean build",
+    "snapshot": "v0.2.0 clean build",
     "sources": [
       "README.md",
       "docs/BUILDING.md",
       "docs/PROVENANCE.md",
       "CHANGELOG.md"
     ],
-    "notes": "Verified build-stats snapshot from the v0.1.4 clean build and recompiler output. Counts, addresses, and hashes only; no game code, XBE, ISO, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
+    "notes": "Verified build-stats snapshot from the v0.2.0 clean build and recompiler output. Counts, addresses, and hashes only; no game code, XBE, ISO, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
   }
 }

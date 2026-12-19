@@ -1,21 +1,22 @@
 # Roadmap
 
-This document lists the remaining engineering work for The Warriors Recomp. The milestones below are goals, not shipped features. None of them is complete.
+This document lists the engineering work for The Warriors Recomp. Quick Save / Quick Load shipped as an alpha feature in v0.2.0 and was verified in the Coney Island tutorial; the other milestones remain goals, not shipped features, and full-game validation of Quick Save / Quick Load remains open.
 
 ## Status
 
 | Release or milestone | Status |
 |---|---|
-| v0.1.3 | Released. Previous public alpha build. |
-| v0.1.4 | Released. Current public alpha build; `Esc` opens the pause menu in 3D gameplay and `Enter` is reserved for menus. |
-| Quick Save / Quick Load | In progress on `exp/savestate`; not released. Live F5/F6 save/load passes in-process tutorial tests; full-game validation and release remain pending. |
+| v0.1.3 | Released. Earlier public alpha build. |
+| v0.1.4 | Released. Previous public alpha build; `Esc` opens the pause menu in 3D gameplay and `Enter` is reserved for menus. |
+| v0.2.0 | Released. Current public alpha build; Quick Save / Quick Load (F5/F6) with quick slot `savestate\quick.wrs`, verified in the Coney Island tutorial in-process and after relaunch. |
+| Quick Save / Quick Load | Released as alpha in v0.2.0 (F5/F6). Verified in the Coney Island tutorial in-process and after relaunch from the title screen; full-game validation across missions, minigames, cutscenes, long sessions, and other game states remains. |
 | Graphics & Rendering | Not complete. |
 | Audio Fixes | Not complete. |
 | 100% Code Coverage | Not complete. |
 | Native Playability | Not complete. |
 | USA game dump support | Planned; not implemented. |
 
-v0.1.4 covers boot, menus, pause-menu input, and the Coney Island tutorial in a scripted smoke run on the clean extracted host archive. Full missions, minigames, long sessions, and audio by ear were not tested for that release; the known gaps are listed under [Notes and known quirks](README.md#notes-and-known-quirks).
+v0.2.0 covers boot, menus, pause-menu input, the Coney Island tutorial, and F5/F6 quick save/load (same session and after relaunch) in a scripted smoke run on the clean extracted host archive. Full missions, minigames, long sessions, and audio by ear were not tested for that release; the known gaps are listed under [Notes and known quirks](README.md#notes-and-known-quirks).
 
 ## 1. Quick Save / Quick Load
 
@@ -25,7 +26,7 @@ Goal: save and restore the full game state in process, without restarting the ga
 - Make recompiled game code resumable from a snapshot, including the recompiler runtime state needed to continue execution.
 - Add serializers for host subsystems so saved state restores cleanly.
 
-Status: in progress on `exp/savestate`. F5/F6 quick save and load restores the Coney Island tutorial in-process and after relaunch; it is not merged into `main` and is not part of v0.1.4. Full-game validation and release packaging remain pending.
+Status: released as an alpha feature in v0.2.0 (2026-12-19). F5 writes the single quick slot `savestate\quick.wrs` (~218 MB in the tested tutorial state; save took about 2–5 s, about 2.2 s in the final clean-archive smoke) and F6 restores it (about 1.7–1.8 s) in the same session or from the title screen after relaunch, with validation before live state is touched. Verified in the Coney Island tutorial only: full missions, minigames, cutscenes, long sessions, and game states beyond the tutorial remain unvalidated, and snapshots only load with the matching build and EUR XBE. Development history: `exp/savestate` commits `546e9e4`, `3622053`, `7a1d855`, `23c84f2`, `c549344`.
 
 ## 2. Graphics & Rendering
 
@@ -45,7 +46,7 @@ Goal: clean, correct audio across gameplay, radio, and cutscenes.
 - Deliver clean loops with no crackling, clicks, or dropouts.
 - Keep radio playback and cutscene audio stable through playback and transitions.
 
-Status: not complete. Audio in v0.1.4 was checked in logs only, not by ear.
+Status: not complete. Audio in v0.2.0 was checked in logs only, not by ear.
 
 ## 4. 100% Code Coverage
 
@@ -79,6 +80,6 @@ Per-library coverage is currently **untracked**. No measured coverage manifest i
 
 The README and dashboard also show a clearly separated **Recompilation snapshot** from the committed [docs/recompilation-manifest.json](docs/recompilation-manifest.json) alongside one overall progress bar generated from the optional coverage manifest (`docs/dashboard/data/overall-progress.svg` and the `overall` summary in `docs/dashboard/data/coverage.json`). The verified snapshot records **27,262 mapped functions** across 128 partitions, 191 SEH functions, 3 EH continuations, and 621 unimplemented-instruction trap sites (all in library sections; none in `.text`) for the EUR target (Title ID `5454009B`, EUR XBE SHA-1 `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk `0040FB20`). These are recompilation build statistics, not a coverage percentage. Because no measured coverage manifest is committed, the overall state reads `Recompiled: 27,262 functions mapped · Coverage measurement: untracked` with `percent: null` and a hatched neutral bar; no 0% or 100% is shown. When a real measured manifest exists, the bar fills to the measured percentage and reports how many modules are tracked.
 
-Milestones on the dashboard come from git tags and this roadmap: `v0.1.4` is the latest released tag, while Quick Save / Quick Load on `exp/savestate`, Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability remain in progress or not complete, and USA game dump support is planned. Nothing in progress or planned is shown as shipped.
+Milestones on the dashboard come from git tags and this roadmap: `v0.2.0` is the latest released tag (with `v0.1.4` and earlier releases listed as released tags), while Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability remain not complete and USA game dump support is planned. Quick Save / Quick Load appears as released through the `v0.2.0` tag rather than a separate in-progress roadmap entry; full-game validation of it remains open. Nothing incomplete or planned is shown as shipped.
 
 **Stub / no-op rule.** Unimplemented or partial modules are labeled `partial` or `untracked` and are never counted as complete. No dummy or empty functions, no-op shims, hardcoded `return true`/`return 0` bypasses, placeholder TODOs, or mocked runtime paths are used to make builds or tests pass. The Pages workflow regenerates and validates the data on every push to `main`; validation fails on malformed JSON, missing required fields, forbidden artifact paths, or invalid or invented coverage values.
