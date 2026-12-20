@@ -97,10 +97,10 @@ MODULE_DEFS: list[dict[str, Any]] = [
     {
         "id": "runtime-gpu",
         "label": "GPU / D3D12",
-        "description": "D3D12 backend, render thread, shaders, textures, vertices, and FSR helpers.",
+        "description": "D3D12 backend, render thread, C++ shaders, textures, vertices, and FSR CPU helpers; tracked HLSL shader sources are not C++ LLVM line-covered.",
         "match": ["warriors-recomp/sdk/runtime/gpu/"],
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over tracked gpu sources (including the v0.3.0 d3d12 and present.h helpers) and mapped headers in the live host runtime and tests; unmapped templates/headers are excluded.",
+        "scope_note": "LLVM line coverage over tracked gpu .cpp sources (including the v0.3.0 d3d12 present-path and present.h helpers) and mapped headers in the live host runtime and tests; the live host links all 6 gpu .cpp files and harnesses link the gpu units they need. Tracked HLSL shader sources under gpu/fsr (easu.hlsl, rcas.hlsl) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals; uninstantiated template-only FSR headers (ffx_a.h, ffx_fsr1.h) and other unmapped headers have no mapped lines.",
     },
     {
         "id": "runtime-xdk",

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source": "LLVM source-based line coverage measured on clean source at commit 5232b2c4a90efcc261d6e55ac909240cbf7058fe (v0.3.0 main code): clang 22.1.0-rc3 with -fprofile-instr-generate -fcoverage-mapping, llvm-cov 22.1.8 LCOV export. Tracked runtime/game .cpp files (including the state sources) were compiled fresh into an instrumented host runtime exercised by a live tutorial smoke run (Coney Island tutorial reached, clean exit code 0; temp-only line-preserving profile flush hook before std::_Exit in a copy of kernel/boot.cpp) and into independent temp M0/M1/M3/M4/audio test harnesses (all passed: M0 172/0 observations=1, M1 597/0, M3 2328/0, M4 3282/0, audio 1020/0) plus targeted temp copies of the PRESENT_HELPERS (96/0) and SETTINGS_TEST (113/0) tests. xbe_recomp was built with the same coverage flags and run once on the EUR XBE (full codegen; output byte-identical to the v0.3.0 clean-build generated tree); xbe_symbols was built and run once on the EUR XBE with temp output. Line hits are unioned across all measured binaries on each file's canonical executable line set (runtime/game modules: live host mapping; recompiler: xbe_recomp mapping; tools-symbols: xbe_symbols mapping). Totals are executable lines mapped in tracked files of each measured module; uninstantiated templates, declaration-only headers, and comment-only src/game/hooks.cpp have no mapped lines. Non-runtime groups (sdk-config, coverage-ci, docs) are not applicable; sdk-harness stays untracked because it is Linux-only and was not built or run.",
+  "source": "LLVM source-based line coverage measured on clean source at commit 5232b2c4a90efcc261d6e55ac909240cbf7058fe (v0.3.0 main code): clang 22.1.0-rc3 with -fprofile-instr-generate -fcoverage-mapping, llvm-cov 22.1.8 LCOV export. All 55 tracked runtime/game .cpp files (including the state sources) were compiled fresh and linked into the instrumented live host, which is the canonical line mapping for the runtime/game modules, and ran in a single live tutorial smoke run with shipped v0.3.0 default settings (present_look=auto resolving to filmic, upscaler=off, render_percent=100; Coney Island tutorial reached, clean exit code 0; temp-only line-preserving profile flush hook before std::_Exit in a copy of kernel/boot.cpp). Independent temp M0/M1/M3/M4/audio test harnesses link the relevant subset of runtime/game sources (43 of the 55 .cpp files, plus dependencies and test sources; all passed: M0 172/0 observations=1, M1 597/0, M3 2328/0, M4 3282/0, audio 1020/0), and targeted temp copies of the PRESENT_HELPERS (96/0) and SETTINGS_TEST (113/0) tests exercise the v0.3.0 present/settings code. xbe_recomp was built with the same coverage flags and run once on the EUR XBE (full codegen; output byte-identical to the v0.3.0 clean-build generated tree); xbe_symbols was built and run once on the EUR XBE with temp output. Line hits are unioned across all measured binaries on each file's canonical executable line set (runtime/game modules: live host mapping; recompiler: xbe_recomp mapping; tools-symbols: xbe_symbols mapping). Totals are executable lines mapped in tracked files of each measured module; uninstantiated templates, declaration-only headers, and comment-only src/game/hooks.cpp have no mapped lines. Tracked HLSL shader sources under gpu/fsr/ (easu.hlsl, rcas.hlsl) and template-only FSR headers (ffx_a.h, ffx_fsr1.h) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals: the HLSL shaders are not C++ and have no mapped lines, and the template-only FSR headers have no mapped executable lines; both remain tracked repository text in dashboard file/line counts. FSR EASU/RCAS shader branches, non-default look/upscale modes, and rare resize/present paths were not live-exercised in this coverage run (CPU present/FSR helpers and settings were exercised by targeted tests); live-run line hits can vary slightly with interaction/resize/focus path, and this is a baseline, not 100% coverage or completion. Non-runtime groups (sdk-config, coverage-ci, docs) are not applicable; sdk-harness stays untracked because it is Linux-only and was not built or run.",
   "modules": {
     "recompiler": {
       "status": "partial",
@@ -14,7 +14,7 @@
       "covered_lines": 374,
       "total_lines": 605,
       "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-      "method": "LLVM source-based line coverage over tracked cpu sources and mapped headers (cpu/dispatch.cpp and executable lines of cpu/x86_ops.h) compiled into the instrumented host runtime and M1/M3/M4/audio harnesses; executed by the live tutorial smoke and M0-M4/audio tests. Declaration/macro-only freestanding and x86_context headers have no mapped executable lines."
+      "method": "LLVM source-based line coverage over tracked cpu sources and mapped headers (cpu/dispatch.cpp and executable lines of cpu/x86_ops.h) compiled into the instrumented host runtime (the live host links all tracked cpu sources) and M1/M3/M4/audio harnesses; executed by the live tutorial smoke and M1/M3/M4/audio tests. Declaration/macro-only freestanding and x86_context headers have no mapped executable lines."
     },
     "runtime-kernel": {
       "status": "partial",
@@ -28,14 +28,14 @@
       "covered_lines": 3924,
       "total_lines": 6727,
       "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-      "method": "LLVM source-based line coverage over all 6 tracked gpu .cpp files (including the v0.3.0 d3d12 present-path changes) and mapped headers (d3d12_state.h, backend.h, ext.h, fsr_con.h, present.h, shaders.h, simple_dirty.h) linked into the instrumented host runtime; tests link the render/texture/vertex/d3d12 units, and the targeted PRESENT_HELPERS test exercises the present.h inline helpers (all 38 mapped present.h lines hit in live and/or PRESENT_HELPERS). Executed by the live tutorial smoke and M3/M4/audio/PRESENT_HELPERS tests. Uninstantiated template-only FSR headers and other unmapped lines are excluded."
+      "method": "LLVM source-based line coverage over all 6 tracked gpu .cpp files (including the v0.3.0 d3d12 present-path changes) and mapped headers (d3d12_state.h, backend.h, ext.h, fsr_con.h, present.h, shaders.h, simple_dirty.h) linked into the instrumented host runtime; test harnesses link the render_thread/texture/texturedumper/vertex/d3d12 units as needed (shaders.cpp is live-host only), and the targeted PRESENT_HELPERS test exercises the present.h inline helpers (all 38 mapped present.h lines hit in live and/or PRESENT_HELPERS). Executed by the live tutorial smoke and M3/M4/audio/PRESENT_HELPERS tests. Tracked HLSL shader sources under gpu/fsr/ (easu.hlsl, rcas.hlsl) and the tracked template-only FSR headers (ffx_a.h, ffx_fsr1.h) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals: the HLSL shaders are not C++ and have no mapped lines, and the uninstantiated FSR template headers have no mapped executable lines. Other unmapped lines are excluded."
     },
     "runtime-xdk": {
       "status": "partial",
       "covered_lines": 3860,
       "total_lines": 5582,
       "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-      "method": "LLVM source-based line coverage over all 8 tracked xdk .cpp files (including bink.cpp mapped with 0 hits) and mapped headers (hle.h, layout.h) linked into the instrumented host runtime; tests link the XDK units. Executed by the live tutorial smoke and M0-M4/audio tests. Unmapped declaration-only or uninstrumented files excluded."
+      "method": "LLVM source-based line coverage over all 8 tracked xdk .cpp files (including bink.cpp mapped with 0 hits) and mapped headers (hle.h, layout.h) linked into the instrumented host runtime; tests link the XDK units. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped declaration-only or uninstrumented files excluded."
     },
     "runtime-audio": {
       "status": "partial",
@@ -49,14 +49,14 @@
       "covered_lines": 2517,
       "total_lines": 2743,
       "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-      "method": "LLVM source-based line coverage over all 4 tracked state .cpp files (controller, exec, gamestate, snapshot) and mapped state headers linked into the instrumented host runtime and M0/M1/M3/M4/audio harnesses; executed by the live tutorial smoke and M0-M4/audio tests. New first-class module in this manifest (previously mapped to the untracked other group and excluded from totals)."
+      "method": "LLVM source-based line coverage over all 4 tracked state .cpp files (controller, exec, gamestate, snapshot) and mapped state headers linked into the instrumented live host (all 4) and the M3/M4/audio harnesses (all 4), with M0 linking state/snapshot.cpp and M1 linking state/exec.cpp and state/snapshot.cpp; executed by the live tutorial smoke and M0-M4/audio tests (where linked). New first-class module in this manifest (previously mapped to the untracked other group and excluded from totals)."
     },
     "app-input": {
       "status": "partial",
       "covered_lines": 1074,
       "total_lines": 2031,
       "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-      "method": "LLVM source-based line coverage over all 11 tracked app/core .cpp files (including the v0.3.0 settings/present_look logic) and mapped headers (app.h, diag.h, input.h, log.h) linked into the instrumented host runtime; the targeted SETTINGS_TEST also links the instrumented app/settings.cpp and core/log.cpp. Executed by the live tutorial smoke, M0-M4/audio tests, and SETTINGS_TEST. Declaration-only headers and unmapped lines excluded."
+      "method": "LLVM source-based line coverage over all 11 tracked app/core .cpp files (including the v0.3.0 settings/present_look logic) and mapped headers (app.h, diag.h, log.h) linked into the instrumented host runtime; core/input.h is declaration-only, is not among the mapped headers, and has no mapped executable lines. The live host links all 11 app/core .cpp files; the independent M3/M4/audio harnesses link only the app/core units they need, and the targeted SETTINGS_TEST links the instrumented app/settings.cpp and core/log.cpp. Executed by the live tutorial smoke, M3/M4/audio harnesses (where linked), and SETTINGS_TEST. Declaration-only headers and unmapped lines excluded."
     },
     "game-hooks": {
       "status": "partial",
@@ -70,7 +70,7 @@
       "covered_lines": 299,
       "total_lines": 358,
       "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-      "method": "LLVM source-based line coverage over all 4 tracked src/common .cpp files (apu_clock, game_info, pc_context, pc_overlay; pc_context.h has no mapped executable lines) linked into the instrumented host runtime and test harnesses; executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
+      "method": "LLVM source-based line coverage over all 4 tracked src/common .cpp files (apu_clock, game_info, pc_context, pc_overlay; pc_context.h has no mapped executable lines) linked into the instrumented live host; M3/M4/audio harnesses link apu_clock, pc_context and pc_overlay, while game_info.cpp is exercised by the live host only. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
     },
     "tools-symbols": {
       "status": "partial",

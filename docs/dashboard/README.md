@@ -66,27 +66,48 @@ none is `complete`:
 
 The counts come from fresh LLVM source-based line coverage (clang 22.1.0-rc3
 `-fprofile-instr-generate -fcoverage-mapping`, `llvm-cov` 22.1.8 LCOV) on clean
-source at commit `5232b2c4a90efcc261d6e55ac909240cbf7058fe`. All 55 tracked
-runtime/game `.cpp` files (including the four `state/*.cpp` sources, now the
-first-class `runtime-state` module) were compiled fresh into an instrumented
-host runtime exercised by a live tutorial smoke run (Coney Island tutorial
-reached, clean WM_CLOSE exit code 0) and into independent temp M0/M1/M3/M4/audio
-test harnesses (all passed: M0 172/0 observations=1, M1 597/0, M3 2328/0,
-M4 3282/0, audio 1020/0), plus temp copies of the targeted graphics tests
-(PRESENT_HELPERS 96/0, SETTINGS_TEST 113/0) that exercise the new `present.h`,
-`app.h` and `settings.cpp` code. `xbe_recomp` was compiled with the same coverage
-flags and run once on the EUR XBE (full codegen: 27,262 functions, 135 generated
-files byte-identical to the v0.3.0 clean-build generated tree); `xbe_symbols`
-was compiled and run once on the EUR XBE writing a temp config. Line hits are
-unioned across all measured binaries on each file's canonical executable line
-set (runtime/game modules: live host mapping; `recompiler`: `xbe_recomp`
-mapping; `tools-symbols`: `xbe_symbols` mapping). Totals are executable lines
-mapped in tracked files of each measured module; uninstantiated templates,
-declaration-only headers, and comment-only `src/game/hooks.cpp` have no mapped
-lines. The live exit used a temp-only line-preserving profile flush hook before
-`std::_Exit` in a copy of `kernel/boot.cpp`; the tracked source is unchanged.
-The manifest `source` and per-module `method` fields record the exact scope and
-exclusions.
+source at commit `5232b2c4a90efcc261d6e55ac909240cbf7058fe`. The instrumented
+**live host** compiles and links all 55 tracked runtime/game `.cpp` files
+(including the four `state/*.cpp` sources, now the first-class `runtime-state`
+module) and provides each file's canonical mapped executable line set; it ran
+in a single live tutorial smoke run (Coney Island tutorial reached, clean
+WM_CLOSE exit code 0) with shipped v0.3.0 default settings (`present_look=auto`
+→ filmic, `upscaler=off`, `render_percent=100`). The independent temp
+M0/M1/M3/M4/audio test harnesses link the relevant subset (43 of the 55
+runtime/game `.cpp` files, plus dependencies and test sources; all passed:
+M0 172/0 observations=1, M1 597/0, M3 2328/0, M4 3282/0, audio 1020/0), and
+temp copies of the targeted graphics tests (PRESENT_HELPERS 96/0, SETTINGS_TEST
+113/0) exercise the new `present.h`, `app.h`, `settings.cpp` and `fsr_con.h`
+code; SETTINGS_TEST links the instrumented `app/settings.cpp` and `core/log.cpp`.
+`xbe_recomp` was compiled with the same coverage flags and run once on the EUR
+XBE (full codegen: 27,262 functions, 135 generated files byte-identical to the
+v0.3.0 clean-build generated tree); `xbe_symbols` was compiled and run once on
+the EUR XBE writing a temp config. Line hits are unioned across all measured
+binaries on each file's canonical executable line set (runtime/game modules:
+live host mapping; `recompiler`: `xbe_recomp` mapping; `tools-symbols`:
+`xbe_symbols` mapping). Totals are executable lines mapped in tracked files of
+each measured module; uninstantiated templates, declaration-only headers
+(`core/input.h` is declaration-only and is not a mapped header), and
+comment-only `src/game/hooks.cpp` have no mapped lines. Tracked HLSL shader
+sources under `gpu/fsr/` (`easu.hlsl`, `rcas.hlsl`) and the template-only FSR
+headers (`ffx_a.h`, `ffx_fsr1.h`) are not instrumented by C++ LLVM line
+coverage and are excluded from mapped executable-line totals (the HLSL shaders
+are not C++ and have no mapped lines; the uninstantiated template headers have
+no mapped executable lines); they remain tracked text in the dashboard's
+repository file/line counts. The live exit used a temp-only line-preserving
+profile flush hook before `std::_Exit` in a copy of `kernel/boot.cpp`; the
+tracked source is unchanged. The manifest `source` and per-module `method`
+fields record the exact scope and exclusions.
+
+**Limitations of this baseline.** The live coverage comes from a single tutorial
+smoke run with shipped v0.3.0 default settings (`present_look=auto` → filmic,
+`upscaler=off`, `render_percent=100`). FSR EASU/RCAS shader branches (the HLSL
+shader sources are not C++ LLVM-instrumented), non-default look/upscale modes,
+and rare resize/present paths were not live-exercised in this coverage run; the
+CPU present/FSR helpers and settings were exercised by the targeted
+`PRESENT_HELPERS` and `SETTINGS_TEST` tests. Live-run line hits can vary slightly
+with interaction, resize, and focus path. These results are a baseline, not 100%
+coverage or completion.
 
 The remaining 4 of 15 groups are **not counted** in the percentage:
 
