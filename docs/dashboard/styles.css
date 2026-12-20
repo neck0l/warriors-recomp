@@ -12,6 +12,8 @@
   --accent-soft: #dceaf3;
   --untracked: #6f7b8a;
   --untracked-bg: #e3e7ec;
+  --not-applicable: #7a6f5c;
+  --not-applicable-bg: #e9e4d8;
   --partial: #9a5a08;
   --partial-bg: #f8e2bd;
   --complete: #1c6b49;
@@ -630,6 +632,10 @@ a.status-card:hover {
     var(--untracked-bg);
 }
 
+.swatch-not-applicable {
+  background: var(--not-applicable-bg);
+}
+
 .swatch-partial {
   background: var(--partial-bg);
 }
@@ -666,6 +672,13 @@ a.status-card:hover {
   margin: 0.3rem 0 0.6rem;
   color: var(--ink-soft);
   font-size: 0.92rem;
+}
+
+.detail-note {
+  margin: 0.55rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
 }
 
 .detail-stats {
@@ -752,6 +765,12 @@ a.status-card:hover {
   line-height: 1.4;
 }
 
+.module-scope-note {
+  font-size: 0.76rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
 .module-stats {
   display: flex;
   flex-wrap: wrap;
@@ -804,6 +823,12 @@ a.status-card:hover {
     repeating-linear-gradient(135deg, rgba(27, 36, 48, 0.08) 0 3px, transparent 3px 6px),
     var(--untracked-bg);
   border-color: #aab3bf;
+}
+
+.badge-not-applicable {
+  color: #5d5342;
+  background: var(--not-applicable-bg);
+  border-color: #c2b7a2;
 }
 
 .badge-partial {

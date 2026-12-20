@@ -70,17 +70,45 @@
   }
 
   function statusBadge(status) {
-    return el("span", "badge badge-" + status, status);
+    return el("span", "badge badge-" + String(status).replace(/_/g, "-"), status);
   }
 
   function validateShape(data) {
     if (!data || typeof data !== "object") throw new Error("coverage.json is not an object");
-    if (data.schema_version !== 1) throw new Error("unsupported schema_version");
+    if (data.schema_version !== 2) throw new Error("unsupported schema_version");
     if (!data.project || !data.commit || !data.tags || !data.releases) throw new Error("missing snapshot metadata");
     if (!data.tracked || !Array.isArray(data.tracked.modules) || data.tracked.modules.length === 0) {
       throw new Error("missing tracked module list");
     }
     if (!data.coverage || !Array.isArray(data.milestones) || !data.rules) throw new Error("missing coverage, milestones, or rules");
+    if (typeof data.coverage.modules_not_applicable !== "number" || typeof data.coverage.modules_untracked !== "number") {
+      throw new Error("missing coverage category counts");
+    }
+    var seenModuleIds = {};
+    data.tracked.modules.forEach(function (mod) {
+      if (!mod || typeof mod.id !== "string" || seenModuleIds[mod.id]) throw new Error("invalid tracked module entry");
+      seenModuleIds[mod.id] = true;
+      if (["untracked", "not_applicable", "partial", "complete"].indexOf(mod.coverage_status) === -1) {
+        throw new Error("invalid module coverage status");
+      }
+      if (["runtime", "tool", "non_runtime", "other"].indexOf(mod.coverage_scope) === -1) {
+        throw new Error("invalid module coverage scope");
+      }
+      if (typeof mod.scope_note !== "string" || !mod.scope_note) throw new Error("missing module scope note");
+      if (mod.coverage_scope === "non_runtime" && mod.coverage_status !== "not_applicable") {
+        throw new Error("non-runtime module must be marked not applicable");
+      }
+      if (mod.coverage_scope !== "non_runtime" && mod.coverage_status === "not_applicable") {
+        throw new Error("code/tool module cannot be not applicable");
+      }
+      if (mod.coverage_status === "partial" || mod.coverage_status === "complete") {
+        if (!mod.coverage || typeof mod.coverage.covered_lines !== "number" || typeof mod.coverage.total_lines !== "number" || typeof mod.coverage.percent !== "number") {
+          throw new Error("measured module missing coverage counts");
+        }
+      } else if (mod.coverage !== null) {
+        throw new Error("unmeasured module must not carry coverage counts");
+      }
+    });
     if (!data.overall || typeof data.overall !== "object") throw new Error("missing overall coverage summary");
     if (["untracked", "partial", "complete"].indexOf(data.overall.status) === -1) {
       throw new Error("invalid overall coverage status");
@@ -186,7 +214,7 @@
       label: "Coverage manifest",
       value: coverage.status,
       sub: coverage.manifest_tracked
-        ? fmt(coverage.modules_measured) + " of " + fmt(coverage.modules_total) + " modules measured"
+        ? fmt(coverage.modules_measured) + " of " + fmt(coverage.modules_total) + " measured · " + fmt(coverage.modules_not_applicable) + " non-runtime · " + fmt(coverage.modules_untracked) + " untracked"
         : "no measured manifest committed",
       tone: coverage.status
     }));
@@ -256,19 +284,20 @@
   function renderLegend(data) {
     var legend = $("treemap-legend");
     clear(legend);
-    var counts = { untracked: 0, partial: 0, complete: 0 };
+    var counts = { untracked: 0, not_applicable: 0, partial: 0, complete: 0 };
     data.tracked.modules.forEach(function (mod) {
       if (counts[mod.coverage_status] !== undefined) counts[mod.coverage_status] += 1;
     });
     var entries = [
+      ["partial", "partial (measured)"],
+      ["complete", "complete (measured)"],
       ["untracked", "untracked (not measured)"],
-      ["partial", "partial"],
-      ["complete", "complete"]
+      ["not_applicable", "not applicable (non-runtime)"]
     ];
     entries.forEach(function (entry) {
       var status = entry[0];
       var item = el("span", "legend-item");
-      item.appendChild(el("span", "swatch swatch-" + status));
+      item.appendChild(el("span", "swatch swatch-" + status.replace(/_/g, "-")));
       item.appendChild(el("span", null, entry[1] + " — " + counts[status] + (counts[status] === 1 ? " module" : " modules")));
       legend.appendChild(item);
     });
@@ -394,6 +423,7 @@
 
     var fills = {
       untracked: "url(#tm-hatch)",
+      not_applicable: "#e9e4d8",
       partial: "#f8e2bd",
       complete: "#d3ecdf"
     };
@@ -415,7 +445,8 @@
         "aria-label": rect.label + ": " + fmt(mod[metric]) + " " + (metric === "line_count" ? "lines" : "files") + ", coverage " + status
       });
       var title = svgEl("title");
-      title.textContent = rect.label + "\n" + fmt(mod.line_count) + " lines · " + fmt(mod.file_count) + " files\ncoverage: " + status;
+      title.textContent = rect.label + "\n" + fmt(mod.line_count) + " lines · " + fmt(mod.file_count) + " files\ncoverage: " + status +
+        ((status === "untracked" || status === "not_applicable") ? "\n" + mod.scope_note : "");
       group.appendChild(title);
       group.appendChild(svgEl("rect", {
         class: "tm-box",
@@ -512,6 +543,7 @@
     addStat("Text / binary:", fmt(mod.text_file_count) + " / " + fmt(mod.binary_file_count));
     addStat("Lines:", fmt(mod.line_count));
     addStat("Share of tracked lines:", share);
+    addStat("Scope:", mod.coverage_scope);
     addStat("Coverage:", mod.coverage_status);
     if (mod.coverage) {
       addStat("Measured:", fmt(mod.coverage.covered_lines) + " / " + fmt(mod.coverage.total_lines) + " lines (" + mod.coverage.percent + "%)");
@@ -519,6 +551,7 @@
       addStat("Verified at:", String(mod.coverage.verified_at).slice(0, 7));
     }
     detail.appendChild(stats);
+    detail.appendChild(el("p", "detail-note", mod.scope_note));
   }
 
   function renderGrid() {
@@ -537,6 +570,9 @@
       top.appendChild(statusBadge(mod.coverage_status));
       card.appendChild(top);
       card.appendChild(el("span", "module-desc", mod.description));
+      if (mod.coverage_status === "untracked" || mod.coverage_status === "not_applicable") {
+        card.appendChild(el("span", "module-scope-note", mod.scope_note));
+      }
 
       var stats = el("span", "module-stats");
       stats.appendChild(el("span", null, fmt(mod.file_count) + " files"));
@@ -591,8 +627,8 @@
       "Commit " + data.commit.short_sha + " on " + data.commit.ref + "; tracked counts come from git ls-files at the checked-out commit.",
       "Tracked files: " + fmt(tracked.file_count) + " (" + fmt(tracked.text_file_count) + " text, " + fmt(tracked.binary_file_count) + " binary); " + fmt(tracked.line_count) + " lines counted from text files only.",
       coverage.manifest_tracked
-        ? "Coverage manifest " + coverage.manifest_path + " is tracked; " + fmt(coverage.modules_measured) + " of " + fmt(coverage.modules_total) + " modules have measured entries."
-        : "No coverage manifest is tracked at " + coverage.manifest_path + "; every module is reported as untracked.",
+        ? "Coverage manifest " + coverage.manifest_path + " is tracked; " + fmt(coverage.modules_measured) + " of " + fmt(coverage.modules_total) + " modules have measured LLVM line entries (" + fmt(coverage.modules_not_applicable) + " non-runtime groups not applicable, " + fmt(coverage.modules_untracked) + " untracked)."
+        : "No coverage manifest is tracked at " + coverage.manifest_path + "; every module is reported as untracked or not applicable.",
       "Overall coverage: " + data.overall.headline + ". " + data.overall.detail + ". " + data.overall.note,
       "Recompilation snapshot: " + data.recompilation.headline + ". " + data.recompilation.not_coverage,
       data.releases.source === "github-api"
