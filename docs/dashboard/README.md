@@ -47,7 +47,10 @@ lines). This is a fresh v0.3.0 measurement (it replaces the stale v0.2.0
 measurement at `3739494`, 65.4% over 8 groups) and includes the v0.3.0 graphics
 changes (`gpu/present.h`, `gpu/d3d12.cpp`, `gpu/fsr_con.h`) and
 `app/settings.cpp`/`app/app.h` changes. All 11 measured modules are `partial`;
-none is `complete`:
+none is `complete`. The baseline commit `5232b2c` predates the post-v0.3.0
+Phase 2 texture-pipeline changes merged later (`texturepack.h`,
+`texturedumper.cpp`, `d3d12.cpp`); those newer lines are not included in these
+totals and need a future re-measurement:
 
 | Module id | Covered / total mapped executable lines | Percent |
 | --- | ---: | ---: |
@@ -107,7 +110,9 @@ and rare resize/present paths were not live-exercised in this coverage run; the
 CPU present/FSR helpers and settings were exercised by the targeted
 `PRESENT_HELPERS` and `SETTINGS_TEST` tests. Live-run line hits can vary slightly
 with interaction, resize, and focus path. These results are a baseline, not 100%
-coverage or completion.
+coverage or completion. The baseline commit `5232b2c` precedes the post-v0.3.0
+Phase 2 texture-pipeline merge; the newer texture-pack code is not included in
+the 70.1% figure yet.
 
 The remaining 4 of 15 groups are **not counted** in the percentage:
 
