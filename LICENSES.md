@@ -18,11 +18,11 @@ You must supply your own legally obtained European multi-language (`En,Fr,De,Es,
 
 ## Host-only release archive
 
-The GitHub Release ships **`Warriors-v0.2.0-host.zip`** only, marked alpha/experimental. It contains:
+The GitHub Release ships **`Warriors-v0.3.0-host.zip`** only, marked alpha/experimental. It contains:
 
 - `Warriors.exe`, built from the MIT-licensed source in this repository.
 - the compiler bundle (`compiler/` without `work/`) that translates the player's own XBE on first launch.
-- FSR shaders and Visual C++ runtime DLLs needed by the host and compiler.
+- FSR 1.0 shaders (`fsr/`, including the updated `fsr/rcas.hlsl`) and Visual C++ runtime DLLs needed by the host and compiler.
 - documentation, notices, and an empty `assets/` folder.
 
 The archive does not contain `Warriors.dll`, generated C++, object files, the XBE, the ISO, or extracted game data. The player's machine generates `Warriors.dll` locally from their own disc.

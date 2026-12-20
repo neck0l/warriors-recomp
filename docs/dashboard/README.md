@@ -42,8 +42,10 @@ commands when data cannot be loaded.
 
 `docs/coverage-manifest.json` is tracked with real measured entries for **8 of
 the 15** tracked module groups at commit
-`3739494be286bb831b849daa5019404ca45ee864` (v0.2.0 main). All eight measured
-modules are `partial`; none is `complete`:
+`3739494be286bb831b849daa5019404ca45ee864` (v0.2.0 main code, 65.4% of measured
+lines). **It was not re-measured for the v0.3.0 graphics changes** and does not
+describe v0.3.0 code. All eight measured modules are `partial`; none is
+`complete`:
 
 | Module id | Covered / total mapped executable lines | Percent |
 | --- | ---: | ---: |
@@ -59,7 +61,7 @@ modules are `partial`; none is `complete`:
 
 The counts come from LLVM source-based line coverage (clang 22.1.0-rc3
 `-fprofile-instr-generate -fcoverage-mapping`, `llvm-cov` 22.1.8 LCOV) on the
-clean v0.2.0 main source. The tracked runtime/game `.cpp` files were compiled
+clean v0.2.0 main source at commit `3739494` (not re-measured for v0.3.0). The tracked runtime/game `.cpp` files were compiled
 into an instrumented host runtime exercised by a live tutorial smoke run and
 into independent temp M0/M1/M3/M4/audio test harnesses (all passed). Totals are
 executable lines mapped in tracked files of each named module; uninstantiated
@@ -83,7 +85,7 @@ coverage is never rendered as 0% or 100%, no module is marked complete without
 
 `coverage.json` includes a `recompilation` section copied from
 `docs/recompilation-manifest.json`. It is a verified build-stats snapshot from
-the v0.2.0 clean build, not a coverage percentage:
+the v0.3.0 clean build (counts unchanged from v0.2.0), not a coverage percentage:
 
 - Target: EUR Xbox, Title ID `5454009B`, EUR XBE SHA-1
   `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk
@@ -91,7 +93,7 @@ the v0.2.0 clean build, not a coverage percentage:
 - Stats: 27,262 mapped functions, 128 partitions, 191 SEH functions, 3 EH
   continuations, 621 unimplemented-instruction trap sites, 0 traps in `.text`,
   and 621 traps in library sections.
-- Provenance: `v0.2.0 clean build`; sources `README.md`, `docs/BUILDING.md`,
+- Provenance: `v0.3.0 clean build`; sources `README.md`, `docs/BUILDING.md`,
   `docs/PROVENANCE.md`, and `CHANGELOG.md`. The manifest stores counts,
   addresses, and hashes only.
 
@@ -104,7 +106,8 @@ panel, and the overall headline reads
 `coverage.json` includes an `overall` summary computed from the committed
 coverage manifest and the recompilation snapshot:
 
-- Current snapshot (measured partial): `status: "partial"`, `percent: 65.4`,
+- Current snapshot (measured partial, manifest measured at `3739494` / v0.2.0
+  main code and not re-measured for v0.3.0): `status: "partial"`, `percent: 65.4`,
   `covered_lines: 15188`, `total_lines: 23235`, `modules_tracked: 8`,
   `modules_total: 15`, `label: "65.4% measured"`, and `detail: "8 of 15
   modules tracked · 15,188 / 23,235 lines"`. The SVG bar fills to 65.4%; the
@@ -125,9 +128,10 @@ coverage manifest and the recompilation snapshot:
   unmeasured modules stay untracked.
 
 The committed `data/overall-progress.svg` and `data/coverage.json` are a
-snapshot generated from the base commit before this docs commit; the Pages
-workflow regenerates and validates both files from the checked-out deployed
-commit before deployment.
+snapshot generated from the base commit before the docs commit; the v0.3.0
+release-prep commit intentionally does not regenerate them (they are refreshed
+post-tag, as in v0.2.0), and the Pages workflow regenerates and validates both
+files from the checked-out deployed commit before deployment.
 
 ### Coverage manifest schema
 

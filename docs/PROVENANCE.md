@@ -26,7 +26,9 @@ Relative to upstream `ab1d106`:
 - `warriors-recomp/src/common/pc_context.h`, `pc_context.cpp`: action-prompt timestamp, world-update timestamp, camera timestamp, and `In3DGameplay()` query.
 - `warriors-recomp/src/game/pc_context_hooks.cpp`: whole-function hooks on `sub_0016D8D0` (world update) and `sub_0003EEC0` (camera stick update, port 0).
 - `warriors-recomp/src/game/pc_prompts.cpp`: runtime PC prompt and HUD rewriting; Flash-use prompt fixes (Right Arrow, no `<DL>` left tag); `[E]` HUD action tags and pickup/steal tutorial prompts for allowed action labels; action-label tracking for the input gate.
-- `warriors-recomp/sdk/runtime/app/app.h` and `settings.cpp`: `mouse_sensitivity`, `pc_hints`, and `pc_overlay_seconds` settings.
+- `warriors-recomp/sdk/runtime/app/app.h` and `settings.cpp`: `mouse_sensitivity`, `pc_hints`, and `pc_overlay_seconds` settings, plus the v0.3.0 graphics/present settings: `present_look = auto|off|vivid|filmic` (auto follows legacy `filmic`), `upscaler`/`upscale_quality`/legacy `fsr`, `sharpness` (0–100 → RCAS stops), `render_percent` clamp 10–400 with quality-preset derivation only when the key is absent, and `render_percent_explicit` so `Save()` omits auto-derived values while explicit values win and are written back. `filmic_lut` was removed from Settings/parse/save; a non-empty legacy value logs a notice and is ignored. The guest gamma ramp remains intentionally unwired; `frame_generation`, `gpu_skinning = false`, `dlss_preset`, and `perf_overlay` remain parsed/logged/reserved only.
+- `warriors-recomp/sdk/runtime/gpu/` v0.3.0 present-chain additions (`d3d12.cpp`, new `present.h`, `fsr_con.h`, `fsr/rcas.hlsl`): pure CPU present-path helpers `FitViewport` (centered whole-pixel 16:9/4:3 viewport), `TapsFor` / shared `kTapsSlack = 1e-3` per-axis box taps, `PlanScale` (FSR1 EASU only for pure upscale; 1:1, mixed-axis, and supersampled cases use box + RCAS), and `LookNeedsNeighbourhood`; D3D12 present chain with FSR 1.0 EASU + RCAS (shaders loaded from `fsr\` beside the exe), `present_look` shader variants (`off` passthrough; `vivid`/`filmic`, with vivid's 8-tap glow neighbourhood compiled out when `scene_glow` is off and filmic grain locked to output pixels), centered viewport-origin RCAS with clamped edge loads (`fsr/rcas.hlsl` updated), per-axis box downscaling for supersampled/aspect frames and Sync/readback, and present-path logging keyed by path/front/viewport origin/size/taps/sharpness/look. Unused `QualitySharpness` was removed from `fsr_con.h`.
+- `.gitignore` and `warriors-recomp/.gitignore`: ignore local `/textures/` and `/warriors-recomp/textures/` dumps/replacement packs so derived game assets are never tracked or shipped.
 - `warriors-recomp/src/common/pc_overlay.cpp`: ImGui control overlay with keycap chips, held-key highlighting, context E label, startup auto-hide, and the gold `LOCK-ON / AIM` state.
 - `warriors-recomp/src/common/game_info.cpp`: registers `PcOverlay` as the host UI callback.
 - `warriors-recomp/src/game/game_code.cpp`: first-run progress labels and Enter/Esc/Space handling.
@@ -48,17 +50,20 @@ Car-radio mouse assist is not implemented. The active unscrew-state hook was not
 
 ## What the release archive contains
 
-Release `v0.2.0` (alpha/experimental) attaches two files:
+Release `v0.3.0` (alpha/experimental) attaches two files:
 
-1. `Warriors-v0.2.0-host.zip` — 72,918,915 bytes, SHA-256 `7f7506d4140ec9b7bd06f1eef01c8ca07eca5fdc3b43a62b26d9ad2022ad7e53` (33 entries)
-   - `Warriors.exe` — built from the source in this repository; 6,382,592 bytes, SHA-256 `a558705c101f8b9dd3dc62036cbf834869c1aceb2021acc255bfcaf608f2e87b`
-   - `compiler/` — `xbe_recomp.exe`, `clang.exe`, `lld-link.exe`, `Warriors.lib`, XDK configs, support headers (including the updated `include/cpu/x86_ops.h` with the `noexcept` SEH guard), and runtime DLLs, **without** `work/`
-   - `fsr/`, Visual C++ runtime DLLs, `language.cfg`, `settings.toml`, `LICENSE`, `LICENSES.md`, `THIRD_PARTY.txt`, `LLVM-LICENSE.txt`, `HOW_TO_RUN.md`, and an empty `assets/` folder
-2. `SHA256SUMS.txt`
+1. `Warriors-v0.3.0-host.zip` — 72,931,540 bytes, SHA-256 `81b0c4007352aac202245a0a9996bdfdce399e10c823e937e9dcc3f5df2c861e` (33 entries)
+   - `Warriors.exe` — built from the source in this repository; 6,407,168 bytes, SHA-256 `e49d09883bd47c637bb24ee544536aaccb0c929abde0bdf23b7d39798bbdc58a`
+   - `compiler/` — `xbe_recomp.exe`, `clang.exe`, `lld-link.exe`, `Warriors.lib`, XDK configs, support headers (including `include/cpu/x86_ops.h` with the `noexcept` SEH guard), and runtime DLLs, **without** `work/`
+   - `fsr/` — `easu.hlsl`, updated `rcas.hlsl` (centered viewport origin via `opts.yz`, clamped edge loads, gamma LUT at the end of the chain; SHA-256 `a048de2fc8c6e82bf0dfd08a98d31ca8efb89b35ebd9eb24ad3dcd6b5f3e5274` in the archive), `ffx_a.h`, and `ffx_fsr1.h`
+   - Visual C++ runtime DLLs, `language.cfg`, `settings.toml` (keeps the legacy filmic look, adds `present_look = "auto"`, `upscaler = "off"`, `upscale_quality = "quality"`, `sharpness = 20`, and omits `render_percent` so it stays 100/auto-derived), `LICENSE`, `LICENSES.md`, `THIRD_PARTY.txt`, `LLVM-LICENSE.txt`, `HOW_TO_RUN.md`, and an empty `assets/` folder
+2. `SHA256SUMS.txt` (92 bytes: `81b0c4007352aac202245a0a9996bdfdce399e10c823e937e9dcc3f5df2c861e  Warriors-v0.3.0-host.zip` with CRLF)
 
-It does **not** contain `Warriors.dll`, generated C++, objects, XBE, ISO, WAD/BIK/audio files, or saves. On first start, the host reads the XBE from the player's own dump, translates and compiles it locally, and links `Warriors.dll` beside the executable. The Quick Save slot `savestate\quick.wrs` is created locally by F5 and is not shipped.
+It does **not** contain `Warriors.dll`, generated C++, objects, XBE, ISO, WAD/BIK/audio files, textures, or saves. On first start, the host reads the XBE from the player's own dump, translates and compiles it locally, and links `Warriors.dll` beside the executable. The Quick Save slot `savestate\quick.wrs` is created locally by F5 and is not shipped.
 
-Quick Save / Quick Load was developed on the `exp/savestate` branch in commits `546e9e4` (M0–M2), `3622053` (M3), `7a1d855` (M4), `23c84f2` and `c549344` (live F5/F6 fixes), merged into `main` for v0.2.0. Snapshots carry the XBE identity and generated-code ABI fingerprint, so a `.wrs` file only loads with the matching build and dump.
+Quick Save / Quick Load was developed on the `exp/savestate` branch in commits `546e9e4` (M0–M2), `3622053` (M3), `7a1d855` (M4), `23c84f2` and `c549344` (live F5/F6 fixes), merged into `main` for v0.2.0 and preserved in v0.3.0. Snapshots carry the XBE identity and generated-code ABI fingerprint, so a `.wrs` file only loads with the matching build and dump.
+
+The v0.3.0 graphics present-chain work was developed on `exp/gfx-phase1` in commits `bd8de47` (FSR 1.0 EASU + RCAS present path, `present_look` modes, per-axis box downscaling, centered viewports and origin-aware RCAS, settings and docs) and `141ceca` (follow-up cleanup: shared `kTapsSlack` in `TapsFor`/`CopyByDraw`, front-size/viewport-origin present log key, EASU log wording, removal of unused `QualitySharpness`, accurate `PlanScale` docs, and implicit auto-derived `render_percent` on `Save()`), merged into `main` for v0.3.0. The clean build's `xbe_recomp.exe` binary differs from the v0.2.0 archive's copy because it was rebuilt in the v0.3.0 clean tree from the same recompiler sources; the generated code stats are identical.
 
 Why this is acceptable under the upstream terms: upstream's `LICENSES.md` explicitly separates MIT-licensed project work from the game and states that public Windows zips ship the host, launcher, and VC runtime without ISO/XBE/assets. This release ships a host executable compiled from that MIT-licensed source and omits the launcher. It does not redistribute any upstream prebuilt host binary or any game-derived DLL.
 
