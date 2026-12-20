@@ -10,35 +10,46 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "3739494be286bb831b849daa5019404ca45ee864",
-    "short_sha": "3739494",
-    "date": "2026-12-19T12:23:32+01:00",
+    "sha": "7008192c7bb00286965835e59701c9dff6cb2bc4",
+    "short_sha": "7008192",
+    "date": "2026-12-20T14:28:30+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/3739494be286bb831b849daa5019404ca45ee864"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/7008192c7bb00286965835e59701c9dff6cb2bc4"
   },
   "tags": {
-    "latest": "v0.2.0",
-    "at_head": [],
+    "latest": "v0.3.0",
+    "at_head": [
+      "v0.3.0"
+    ],
     "all": [
       "v0.1.1",
       "v0.1.2",
       "v0.1.3",
       "v0.1.4",
-      "v0.2.0"
+      "v0.2.0",
+      "v0.3.0"
     ]
   },
   "releases": {
     "source": "github-api",
     "latest": {
-      "tag_name": "v0.2.0",
-      "name": "v0.2.0 — Alpha / Experimental: Quick Save / Quick Load (F5/F6)",
-      "published_at": "2026-12-19T11:23:11Z",
-      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.2.0",
+      "tag_name": "v0.3.0",
+      "name": "v0.3.0 — Alpha / Experimental: FSR1/RCAS upscaling, present look modes, and box downscaling",
+      "published_at": "2026-12-20T14:06:35Z",
+      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.3.0",
       "prerelease": false,
       "draft": false
     },
     "items": [
+      {
+        "tag_name": "v0.3.0",
+        "name": "v0.3.0 — Alpha / Experimental: FSR1/RCAS upscaling, present look modes, and box downscaling",
+        "published_at": "2026-12-20T14:06:35Z",
+        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.3.0",
+        "prerelease": false,
+        "draft": false
+      },
       {
         "tag_name": "v0.2.0",
         "name": "v0.2.0 — Alpha / Experimental: Quick Save / Quick Load (F5/F6)",
@@ -83,10 +94,10 @@
   },
   "tracked": {
     "source": "git ls-files",
-    "file_count": 187,
-    "text_file_count": 175,
+    "file_count": 188,
+    "text_file_count": 176,
     "binary_file_count": 12,
-    "line_count": 53925,
+    "line_count": 54255,
     "modules": [
       {
         "id": "recompiler",
@@ -137,10 +148,10 @@
         "id": "runtime-gpu",
         "label": "GPU / D3D12",
         "description": "D3D12 backend, render thread, shaders, textures, vertices, and FSR helpers.",
-        "file_count": 20,
-        "text_file_count": 20,
+        "file_count": 21,
+        "text_file_count": 21,
         "binary_file_count": 0,
-        "line_count": 13626,
+        "line_count": 13798,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 3794,
@@ -191,7 +202,7 @@
         "file_count": 16,
         "text_file_count": 16,
         "binary_file_count": 0,
-        "line_count": 2962,
+        "line_count": 3045,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 1008,
@@ -275,7 +286,7 @@
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
-        "line_count": 3911,
+        "line_count": 3915,
         "coverage_status": "untracked",
         "coverage": null
       },
@@ -286,7 +297,7 @@
         "file_count": 34,
         "text_file_count": 22,
         "binary_file_count": 12,
-        "line_count": 1420,
+        "line_count": 1491,
         "coverage_status": "untracked",
         "coverage": null
       },
@@ -333,14 +344,14 @@
       "traps_in_library_sections": 621
     },
     "provenance": {
-      "snapshot": "v0.2.0 clean build",
+      "snapshot": "v0.3.0 clean build",
       "sources": [
         "README.md",
         "docs/BUILDING.md",
         "docs/PROVENANCE.md",
         "CHANGELOG.md"
       ],
-      "notes": "Verified build-stats snapshot from the v0.2.0 clean build and recompiler output. Counts, addresses, and hashes only; no game code, XBE, ISO, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
+      "notes": "Verified build-stats snapshot from the v0.3.0 clean build and recompiler output (counts unchanged from v0.2.0). Counts, addresses, and hashes only; no game code, XBE, ISO, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
     },
     "headline": "Recompiled: 27,262 functions mapped",
     "not_coverage": "Recompilation build statistics, not a coverage percentage."
@@ -405,6 +416,15 @@
       "date": "2026-12-19T12:22:50+01:00",
       "source": "git-tag",
       "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.2.0",
+      "note": "Released tag."
+    },
+    {
+      "id": "tag-v0.3.0",
+      "label": "v0.3.0",
+      "status": "released",
+      "date": "2026-12-20T14:28:30+01:00",
+      "source": "git-tag",
+      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.3.0",
       "note": "Latest release tag."
     },
     {
