@@ -163,6 +163,7 @@ constexpr size_t kDdsFlags = 8;
 constexpr size_t kDdsHeight = 12;
 constexpr size_t kDdsWidth = 16;
 constexpr size_t kDdsPitch = 20;
+constexpr size_t kDdsDepth = 24;
 constexpr size_t kDdsMipCount = 28;
 constexpr size_t kDdsPixelSize = 76;
 constexpr size_t kDdsPixelFlags = 80;
@@ -173,6 +174,7 @@ constexpr size_t kDdsGreenMask = 96;
 constexpr size_t kDdsBlueMask = 100;
 constexpr size_t kDdsAlphaMask = 104;
 constexpr size_t kDdsCaps = 108;
+constexpr size_t kDdsCaps2 = 112;
 constexpr size_t kDdsHeaderBytes = 128;
 constexpr size_t kDx10Format = 128;
 constexpr size_t kDx10Dimension = 132;
@@ -187,6 +189,7 @@ constexpr uint32_t kDdsdRequired = 0x1007;  // caps, height, width, pixel format
 constexpr uint32_t kDdsdPitch = 0x8;
 constexpr uint32_t kDdsdMipCount = 0x20000;
 constexpr uint32_t kDdsdLinearSize = 0x80000;
+constexpr uint32_t kDdsdDepth = 0x800000;  // legacy volume/depth texture flag
 constexpr uint32_t kDdpfAlphaPixels = 0x1;
 constexpr uint32_t kDdpfFourCC = 0x4;
 constexpr uint32_t kDdpfRgb = 0x40;
@@ -194,6 +197,9 @@ constexpr uint32_t kDdpfKnown = kDdpfAlphaPixels | kDdpfFourCC | kDdpfRgb;
 constexpr uint32_t kCapsComplex = 0x8;
 constexpr uint32_t kCapsTexture = 0x1000;
 constexpr uint32_t kCapsMipmap = 0x400000;
+constexpr uint32_t kCaps2Cube = 0x200;          // DDSCAPS2_CUBEMAP
+constexpr uint32_t kCaps2CubeFaces = 0xFC00;    // the six DDSCAPS2_CUBEMAP_*FACE bits
+constexpr uint32_t kCaps2Volume = 0x200000;     // DDSCAPS2_VOLUME
 constexpr uint32_t kRedOfBgra = 0x00FF0000;
 constexpr uint32_t kGreenMask = 0x0000FF00;
 constexpr uint32_t kBlueOfBgra = 0x000000FF;
@@ -247,7 +253,7 @@ inline uint32_t FullChain(uint32_t w, uint32_t h) {
     return n;
 }
 
-// bytes of a complete or partial resource: sum of every level's tightly packed rows (dims x levels x format)
+// bytes of a complete or partial resource: sum over levels of that level's tightly packed rows
 inline uint64_t SurfaceBytes(DXGI_FORMAT f, uint32_t w, uint32_t h, uint32_t levels) {
     uint64_t total = 0;
     for (uint32_t l = 0; l < levels; l++) {
@@ -333,6 +339,34 @@ inline bool ValidateDds(const uint8_t* data, size_t have, size_t file_size, DdsI
     }
     if (w > kMaxSide || h > kMaxSide) {
         std::snprintf(msg, sizeof(msg), "dimensions %ux%u exceed the %u limit", w, h, kMaxSide);
+        return fail(msg);
+    }
+    // legacy (non-DX10) cube/volume markers in dwDepth and dwCaps2: packs are 2D only, so reject explicitly rather than
+    // silently loading face 0 / slice 0 as a 2D image
+    uint32_t depth = Read32(data, kDdsDepth);
+    uint32_t caps2 = Read32(data, kDdsCaps2);
+    uint32_t face_bits = caps2 & kCaps2CubeFaces;
+    if ((caps2 & kCaps2Cube) || face_bits) {
+        uint32_t faces = 0;
+        for (uint32_t b = face_bits; b; b &= b - 1) faces++;
+        if ((caps2 & kCaps2Cube) && face_bits == kCaps2CubeFaces) {
+            return fail("cubemaps are not supported (all 6 cube faces set with DDSCAPS2_CUBEMAP)");
+        }
+        if (caps2 & kCaps2Cube) {
+            std::snprintf(msg, sizeof(msg),
+                          "cubemaps are not supported (partial/mixed cubemap: %u of 6 face flags with DDSCAPS2_CUBEMAP)",
+                          faces);
+            return fail(msg);
+        }
+        std::snprintf(msg, sizeof(msg),
+                      "cubemaps are not supported (%u of 6 cube face flags set without DDSCAPS2_CUBEMAP)", faces);
+        return fail(msg);
+    }
+    if ((flags & kDdsdDepth) || depth > 1 || (caps2 & kCaps2Volume)) {
+        std::string detail = "dwDepth=" + std::to_string(depth);
+        if (flags & kDdsdDepth) detail += ", DDSD_DEPTH";
+        if (caps2 & kCaps2Volume) detail += ", DDSCAPS2_VOLUME";
+        std::snprintf(msg, sizeof(msg), "volume/depth textures are not supported (%s)", detail.c_str());
         return fail(msg);
     }
     if (Read32(data, kDdsPixelSize) != kDdsPixelFormatSize) {
@@ -451,8 +485,11 @@ inline bool ValidateDds(const uint8_t* data, size_t have, size_t file_size, DdsI
         total += size_t(pitch) * rows;
     }
     if (data_offset > file_size || total > file_size - data_offset) {
-        std::snprintf(msg, sizeof(msg), "truncated pixel data: %zu-byte header + %u levels need %zu bytes, file has %zu",
-                      data_offset, levels, total, file_size);
+        size_t payload_have = data_offset <= file_size ? file_size - data_offset : 0;
+        std::snprintf(msg, sizeof(msg),
+                      "truncated pixel data: payload has %zu bytes, needs %zu bytes for %u levels (file has %zu bytes "
+                      "total including the %zu-byte header)",
+                      payload_have, total, levels, file_size, data_offset);
         return fail(msg);
     }
     out.format = fmt;

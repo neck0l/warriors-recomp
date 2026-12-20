@@ -31,7 +31,7 @@ enum class Lookup { None, Loading, Ready };
 bool Update();
 // changes with any texture setting or pack listing: every texture's key and pack image are looked up again
 uint32_t Generation();
-// replacement on and the pack holds images
+// replacement on and the pack lists keyed images (including ones that may fail to load and fall back to the guest)
 bool Replacing();
 
 // the name of a texture's bytes, a P8 texture's with its 256 colours; 0 when neither the pack nor dumping applies

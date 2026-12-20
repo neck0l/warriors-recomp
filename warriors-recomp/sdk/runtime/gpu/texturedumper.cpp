@@ -86,7 +86,8 @@ struct Pack {
     bool listed = false;                           // listing holds a completed scan
     HANDLE watch = INVALID_HANDLE_VALUE;           // changes under pack_dir
     uint32_t watch_tries = 0;
-    std::optional<Clock::time_point> changed;      // the last change seen, not listed yet
+    std::optional<Clock::time_point> changed;      // earliest pending relist time (epoch = relist at once)
+    bool latched_once = false;                     // settings have been latched at least once
     std::once_flag worker;
     std::mutex lock;                               // everything below
     uint32_t revision = 0;                         // a load started before the pack was listed again is dropped
@@ -99,7 +100,6 @@ struct Pack {
     bool manifest_dirty = false;
     bool manifest_queued = false;
     Clock::time_point manifest_queued_at{};
-    uint64_t manifest_writes = 0;
 };
 
 Pack g;
@@ -188,6 +188,21 @@ bool ProbeDds(const fs::path& path, tp::DdsInfo& info, std::string& reason) {
     return tp::ValidateDds(head.data(), got, size_t(size), info, reason);
 }
 
+// a PNG larger than 1x1 gets a generated mip chain at load; scan stats read IHDR dimensions for that count only
+// (unreadable or non-IHDR files stay counted and are rejected by WIC at load as before)
+bool PngGetsMips(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return true;
+    uint8_t head[24]{};
+    in.read(reinterpret_cast<char*>(head), std::streamsize(sizeof(head)));
+    if (in.gcount() < std::streamsize(sizeof(head))) return true;
+    static const uint8_t kSig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+    if (std::memcmp(head, kSig, 8) != 0 || std::memcmp(head + 12, "IHDR", 4) != 0) return true;
+    uint32_t w = uint32_t(head[16]) << 24 | uint32_t(head[17]) << 16 | uint32_t(head[18]) << 8 | uint32_t(head[19]);
+    uint32_t h = uint32_t(head[20]) << 24 | uint32_t(head[21]) << 16 | uint32_t(head[22]) << 8 | uint32_t(head[23]);
+    return w > 1 || h > 1;
+}
+
 // keyed PNG/DDS files in sorted path order (first file wins a duplicate key), each with its size and write time
 std::map<uint64_t, FileSig> BuildListing(const fs::path& dir) {
     std::map<uint64_t, FileSig> out;
@@ -252,7 +267,7 @@ void ListPack(const fs::path& dir) {
             continue;
         }
         if (png) {
-            generated++;
+            if (PngGetsMips(p)) generated++;
             accepted++;
             formats["PNG"]++;
             continue;
@@ -275,7 +290,7 @@ void ListPack(const fs::path& dir) {
                  "to avoid shimmer",
                  RelName(dir, p).c_str(), tp::DxgiShortName(info.format), info.width, info.height, info.chain);
         } else if (!info.compressed && info.levels == 1) {
-            generated++;  // single-level BGRA8/RGBA8 DDS gets the same generated chain as a PNG
+            if (info.chain > 1) generated++;  // single-level BGRA8/RGBA8 DDS gets the PNG chain; 1x1 has none
         } else {
             partial++;
             LOGR("texture pack: %s: incomplete mip chain (%u of %u levels) - only the stored levels are drawn",
@@ -288,6 +303,8 @@ void ListPack(const fs::path& dir) {
         hist += name + "=" + std::to_string(n);
     }
     if (hist.empty()) hist = "none";
+    // g.files holds every unique keyed file, accepted and rejected (a rejected one stays listed so a bind logs its
+    // did-not-load reason and falls back to the guest texture)
     LOGR("texture pack: %zu images in %s: %zu files seen, %zu accepted, %zu rejected, %zu duplicate keys, %zu ignored "
          "(no key), %zu unsupported; formats: %s",
          g.files.size(), Utf8(dir).c_str(), paths.size(), accepted, rejected, duplicates, no_key, unsupported,
@@ -590,7 +607,6 @@ void MaybeQueueManifest(Clock::time_point now) {
         g.manifest_dirty = false;
         g.manifest_queued = true;
         g.manifest_queued_at = now;
-        g.manifest_writes++;
     }
     fs::path path = g.dump_dir / "manifest.json";
     Post([path, entries = std::move(entries)] { WriteManifest(path, entries); });
@@ -602,7 +618,9 @@ bool LatchSettings() {
     Latched now{s.custom_textures, s.dump_textures, s.texture_dump_manifest, s.texture_dump_format,
                 s.texture_pack_budget_mb};
     if (now == g.set) return false;
+    bool budget_changed = !g.latched_once || now.budget_mb != g.set.budget_mb;
     g.set = now;
+    g.latched_once = true;
     fs::path root = app::ExeDir() / "textures";
     g.pack_dir = root / "replacement";
     if (now.dumping) {
@@ -613,10 +631,13 @@ bool LatchSettings() {
         LOGR("texture dump: %s into %s (manifest.json %s)", now.format == kDumpDds ? "DDS" : "PNG",
              Utf8(g.dump_dir).c_str(), now.manifest ? "on" : "off");
     }
-    if (now.budget_mb) {
-        LOGR("texture pack: cache budget %u MB (LRU eviction; evicted images reload when drawn again)", now.budget_mb);
-    } else {
-        LOGR("texture pack: cache budget unlimited (0)");
+    if (budget_changed) {
+        if (now.budget_mb) {
+            LOGR("texture pack: cache budget %u MB (LRU eviction; evicted images reload when drawn again)",
+                 now.budget_mb);
+        } else {
+            LOGR("texture pack: cache budget unlimited (0)");
+        }
     }
     // a texture dumped in the other format is dumped again; a new dump run starts a fresh manifest
     std::lock_guard l(g.lock);
@@ -624,10 +645,12 @@ bool LatchSettings() {
     g.manifest.clear();
     g.manifest_dirty = now.dumping && now.manifest;
     // settings changed: any in-flight or cached pack decode belongs to the old configuration, and the pack is
-    // listed (and logged) again
+    // listed (and logged) again. An existing watch would otherwise wait for a folder notification; an epoch stamp
+    // makes UpdatePackFiles relist on this Update (a missing folder is still left to EnsureWatch).
     g.files.clear();
     g.listing.clear();
     g.listed = false;
+    if (g.watch != INVALID_HANDLE_VALUE) g.changed = Clock::time_point{};
     g.revision++;
     g.asked.clear();
     g.loaded.clear();
@@ -644,7 +667,7 @@ void EnsureWatch() {
 
 void NoteFolderChange(Clock::time_point now) {
     if (g.watch == INVALID_HANDLE_VALUE || WaitForSingleObject(g.watch, 0) != WAIT_OBJECT_0) return;
-    g.changed = now;
+    if (!g.changed || now < *g.changed) g.changed = now;  // keep an earlier pending change (or a forced relist)
     if (FindNextChangeNotification(g.watch)) return;
     FindCloseChangeNotification(g.watch);  // the folder went away
     g.watch = INVALID_HANDLE_VALUE;
