@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_REPO_SLUG = "neck0l/warriors-recomp"
 MANIFEST_PATH = "docs/coverage-manifest.json"
 ROADMAP_PATH = "ROADMAP.md"
@@ -75,60 +75,88 @@ MODULE_DEFS: list[dict[str, Any]] = [
         "label": "Recompiler / codegen",
         "description": "Static x86 recompiler analysis and C++ code generation.",
         "match": ["warriors-recomp/sdk/tools/recomp/"],
+        "coverage_scope": "tool",
+        "scope_note": "LLVM line coverage covers xbe_recomp (analysis and C++ codegen) run once on the EUR XBE to generate the game code; error and rare branches are unexecuted.",
     },
     {
         "id": "runtime-cpu",
         "label": "Runtime CPU",
         "description": "x86 context, dispatch, and freestanding headers.",
         "match": ["warriors-recomp/sdk/runtime/cpu/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over tracked cpu sources and mapped headers in the live host runtime and unit harnesses; declaration/macro-only headers have no mapped executable lines.",
     },
     {
         "id": "runtime-kernel",
         "label": "Kernel / XBE",
         "description": "Xbox kernel, memory, threads, file and disc I/O, crypto, and XBE headers.",
         "match": ["warriors-recomp/sdk/runtime/kernel/", "warriors-recomp/sdk/runtime/xbe/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over all tracked kernel sources and mapped XBE headers in the live host runtime and unit harnesses; the temp live-exit hook only flushes the profile before std::_Exit.",
     },
     {
         "id": "runtime-gpu",
         "label": "GPU / D3D12",
-        "description": "D3D12 backend, render thread, shaders, textures, vertices, and FSR helpers.",
+        "description": "D3D12 backend, render thread, C++ shaders, textures, vertices, and FSR CPU helpers; tracked HLSL shader sources are not C++ LLVM line-covered.",
         "match": ["warriors-recomp/sdk/runtime/gpu/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over tracked gpu .cpp sources (including the v0.3.0 d3d12 present-path and present.h helpers) and mapped headers in the live host runtime and tests; the live host links all 6 gpu .cpp files and harnesses link the gpu units they need. Tracked HLSL shader sources under gpu/fsr (easu.hlsl, rcas.hlsl) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals; uninstantiated template-only FSR headers (ffx_a.h, ffx_fsr1.h) and other unmapped headers have no mapped lines.",
     },
     {
         "id": "runtime-xdk",
         "label": "XDK / D3D8 / HLE",
         "description": "XDK libraries and HLE: D3D8, DirectSound, XAPI, XNet, Bink, CRT math, and DSP image.",
         "match": ["warriors-recomp/sdk/runtime/xdk/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over all tracked xdk sources (including mapped 0-hit sources) and mapped headers in the live host runtime and unit harnesses.",
     },
     {
         "id": "runtime-audio",
         "label": "Runtime audio",
         "description": "Audio interface and XAudio2 backend.",
         "match": ["warriors-recomp/sdk/runtime/audio/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over tracked audio sources in the live host runtime and M3/M4/audio harnesses; audio.h has no mapped executable lines.",
+    },
+    {
+        "id": "runtime-state",
+        "label": "Runtime state / savestate",
+        "description": "Quick Save / Quick Load state snapshot, execution, game state, and controller serialization.",
+        "match": ["warriors-recomp/sdk/runtime/state/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over the four tracked state .cpp files and mapped headers in the live host runtime and M0/M1/M3/M4/audio harnesses.",
     },
     {
         "id": "app-input",
         "label": "App / input / core",
         "description": "Host app lifecycle, settings, splash, handover, input, logging, and diagnostics.",
         "match": ["warriors-recomp/sdk/runtime/app/", "warriors-recomp/sdk/runtime/core/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic) and mapped headers in the live host runtime and tests; SETTINGS_TEST exercises settings.cpp directly.",
     },
     {
         "id": "game-hooks",
         "label": "Game hooks",
         "description": "EUR game hooks and adapters: D3D, DirectSound, timing, movies, prompts, context, draw distance, and XACT.",
         "match": ["warriors-recomp/src/game/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over tracked src/game hook sources in the live host runtime and tests; comment-only hooks.cpp has no mapped executable lines.",
     },
     {
         "id": "pc-layer",
         "label": "PC layer / overlay",
         "description": "Shared PC context, overlay, game info, and APU clock.",
         "match": ["warriors-recomp/src/common/"],
+        "coverage_scope": "runtime",
+        "scope_note": "LLVM line coverage over all tracked src/common sources and mapped headers in the live host runtime and tests.",
     },
     {
         "id": "sdk-harness",
         "label": "SDK test harness",
         "description": "Headless harness, reference renderer, null audio/backend, pad script, and compat headers.",
         "match": ["warriors-recomp/sdk/harness/"],
+        "coverage_scope": "tool",
+        "scope_note": "Untracked (not measured): the headless harness is Linux-only (POSIX sockets/setenv and build.sh) and is not built or run on Windows; it also expects extracted game files, while the available read-only asset is an ISO.",
     },
     {
         "id": "sdk-config",
@@ -143,12 +171,16 @@ MODULE_DEFS: list[dict[str, Any]] = [
             "warriors-recomp/CMakePresets.json",
             "warriors-recomp/build.bat",
         ],
+        "coverage_scope": "non_runtime",
+        "scope_note": "Not applicable to LLVM C++ line coverage: group is CMake modules, TOML layouts/signatures, templates, build scripts, and configuration.",
     },
     {
         "id": "tools-symbols",
         "label": "Symbol / sync tools",
         "description": "Symbol export, xbe2pe helper, and SDK sync tooling.",
         "match": ["warriors-recomp/sdk/tools/symbols/", "warriors-recomp/sdk/tools/sdk_sync/"],
+        "coverage_scope": "tool",
+        "scope_note": "LLVM line coverage covers the C++ xbe_symbols tool (sdk/tools/symbols/main.cpp) run on the EUR XBE with temp output; Python helper scripts and the example TOML in this group are not LLVM-instrumented and are excluded from line counts.",
     },
     {
         "id": "coverage-ci",
@@ -159,6 +191,8 @@ MODULE_DEFS: list[dict[str, Any]] = [
             "scripts/generate_coverage_dashboard.py",
             ".github/workflows/pages.yml",
         ],
+        "coverage_scope": "non_runtime",
+        "scope_note": "Not applicable to LLVM C++ line coverage: group is the static dashboard (HTML/CSS/JS/data), Python generator, and GitHub Pages YAML workflow.",
     },
     {
         "id": "docs",
@@ -185,6 +219,8 @@ MODULE_DEFS: list[dict[str, Any]] = [
             "warriors-recomp/sdk/.gitignore",
             "warriors-recomp/sdk/tools/LLVM-LICENSE.txt",
         ],
+        "coverage_scope": "non_runtime",
+        "scope_note": "Not applicable to LLVM C++ line coverage: group is Markdown docs, screenshots/banners/media, licenses, and repository metadata.",
     },
 ]
 
@@ -508,7 +544,12 @@ def collect_releases(slug: str, offline: bool) -> dict[str, Any]:
     return {"source": "github-api", "latest": latest, "items": items}
 
 
-def load_manifest(root: Path, tracked: list[str], module_ids: set[str]) -> tuple[bool, dict[str, Any] | None]:
+def load_manifest(
+    root: Path,
+    tracked: list[str],
+    module_ids: set[str],
+    module_scopes: dict[str, str] | None = None,
+) -> tuple[bool, dict[str, Any] | None]:
     if MANIFEST_PATH not in tracked:
         return False, None
     raw = read_tracked_file(root, MANIFEST_PATH)
@@ -529,6 +570,12 @@ def load_manifest(root: Path, tracked: list[str], module_ids: set[str]) -> tuple
     for module_id, entry in modules.items():
         if module_id not in module_ids:
             raise CoverageError(f"{MANIFEST_PATH} references unknown module id {module_id!r}")
+        scope = (module_scopes or {}).get(module_id, "runtime")
+        if scope in ("non_runtime", "other"):
+            raise CoverageError(
+                f"{MANIFEST_PATH} entry {module_id!r} is not a measurable runtime/tool module "
+                f"(coverage_scope={scope!r})"
+            )
         if not isinstance(entry, dict):
             raise CoverageError(f"{MANIFEST_PATH} entry {module_id!r} must be an object")
         status = entry.get("status")
@@ -652,6 +699,8 @@ def build_tracked_section(
             "id": mod["id"],
             "label": mod["label"],
             "description": mod["description"],
+            "coverage_scope": mod["coverage_scope"],
+            "scope_note": mod["scope_note"],
             "file_count": 0,
             "text_file_count": 0,
             "binary_file_count": 0,
@@ -671,6 +720,8 @@ def build_tracked_section(
                     "id": "other",
                     "label": "Other tracked files",
                     "description": "Tracked files outside the named module groups.",
+                    "coverage_scope": "other",
+                    "scope_note": "Tracked files outside the named module groups; not measured.",
                     "file_count": 0,
                     "text_file_count": 0,
                     "binary_file_count": 0,
@@ -695,12 +746,19 @@ def build_tracked_section(
     measured = 0
     measured_covered = 0
     measured_total = 0
+    not_applicable = 0
+    untracked = 0
     for mod_id in module_order:
         meta = module_meta[mod_id]
         if meta["file_count"] == 0:
             continue
+        scope = meta["coverage_scope"]
         entry = manifest_modules.get(mod_id) if manifest_tracked else None
-        if entry and entry.get("status") in ("partial", "complete"):
+        if scope == "non_runtime":
+            coverage = None
+            status = "not_applicable"
+            not_applicable += 1
+        elif entry and entry.get("status") in ("partial", "complete"):
             covered = int(entry["covered_lines"])
             total = int(entry["total_lines"])
             percent = round((covered / total) * 100.0, 1)
@@ -718,6 +776,7 @@ def build_tracked_section(
         else:
             coverage = None
             status = "untracked"
+            untracked += 1
         modules.append(
             {
                 **meta,
@@ -726,19 +785,22 @@ def build_tracked_section(
             }
         )
 
+    relevant_modules = [m for m in modules if m["coverage_scope"] != "non_runtime"]
     if not manifest_tracked or measured == 0:
         overall_status = "untracked"
-    elif all(m["coverage_status"] == "complete" for m in modules):
+    elif all(m["coverage_status"] == "complete" for m in relevant_modules):
         overall_status = "complete"
     else:
         overall_status = "partial"
 
     if manifest_tracked:
         note = (
-            "Coverage counts come from the committed docs/coverage-manifest.json. "
-            "Modules without a measured entry stay untracked."
+            f"Coverage counts come from the committed {MANIFEST_PATH}; the percentage covers measured "
+            f"code/tool modules only. {not_applicable} non-runtime groups are not applicable and "
+            f"{untracked} {'module stays' if untracked == 1 else 'modules stay'} untracked."
             if measured
-            else "A coverage manifest is tracked but has no measured module entries; coverage stays untracked."
+            else "A coverage manifest is tracked but has no measured module entries; coverage stays untracked. "
+            f"{not_applicable} non-runtime groups are not applicable."
         )
     else:
         note = (
@@ -759,6 +821,8 @@ def build_tracked_section(
         "manifest_tracked": manifest_tracked,
         "status": overall_status,
         "modules_measured": measured,
+        "modules_not_applicable": not_applicable,
+        "modules_untracked": untracked,
         "modules_total": len(modules),
         "covered_lines": measured_covered if measured else None,
         "total_lines": measured_total if measured else None,
@@ -770,12 +834,14 @@ def build_tracked_section(
         if manifest_tracked:
             untracked_note = (
                 f"Recompiled code exists ({recompiled_functions:,} functions mapped); the tracked coverage manifest "
-                "has no measured module entries. Percentage unavailable until measured entries are committed."
+                "has no measured module entries. Percentage unavailable until measured entries are committed; "
+                f"{not_applicable} non-runtime groups are not applicable."
             )
         else:
             untracked_note = (
                 f"Recompiled code exists ({recompiled_functions:,} functions mapped); per-module measured coverage "
-                "is not yet tracked. Percentage unavailable until a real manifest is committed."
+                "is not yet tracked. Percentage unavailable until a real manifest is committed; "
+                f"{not_applicable} non-runtime groups are not applicable."
             )
         overall_section = {
             "status": "untracked",
@@ -783,6 +849,8 @@ def build_tracked_section(
             "covered_lines": None,
             "total_lines": None,
             "modules_tracked": 0,
+            "modules_not_applicable": not_applicable,
+            "modules_untracked": untracked,
             "modules_total": modules_total,
             "label": "Coverage measurement: untracked",
             "detail": "No measured coverage manifest committed",
@@ -797,23 +865,31 @@ def build_tracked_section(
         percent = round((measured_covered / measured_total) * 100.0, 1)
         pct_text = format_percent(percent)
         label = f"{pct_text} complete" if overall_status == "complete" else f"{pct_text} measured"
+        if overall_status == "complete":
+            overall_note = (
+                f"All tracked code/tool modules have complete measured entries in {MANIFEST_PATH}; "
+                f"{not_applicable} non-runtime groups are not applicable."
+            )
+        else:
+            overall_note = (
+                f"Measured from {MANIFEST_PATH}; {measured} measured code/tool modules only; "
+                f"{not_applicable} non-runtime groups not applicable, {untracked} untracked."
+            )
         overall_section = {
             "status": overall_status,
             "percent": percent,
             "covered_lines": measured_covered,
             "total_lines": measured_total,
             "modules_tracked": measured,
+            "modules_not_applicable": not_applicable,
+            "modules_untracked": untracked,
             "modules_total": modules_total,
             "label": label,
             "detail": (
-                f"{measured} of {modules_total} modules tracked · "
+                f"{measured} of {modules_total} modules measured · "
                 f"{measured_covered:,} / {measured_total:,} lines"
             ),
-            "note": (
-                "All tracked modules have complete measured entries in docs/coverage-manifest.json."
-                if overall_status == "complete"
-                else "Measured from docs/coverage-manifest.json; unmeasured modules stay untracked."
-            ),
+            "note": overall_note,
             "recompiled_label": recompiled_label,
             "headline": f"{recompiled_label} · Coverage measurement: {label}",
             "manifest_path": MANIFEST_PATH,
@@ -911,7 +987,8 @@ def generate(root: Path, *, offline: bool = False) -> dict[str, Any]:
     releases = collect_releases(slug, offline)
 
     module_ids = {m["id"] for m in MODULE_DEFS}
-    manifest_tracked, manifest = load_manifest(root, tracked, module_ids)
+    module_scopes = {m["id"]: m["coverage_scope"] for m in MODULE_DEFS}
+    manifest_tracked, manifest = load_manifest(root, tracked, module_ids, module_scopes)
     recompilation_manifest = load_recompilation_manifest(root, tracked)
     recompilation_section = build_recompilation_section(recompilation_manifest)
     tracked_section, coverage_section, overall_section = build_tracked_section(
@@ -956,8 +1033,10 @@ def generate(root: Path, *, offline: bool = False) -> dict[str, Any]:
         "rules": {
             "stub_noop_rule": STUB_NOOP_RULE,
             "coverage_rule": (
-                "Coverage is untracked unless a committed manifest supplies measured line counts. "
-                "Missing coverage is never rendered as 0% or 100%."
+                "Coverage is untracked unless a committed manifest supplies measured LLVM line counts "
+                "for a runtime or tool module. Non-runtime groups (docs, config, dashboard/CI) are "
+                "marked not applicable and never counted. Missing coverage is never rendered as 0% or "
+                "100%; complete requires covered_lines == total_lines for every code/tool module."
             ),
         },
     }
@@ -1068,12 +1147,14 @@ def validate_data(data: Any) -> None:
     sum_binary = 0
     sum_lines = 0
     measured = 0
+    not_applicable = 0
+    untracked = 0
     measured_covered = 0
     measured_total = 0
     for idx, mod in enumerate(modules):
         where = f"tracked.modules[{idx}]"
         _require(isinstance(mod, dict), f"{where} must be an object")
-        for key in ("id", "label", "description"):
+        for key in ("id", "label", "description", "coverage_scope", "scope_note"):
             _require(isinstance(mod.get(key), str) and mod[key].strip() != "", f"{where}.{key} must be a non-empty string")
         _require(re.fullmatch(r"[a-z0-9-]+", mod["id"]) is not None, f"{where}.id must be lowercase slug")
         _require(mod["id"] not in seen_ids, f"duplicate module id {mod['id']!r}")
@@ -1082,13 +1163,26 @@ def validate_data(data: Any) -> None:
             _require(is_int(mod.get(key)) and mod[key] >= 0, f"{where}.{key} must be a non-negative integer")
         _require(mod["file_count"] > 0, f"{where}.file_count must be positive")
         _require(mod["text_file_count"] + mod["binary_file_count"] == mod["file_count"], f"{where} text+binary counts must equal file_count")
-        _require(mod.get("coverage_status") in ("untracked", "partial", "complete"), f"{where}.coverage_status invalid")
+        _require(mod["coverage_scope"] in ("runtime", "tool", "non_runtime", "other"), f"{where}.coverage_scope invalid")
+        _require(mod.get("coverage_status") in ("untracked", "not_applicable", "partial", "complete"), f"{where}.coverage_status invalid")
         _require("coverage" in mod, f"{where} missing coverage")
-        if mod["coverage_status"] == "untracked":
+        scope = mod["coverage_scope"]
+        status = mod["coverage_status"]
+        if scope == "non_runtime":
+            _require(status == "not_applicable", f"{where} non-runtime module must have coverage_status not_applicable")
+            _require(mod["coverage"] is None, f"{where}.coverage must be null when not_applicable")
+            not_applicable += 1
+        elif scope == "other":
+            _require(status == "untracked", f"{where} other module must have coverage_status untracked")
             _require(mod["coverage"] is None, f"{where}.coverage must be null when untracked")
+            untracked += 1
+        elif status == "untracked":
+            _require(mod["coverage"] is None, f"{where}.coverage must be null when untracked")
+            untracked += 1
         else:
+            _require(status in ("partial", "complete"), f"{where}.coverage_status invalid for code/tool module")
             covered, total = _validate_coverage_entry(mod["coverage"], f"{where}.coverage")
-            if mod["coverage_status"] == "complete":
+            if status == "complete":
                 _require(covered == total, f"{where} complete requires covered_lines == total_lines")
             else:
                 _require(covered < total, f"{where} partial requires covered_lines < total_lines")
@@ -1111,8 +1205,12 @@ def validate_data(data: Any) -> None:
     _require(isinstance(coverage.get("manifest_tracked"), bool), "coverage.manifest_tracked must be boolean")
     _require(coverage.get("status") in ("untracked", "partial", "complete"), "coverage.status invalid")
     _require(is_int(coverage.get("modules_measured")) and coverage["modules_measured"] == measured, "coverage.modules_measured mismatch")
+    _require(is_int(coverage.get("modules_not_applicable")) and coverage["modules_not_applicable"] == not_applicable, "coverage.modules_not_applicable mismatch")
+    _require(is_int(coverage.get("modules_untracked")) and coverage["modules_untracked"] == untracked, "coverage.modules_untracked mismatch")
     _require(is_int(coverage.get("modules_total")) and coverage["modules_total"] == len(modules), "coverage.modules_total mismatch")
+    _require(measured + not_applicable + untracked == len(modules), "coverage module category counts must sum to modules_total")
     _require(isinstance(coverage.get("note"), str) and coverage["note"].strip() != "", "coverage.note must be non-empty")
+    relevant_modules = [m for m in modules if m["coverage_scope"] != "non_runtime"]
     if not coverage["manifest_tracked"]:
         _require(coverage["status"] == "untracked", "coverage.status must be untracked without a manifest")
         _require(measured == 0, "no module may be measured without a manifest")
@@ -1124,10 +1222,11 @@ def validate_data(data: Any) -> None:
         else:
             _require(coverage.get("covered_lines") == measured_covered, "coverage.covered_lines mismatch")
             _require(coverage.get("total_lines") == measured_total, "coverage.total_lines mismatch")
-            if measured == len(modules) and all(m["coverage_status"] == "complete" for m in modules):
-                _require(coverage["status"] == "complete", "coverage.status must be complete when all modules are complete")
+            _require(not any(m["coverage_status"] == "not_applicable" for m in relevant_modules), "code/tool module cannot be not_applicable")
+            if relevant_modules and all(m["coverage_status"] == "complete" for m in relevant_modules):
+                _require(coverage["status"] == "complete", "coverage.status must be complete when all code/tool modules are complete")
             else:
-                _require(coverage["status"] == "partial", "coverage.status must be partial when any module is partial or untracked")
+                _require(coverage["status"] == "partial", "coverage.status must be partial when any code/tool module is partial or untracked")
 
     recompilation = data.get("recompilation")
     _require(isinstance(recompilation, dict), "recompilation must be an object")
@@ -1157,6 +1256,7 @@ def validate_data(data: Any) -> None:
     _require(isinstance(overall, dict), "overall must be an object")
     for key in (
         "status", "percent", "covered_lines", "total_lines", "modules_tracked",
+        "modules_not_applicable", "modules_untracked",
         "modules_total", "label", "detail", "note", "recompiled_label", "headline",
         "manifest_path", "manifest_tracked", "svg_path",
     ):
@@ -1166,6 +1266,8 @@ def validate_data(data: Any) -> None:
     _require(overall["manifest_tracked"] == coverage["manifest_tracked"], "overall.manifest_tracked mismatch")
     _require(overall["svg_path"] == OVERALL_SVG_PATH, "overall.svg_path mismatch")
     _require(is_int(overall["modules_tracked"]) and overall["modules_tracked"] == measured, "overall.modules_tracked mismatch")
+    _require(is_int(overall["modules_not_applicable"]) and overall["modules_not_applicable"] == not_applicable, "overall.modules_not_applicable mismatch")
+    _require(is_int(overall["modules_untracked"]) and overall["modules_untracked"] == untracked, "overall.modules_untracked mismatch")
     _require(is_int(overall["modules_total"]) and overall["modules_total"] == len(modules), "overall.modules_total mismatch")
     for key in ("label", "detail", "note", "recompiled_label", "headline"):
         _require(isinstance(overall[key], str) and overall[key].strip() != "", f"overall.{key} must be a non-empty string")
@@ -1177,9 +1279,9 @@ def validate_data(data: Any) -> None:
         _require(overall["label"] == "Coverage measurement: untracked", "overall.label mismatch when untracked")
         _require(overall["detail"] == "No measured coverage manifest committed", "overall.detail mismatch when untracked")
         expected_note = (
-            f"Recompiled code exists ({mapped_functions:,} functions mapped); the tracked coverage manifest has no measured module entries. Percentage unavailable until measured entries are committed."
+            f"Recompiled code exists ({mapped_functions:,} functions mapped); the tracked coverage manifest has no measured module entries. Percentage unavailable until measured entries are committed; {not_applicable} non-runtime groups are not applicable."
             if coverage["manifest_tracked"]
-            else f"Recompiled code exists ({mapped_functions:,} functions mapped); per-module measured coverage is not yet tracked. Percentage unavailable until a real manifest is committed."
+            else f"Recompiled code exists ({mapped_functions:,} functions mapped); per-module measured coverage is not yet tracked. Percentage unavailable until a real manifest is committed; {not_applicable} non-runtime groups are not applicable."
         )
         _require(overall["note"] == expected_note, "overall.note mismatch when untracked")
         _require(overall["headline"] == f"{recompiled_label} \u00b7 Coverage measurement: untracked", "overall.headline mismatch when untracked")
@@ -1191,12 +1293,12 @@ def validate_data(data: Any) -> None:
         pct_text = format_percent(float(overall["percent"]))
         expected_label = f"{pct_text} complete" if overall["status"] == "complete" else f"{pct_text} measured"
         _require(overall["label"] == expected_label, "overall.label mismatch")
-        expected_detail = f"{measured} of {len(modules)} modules tracked \u00b7 {measured_covered:,} / {measured_total:,} lines"
+        expected_detail = f"{measured} of {len(modules)} modules measured \u00b7 {measured_covered:,} / {measured_total:,} lines"
         _require(overall["detail"] == expected_detail, "overall.detail mismatch")
         expected_note = (
-            "All tracked modules have complete measured entries in docs/coverage-manifest.json."
+            f"All tracked code/tool modules have complete measured entries in {MANIFEST_PATH}; {not_applicable} non-runtime groups are not applicable."
             if overall["status"] == "complete"
-            else "Measured from docs/coverage-manifest.json; unmeasured modules stay untracked."
+            else f"Measured from {MANIFEST_PATH}; {measured} measured code/tool modules only; {not_applicable} non-runtime groups not applicable, {untracked} untracked."
         )
         _require(overall["note"] == expected_note, "overall.note mismatch")
         _require(overall["headline"] == f"{recompiled_label} \u00b7 Coverage measurement: {expected_label}", "overall.headline mismatch")

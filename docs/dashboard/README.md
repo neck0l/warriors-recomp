@@ -40,45 +40,91 @@ commands when data cannot be loaded.
 
 ## Coverage status
 
-`docs/coverage-manifest.json` is tracked with real measured entries for **8 of
+`docs/coverage-manifest.json` is tracked with real measured entries for **11 of
 the 15** tracked module groups at commit
-`3739494be286bb831b849daa5019404ca45ee864` (v0.2.0 main code, 65.4% of measured
-lines). **It was not re-measured for the v0.3.0 graphics changes** and does not
-describe v0.3.0 code. All eight measured modules are `partial`; none is
-`complete`:
+`5232b2c4a90efcc261d6e55ac909240cbf7058fe` (v0.3.0 main code, 70.1% of measured
+lines). This is a fresh v0.3.0 measurement (it replaces the stale v0.2.0
+measurement at `3739494`, 65.4% over 8 groups) and includes the v0.3.0 graphics
+changes (`gpu/present.h`, `gpu/d3d12.cpp`, `gpu/fsr_con.h`) and
+`app/settings.cpp`/`app/app.h` changes. All 11 measured modules are `partial`;
+none is `complete`:
 
 | Module id | Covered / total mapped executable lines | Percent |
 | --- | ---: | ---: |
-| `runtime-cpu` | 380 / 605 | 62.8% |
-| `runtime-kernel` | 4,589 / 6,484 | 70.8% |
-| `runtime-gpu` | 3,794 / 6,647 | 57.1% |
-| `runtime-xdk` | 3,851 / 5,582 | 69.0% |
+| `recompiler` | 2,241 / 2,588 | 86.6% |
+| `runtime-cpu` | 374 / 605 | 61.8% |
+| `runtime-kernel` | 4,601 / 6,484 | 71.0% |
+| `runtime-gpu` | 3,924 / 6,727 | 58.3% |
+| `runtime-xdk` | 3,860 / 5,582 | 69.2% |
 | `runtime-audio` | 327 / 353 | 92.6% |
-| `app-input` | 1,008 / 1,979 | 50.9% |
+| `runtime-state` | 2,517 / 2,743 | 91.8% |
+| `app-input` | 1,074 / 2,031 | 52.9% |
 | `game-hooks` | 940 / 1,227 | 76.6% |
 | `pc-layer` | 299 / 358 | 83.5% |
-| **Measured overall** | **15,188 / 23,235** | **65.4%** |
+| `tools-symbols` | 730 / 1,098 | 66.5% |
+| **Measured overall** | **20,887 / 29,796** | **70.1%** |
 
-The counts come from LLVM source-based line coverage (clang 22.1.0-rc3
-`-fprofile-instr-generate -fcoverage-mapping`, `llvm-cov` 22.1.8 LCOV) on the
-clean v0.2.0 main source at commit `3739494` (not re-measured for v0.3.0). The tracked runtime/game `.cpp` files were compiled
-into an instrumented host runtime exercised by a live tutorial smoke run and
-into independent temp M0/M1/M3/M4/audio test harnesses (all passed). Totals are
-executable lines mapped in tracked files of each named module; uninstantiated
-templates, declaration-only headers, and comment-only `src/game/hooks.cpp` have
-no mapped lines. The live exit used a temp-only line-preserving profile flush
-hook before `std::_Exit` in a copy of `kernel/boot.cpp`; the tracked source at
-the commit is unchanged. The manifest `source` and per-module `method` fields
-record the exact scope and exclusions.
+The counts come from fresh LLVM source-based line coverage (clang 22.1.0-rc3
+`-fprofile-instr-generate -fcoverage-mapping`, `llvm-cov` 22.1.8 LCOV) on clean
+source at commit `5232b2c4a90efcc261d6e55ac909240cbf7058fe`. The instrumented
+**live host** compiles and links all 55 tracked runtime/game `.cpp` files
+(including the four `state/*.cpp` sources, now the first-class `runtime-state`
+module) and provides each file's canonical mapped executable line set; it ran
+in a single live tutorial smoke run (Coney Island tutorial reached, clean
+WM_CLOSE exit code 0) with shipped v0.3.0 default settings (`present_look=auto`
+→ filmic, `upscaler=off`, `render_percent=100`). The independent temp
+M0/M1/M3/M4/audio test harnesses link the relevant subset (43 of the 55
+runtime/game `.cpp` files, plus dependencies and test sources; all passed:
+M0 172/0 observations=1, M1 597/0, M3 2328/0, M4 3282/0, audio 1020/0), and
+temp copies of the targeted graphics tests (PRESENT_HELPERS 96/0, SETTINGS_TEST
+113/0) exercise the new `present.h`, `app.h`, `settings.cpp` and `fsr_con.h`
+code; SETTINGS_TEST links the instrumented `app/settings.cpp` and `core/log.cpp`.
+`xbe_recomp` was compiled with the same coverage flags and run once on the EUR
+XBE (full codegen: 27,262 functions, 135 generated files byte-identical to the
+v0.3.0 clean-build generated tree); `xbe_symbols` was compiled and run once on
+the EUR XBE writing a temp config. Line hits are unioned across all measured
+binaries on each file's canonical executable line set (runtime/game modules:
+live host mapping; `recompiler`: `xbe_recomp` mapping; `tools-symbols`:
+`xbe_symbols` mapping). Totals are executable lines mapped in tracked files of
+each measured module; uninstantiated templates, declaration-only headers
+(`core/input.h` is declaration-only and is not a mapped header), and
+comment-only `src/game/hooks.cpp` have no mapped lines. Tracked HLSL shader
+sources under `gpu/fsr/` (`easu.hlsl`, `rcas.hlsl`) and the template-only FSR
+headers (`ffx_a.h`, `ffx_fsr1.h`) are not instrumented by C++ LLVM line
+coverage and are excluded from mapped executable-line totals (the HLSL shaders
+are not C++ and have no mapped lines; the uninstantiated template headers have
+no mapped executable lines); they remain tracked text in the dashboard's
+repository file/line counts. The live exit used a temp-only line-preserving
+profile flush hook before `std::_Exit` in a copy of `kernel/boot.cpp`; the
+tracked source is unchanged. The manifest `source` and per-module `method`
+fields record the exact scope and exclusions.
 
-The remaining 7 of 15 groups are reported with `coverage_status: "untracked"`
-and `coverage: null` because no measured entry exists for them: `recompiler`
-(codegen/recompiler tools), `sdk-harness`, `sdk-config`, `tools-symbols`,
-`coverage-ci`, `docs`, and `other` (state sources and files outside the named
-groups). The manifest schema accepts only the 14 named module IDs, so `other`
-stays untracked even though the raw run includes state sources. The overall
-percentage covers only the measured modules, not the whole repository. Missing
-coverage is never rendered as 0% or 100%, no module is marked complete without
+**Limitations of this baseline.** The live coverage comes from a single tutorial
+smoke run with shipped v0.3.0 default settings (`present_look=auto` → filmic,
+`upscaler=off`, `render_percent=100`). FSR EASU/RCAS shader branches (the HLSL
+shader sources are not C++ LLVM-instrumented), non-default look/upscale modes,
+and rare resize/present paths were not live-exercised in this coverage run; the
+CPU present/FSR helpers and settings were exercised by the targeted
+`PRESENT_HELPERS` and `SETTINGS_TEST` tests. Live-run line hits can vary slightly
+with interaction, resize, and focus path. These results are a baseline, not 100%
+coverage or completion.
+
+The remaining 4 of 15 groups are **not counted** in the percentage:
+
+- `sdk-harness` (1 group, 15 files) is `coverage_status: "untracked"` with
+  `coverage: null`: the headless harness is Linux-only (POSIX sockets/`setenv`
+  and `build.sh`), is not built or run on Windows, and expects extracted game
+  files while the available read-only asset is an ISO image.
+- `sdk-config` (CMake/TOML/templates/build config), `coverage-ci` (static
+  dashboard, Python generator, Pages workflow) and `docs` (Markdown, media,
+  licences, metadata) are **non-runtime** groups and are reported with
+  `coverage_status: "not_applicable"` and `coverage: null`. LLVM C++ line
+  coverage does not apply to them and they are never counted as 0% or 100%.
+
+Every one of the 188 tracked files maps to a named group; the old `other`
+catch-all is now empty and omitted. The overall percentage covers only the 11
+measured runtime/tool modules, not the whole repository. Missing coverage is
+never rendered as 0% or 100%, no module is marked complete without
 `covered_lines == total_lines`, and no counts are estimated or invented.
 
 ## Recompilation snapshot
@@ -99,56 +145,63 @@ the v0.3.0 clean build (counts unchanged from v0.2.0), not a coverage percentage
 
 The dashboard shows this snapshot in a separate **Recompilation snapshot**
 panel, and the overall headline reads
-`Recompiled: 27,262 functions mapped · Coverage measurement: 65.4% measured`.
+`Recompiled: 27,262 functions mapped · Coverage measurement: 70.1% measured`.
 
 ## Overall progress
 
 `coverage.json` includes an `overall` summary computed from the committed
 coverage manifest and the recompilation snapshot:
 
-- Current snapshot (measured partial, manifest measured at `3739494` / v0.2.0
-  main code and not re-measured for v0.3.0): `status: "partial"`, `percent: 65.4`,
-  `covered_lines: 15188`, `total_lines: 23235`, `modules_tracked: 8`,
-  `modules_total: 15`, `label: "65.4% measured"`, and `detail: "8 of 15
-  modules tracked · 15,188 / 23,235 lines"`. The SVG bar fills to 65.4%; the
-  headline reads `Recompiled: 27,262 functions mapped · Coverage measurement:
-  65.4% measured`. The percentage is over measured entries only; unmeasured
-  modules stay untracked.
+- Current snapshot (measured partial at `5232b2c` / v0.3.0 main code):
+  `status: "partial"`, `percent: 70.1`, `covered_lines: 20887`,
+  `total_lines: 29796`, `modules_tracked: 11`, `modules_not_applicable: 3`,
+  `modules_untracked: 1`, `modules_total: 15`, `label: "70.1% measured"`,
+  `detail: "11 of 15 modules measured · 20,887 / 29,796 lines"`, and `note:
+  "Measured from docs/coverage-manifest.json; 11 measured code/tool modules
+  only; 3 non-runtime groups not applicable, 1 untracked."`. The SVG bar fills to
+  70.1%; the headline reads `Recompiled: 27,262 functions mapped · Coverage
+  measurement: 70.1% measured`. The percentage is over measured entries only;
+  non-runtime groups are not applicable and the unmeasured module stays
+  untracked.
 - Without measured entries: `status: "untracked"`, `percent: null`,
   `covered_lines: null`, `total_lines: null`, `modules_tracked: 0`,
-  `modules_total` equal to the number of tracked module groups, `label:
-  "Coverage measurement: untracked"`, and `detail: "No measured coverage
-  manifest committed"`. The SVG bar is hatched and empty and no percentage is
-  shown.
+  `modules_not_applicable`/`modules_untracked`/`modules_total` equal to the
+  tracked group counts, `label: "Coverage measurement: untracked"`, and
+  `detail: "No measured coverage manifest committed"`. The SVG bar is hatched
+  and empty and no percentage is shown.
 - With measured entries: `percent` is `round(covered_lines / total_lines * 100,
   1)` over the measured entries, `status` is `partial` or `complete`, and the
   SVG bar fills to that percentage. The headline becomes
   `Recompiled: 27,262 functions mapped · Coverage measurement: NN% measured`
-  (or `100% complete`). `modules_tracked` counts modules with measured entries;
-  unmeasured modules stay untracked.
+  (or `100% complete`). `modules_tracked` counts measured modules;
+  `modules_not_applicable` counts non-runtime groups; `modules_untracked`
+  counts unmeasured code/tool modules. `complete` requires every runtime/tool
+  module to be measured with `covered_lines == total_lines`; non-runtime groups
+  do not block it and are never counted.
 
 The committed `data/overall-progress.svg` and `data/coverage.json` are a
-snapshot generated from the base commit before the docs commit; the v0.3.0
-release-prep commit intentionally does not regenerate them (they are refreshed
-post-tag, as in v0.2.0), and the Pages workflow regenerates and validates both
-files from the checked-out deployed commit before deployment.
+snapshot generated from the code/docs commit and committed as a data refresh
+(matching the repository's post-change refresh convention); the Pages workflow
+regenerates and validates both files from the checked-out deployed commit
+before deployment.
 
 ### Coverage manifest schema
 
-The committed `docs/coverage-manifest.json` follows this schema (a manifest is
-optional for the generator, but when present it must validate):
+The committed `docs/coverage-manifest.json` follows manifest schema 1 (a
+manifest is optional for the generator, but when present it must validate).
+The generated `docs/dashboard/data/coverage.json` uses dashboard schema 2.
 
 ```json
 {
   "schema_version": 1,
   "source": "Short description of how line coverage was measured.",
   "modules": {
-    "recompiler": {
+    "runtime-state": {
       "status": "partial",
-      "covered_lines": 1200,
-      "total_lines": 2824,
+      "covered_lines": 2517,
+      "total_lines": 2743,
       "verified_at": "<40-character commit SHA where the measurement was taken>",
-      "method": "Instrumented line trace or equivalent"
+      "method": "How the LLVM line coverage was measured and scoped"
     }
   }
 }
@@ -162,13 +215,23 @@ Rules enforced by the generator and validator:
 - `complete` requires `covered_lines == total_lines`; `partial` requires
   `covered_lines < total_lines`.
 - `verified_at` must be a 40-character commit SHA and `method` must be non-empty.
-- Module IDs must be one of the 14 named generator module IDs (`recompiler`,
+- Module IDs must be one of the 15 named generator module IDs (`recompiler`,
   `runtime-cpu`, `runtime-kernel`, `runtime-gpu`, `runtime-xdk`,
-  `runtime-audio`, `app-input`, `game-hooks`, `pc-layer`, `sdk-harness`,
-  `sdk-config`, `tools-symbols`, `coverage-ci`, `docs`); `other` is not a valid
-  manifest ID and stays untracked.
+  `runtime-audio`, `runtime-state`, `app-input`, `game-hooks`, `pc-layer`,
+  `sdk-harness`, `sdk-config`, `tools-symbols`, `coverage-ci`, `docs`). `other`
+  is not a valid manifest ID, and non-runtime groups (`sdk-config`,
+  `coverage-ci`, `docs`) cannot have measured entries; a manifest entry for
+  any of them is rejected.
+- Dashboard schema 2 adds per-module `coverage_scope` (`runtime`, `tool`, or
+  `non_runtime`; `other` only if unmapped files exist), `scope_note`, the
+  `not_applicable` status for non-runtime groups, and
+  `modules_measured`/`modules_not_applicable`/`modules_untracked` counts in
+  `coverage` and `overall`. Validation requires the counts to add up to
+  `modules_total`.
 - Modules without a measured entry stay `untracked`. An overall status is
-  `complete` only when every tracked module has a complete measured entry.
+  `complete` only when every runtime/tool module has a complete measured entry;
+  non-runtime groups are marked `not_applicable` and never rendered as 0% or
+  100%.
 
 ## Stub / no-op rule
 
