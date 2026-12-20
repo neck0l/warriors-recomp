@@ -27,6 +27,9 @@
 # Game data: never commit or push
 /assets/
 /warriors-recomp/assets/
+# texture dumps and replacement packs beside a dev build are derived game assets: keep them local
+/textures/
+/warriors-recomp/textures/
 /private/
 /vendor/
 *.iso

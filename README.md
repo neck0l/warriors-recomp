@@ -103,6 +103,23 @@ Checked 2026-12-18. **Unchecked** means not audited here, not a claim about curr
 
 The release archive's checksum is in `SHA256SUMS.txt` on the [v0.2.0 release page](https://github.com/neck0l/warriors-recomp/releases/tag/v0.2.0). `Warriors-v0.2.0-host.zip` is 72,918,915 bytes, SHA-256 `7f7506d4140ec9b7bd06f1eef01c8ca07eca5fdc3b43a62b26d9ad2022ad7e53`.
 
+### Graphics and present settings
+
+`settings.toml` beside the exe drives the D3D12 present chain. Defaults keep the previous look (`present_look = "auto"` follows the legacy `filmic` flag) and plain bilinear scaling (`upscaler = "off"`).
+
+| Key | Values / default | Effect |
+|---|---|---|
+| `present_look` | `auto` (default) \| `off` \| `vivid` \| `filmic` | Final pass after scaling. `auto` = filmic when `filmic = true`, else vivid. `off` is a true passthrough of the scaled frame: no grade, glow, vignette or grain. `vivid` / `filmic` select that look directly. Unknown values log a notice and use `auto`. The ImGui overlay is drawn afterwards and is never graded. |
+| `filmic`, `filmic_strength`, `filmic_vignette`, `filmic_grain` | `false`, `50`, `35`, `0` (0–100) | `filmic` is the legacy `auto` selector. Strength, vignette and grain shape the filmic grade only; grain is locked to output pixels. The vivid grade (saturation ×1.38, contrast ×1.10, 35% print blend) has no vignette or grain. |
+| `scene_glow`, `scene_glow_strength` | `false`, `40` (0–100) | Warm neighbour glow before the vivid or filmic grade (not with look `off`). The 8-tap neighbourhood is compiled out of the vivid look when `scene_glow` is off; filmic always samples it because its luma gates highlight headroom. |
+| `render_percent` | `100` (clamped 10–400) | Guest render height = output height × percent/100; every guest target is scaled by that ÷ 480. Above 100 the frame is supersampled and downscaled through a per-axis box filter (up to 8 taps per axis) in the present and readback paths instead of a single bilinear tap. |
+| `upscaler`, `upscale_quality`, `fsr` | `off` (default) \| `fsr` / `fsr1`; quality `quality` (default); legacy `fsr = 0–4` | With FSR on, EASU upscales a front target smaller than the 16:9 or 4:3 output viewport (including the 1.333× anamorphic horizontal stretch at 100%), a box downscale feeds RCAS when the target is larger, and RCAS sharpens the result before the look pass (or directly to the backbuffer with look `off`). `upscale_quality = native/dlaa/off` leaves FSR off. Without an explicit `render_percent` in the file, the quality preset picks the render height (ultra_quality 77, quality 67, balanced 59, performance 50); an explicit `render_percent` always wins. `dlss` / `xess` / unknown names log a notice and fall back to FSR 1.0. |
+| `sharpness` | `20` (0–100) | RCAS stops when FSR is on, mapped as value/100: 0 = sharpest, 20 = AMD's 0.2-stop reference, 100 = 1.0 stop (soft). No effect with `upscaler = "off"`. |
+| `anisotropic_filtering` | `0` | 0 = as the game asks; nonzero forces anisotropic on eligible mipmapped stages as before. |
+| `custom_textures`, `dump_textures`, `texture_dump_format` | `true`, `false`, `0` | Existing texture pack / dump pipeline (`textures\replacement\`, `textures\dumps\`). Those folders are git-ignored and must never be committed or shipped. |
+
+Intentionally unwired or reserved, as logged: the guest gamma ramp is stored for `GetGammaRamp` only and never applied to output (the title rewrites it on hitch; applying it caused full-frame flicker). `filmic_lut` was removed (there is no `.cube` LUT stage); a non-empty old value logs a notice and is ignored. `frame_generation` (non-`off`), `gpu_skinning = false` and `dlss_preset` are parsed/logged only; F10 toggles and saves `perf_overlay` but no perf overlay is drawn in this host. FSR shaders are loaded from `fsr\` beside the exe (shipped with the host package).
+
 ### From-source build and toolchain fixes
 
 The clean build used CMake 4.4.4 + Ninja with Clang 22.1.0-rc3 / LLD 22.1.0 and MSVC 14.44 / Windows SDK 10.0.26100 libraries. Three fixes were needed with the slim upstream compiler bundle:

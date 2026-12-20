@@ -18,6 +18,8 @@ settings.toml
 /logs/
 /hdd/
 /CrashDumps/
+# texture dumps / replacement packs are derived game assets, never tracked
+/textures/
 
 # editors
 .vs/
