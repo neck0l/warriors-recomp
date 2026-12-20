@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "f665cbfef287bbafbe525952d29f185979accbda",
-    "short_sha": "f665cbf",
-    "date": "2026-12-20T16:54:04+01:00",
+    "sha": "b504d52ce4084aa3b9ad80d0ea3cd49edac1dee3",
+    "short_sha": "b504d52",
+    "date": "2026-12-20T17:09:15+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/f665cbfef287bbafbe525952d29f185979accbda"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/b504d52ce4084aa3b9ad80d0ea3cd49edac1dee3"
   },
   "tags": {
     "latest": "v0.3.0",
@@ -284,7 +284,7 @@
           "total_lines": 358,
           "percent": 83.5,
           "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over all 4 tracked src/common .cpp files (apu_clock, game_info, pc_context, pc_overlay; pc_context.h has no mapped executable lines) linked into the instrumented live host; M3/M4/audio harnesses link apu_clock, pc_context and pc_overlay, while game_info.cpp is exercised by the live host only. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
+          "method": "LLVM source-based line coverage over all 4 tracked src/common .cpp files (apu_clock, game_info, pc_context, pc_overlay; pc_context.h has no mapped executable lines) linked into the instrumented live host; M3 links apu_clock and pc_context; M4/audio also link pc_overlay; game_info.cpp is exercised by the live host only. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
         }
       },
       {
