@@ -40,6 +40,7 @@
 #include "gpu/d3d12_state.h"
 #include "gpu/ext.h"
 #include "gpu/fsr_con.h"
+#include "gpu/present.h"
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
 #include "gpu/texturedumper.h"
@@ -132,8 +133,10 @@ bool CaptureOn() {
     return !diag::CaptureDir().empty();
 }
 
+// Blit: img over uvrect through an nx x ny box (taps per axis in opts.z / extra.x), optional gamma lookup, optional
+// source alpha, colour scale opts.w. Single linear tap per axis when not downscaling.
 const char* kBlitHlsl = R"(
-cbuffer B : register(b1) { float4 uvrect; float4 opts; };
+cbuffer B : register(b1) { float4 uvrect; float4 opts; float4 extra; };
 Texture2D img : register(t0);
 Texture2D lut : register(t1);
 SamplerState ls : register(s0);
@@ -148,11 +151,12 @@ O vs(uint id : SV_VertexID) {
 }
 float4 psmain(O i) : SV_Target {
     float4 c = 0;
-    int n = max((int)opts.z, 1);
+    int2 n = min(max(int2((int)opts.z, (int)extra.x), int2(1, 1)), int2(8, 8));
     float2 px = fwidth(i.uv);
-    for (int y = 0; y < n; y++)
-        for (int x = 0; x < n; x++) c += img.SampleLevel(ls, i.uv + px * ((float2(x, y) + 0.5) / n - 0.5), 0);
-    c /= n * n;
+    for (int y = 0; y < n.y; y++)
+        for (int x = 0; x < n.x; x++)
+            c += img.SampleLevel(ls, i.uv + px * ((float2(x, y) + 0.5) / float2(n) - 0.5), 0);
+    c /= float(n.x * n.y);
     c.rgb *= opts.w;
     if (opts.x > 0) c.rgb = float3(lut.Sample(ps, float2(c.r, 0.5)).r, lut.Sample(ps, float2(c.g, 0.5)).g, lut.Sample(ps, float2(c.b, 0.5)).b);
     return float4(c.rgb, opts.y > 0 ? c.a : 1);
@@ -188,11 +192,19 @@ float4 vs(uint id : SV_VertexID) : SV_Position {
 float4 psmain() : SV_Target { return colour; }
 )";
 
-// Present look — same goals as a stable cinematic grade (mid-grey locked ACES, mask-gated
-// highlight headroom, mild print, optional vignette/grain). Not a line copy of any other port:
-// different cbuffer layout, tap set, and grade coefficients. p0 = exposure, white, blend, norm;
-// p1 = hdr, lut_mix, vignette, grain; p2.x = mode flags (1 grade, 2 glow).
+// Present look — the filmic grade (mid-grey locked ACES, neighbourhood-gated highlight headroom, mild print,
+// optional vignette/grain) or the vivid grade (saturation, contrast, print blend). Compiled as variants by
+// PresentLookSource: LOOK_FILMIC selects filmic vs vivid; LOOK_NEIGHBOUR includes the 8-tap neighbourhood
+// (always for filmic, where its luma gates highlight headroom; only with scene_glow for vivid). Look "off" never
+// runs this shader. p0 = exposure, white, blend, norm; p1 = hdr, grade_amt, vignette, grain;
+// p2.x = glow strength, p2.y = output aspect (width / height).
 const char* kPresentLookHlsl = R"(
+#ifndef LOOK_FILMIC
+#define LOOK_FILMIC 0
+#endif
+#ifndef LOOK_NEIGHBOUR
+#define LOOK_NEIGHBOUR 0
+#endif
 cbuffer B : register(b1) { float4 p0; float4 p1; float4 p2; };
 Texture2D img : register(t0);
 SamplerState ls : register(s0);
@@ -214,6 +226,18 @@ float3 AcesFit(float3 x) {
     float3 d = x * (2.43 * x + 0.59) + 0.14;
     return saturate(n / d);
 }
+float3 StockGrade(float3 rgb) {
+    float y = Luma(rgb);
+    float toe = (y * y) * 1.025 / (y + 0.025);
+    rgb *= (y > 1e-5) ? (toe / y) : 1.0;
+    rgb = lerp(y.xxx, rgb, 0.90);
+    float pit = saturate(4.0 * y * (1.0 - y) * (1.0 - y));
+    rgb += float3(-0.032, 0.007, 0.028) * pit;
+    float peak = smoothstep(0.45, 1.0, y);
+    rgb *= lerp(1.0, float3(1.04, 1.01, 0.94), peak);
+    return saturate(rgb);
+}
+#if LOOK_NEIGHBOUR
 float3 NeighbourGlow(float2 uv, float2 px) {
     float3 a = 0;
     a += img.SampleLevel(ls, uv + float2(-px.x, 0), 0).rgb;
@@ -226,19 +250,19 @@ float3 NeighbourGlow(float2 uv, float2 px) {
     a += 0.55 * img.SampleLevel(ls, uv + px * float2( 1,  1), 0).rgb;
     return a / 6.2;
 }
-float3 StockGrade(float3 rgb) {
-    float y = Luma(rgb);
-    float toe = (y * y) * 1.025 / (y + 0.025);
-    rgb *= (y > 1e-5) ? (toe / y) : 1.0;
-    rgb = lerp(y.xxx, rgb, 0.90);
-    float pit = saturate(4.0 * y * (1.0 - y) * (1.0 - y));
-    rgb += float3(-0.032, 0.007, 0.028) * pit;
-    float peak = smoothstep(0.45, 1.0, y);
-    rgb *= lerp(1.0, float3(1.04, 1.01, 0.94), peak);
-    return saturate(rgb);
-}
+#endif
 float4 psmain(O i) : SV_Target {
     float3 disp = img.SampleLevel(ls, i.uv, 0).rgb;
+#if LOOK_NEIGHBOUR
+    float2 px = fwidth(i.uv) * 2.1;
+    float3 glow = NeighbourGlow(i.uv, px);
+    float glow_w = saturate((Luma(glow) - 0.55) * 2.8);
+    if (p2.x > 0.0) {
+        float3 warm = saturate(glow_w * p2.x * float3(1.0, 0.38, 0.14));
+        disp = 1.0 - (1.0 - disp) * (1.0 - warm);
+    }
+#endif
+#if LOOK_FILMIC
     float exposure = max(p0.x, 1e-3);
     float white = max(p0.y, 1.0);
     float blend = saturate(p0.z);
@@ -247,47 +271,51 @@ float4 psmain(O i) : SV_Target {
     float grade_amt = saturate(p1.y);
     float vignette = saturate(p1.z);
     float grain = saturate(p1.w);
-    uint mode = (uint)p2.x;
-    float2 px = fwidth(i.uv) * 2.1;
-    float3 glow = NeighbourGlow(i.uv, px);
-    float glow_w = saturate((Luma(glow) - 0.55) * 2.8);
-
-    if (mode & 2u) {
-        float3 warm = saturate(glow_w * p2.y * float3(1.0, 0.38, 0.14));
-        disp = 1.0 - (1.0 - disp) * (1.0 - warm);
-    }
-
-    // mode 4: vivid (filmic off) — punch saturation + mild contrast, no ACES lift.
-    if (mode & 4u) {
-        float3 c = saturate(disp);
-        float y = Luma(c);
-        c = lerp(y.xxx, c, 1.38);
-        c = saturate((c - 0.5) * 1.10 + 0.5);
-        c = lerp(c, StockGrade(c), 0.35);
-        return float4(saturate(c), 1);
-    }
-    if (!(mode & 1u)) return float4(saturate(disp), 1);
-
     // Linearise. Expand only bright neighbourhoods (stand-in for a light mask) — never the
     // whole plate, or fog/streamer hitch reads as a full-frame flash.
     float3 lin = pow(saturate(disp), 2.2);
+#if LOOK_NEIGHBOUR
     float peak = smoothstep(0.35, 1.0, max(lin.r, max(lin.g, lin.b)));
     lin *= 1.0 + hdr * glow_w * peak;
+#endif
     float3 clipped = min(lin, white.xxx);
     float3 mapped = AcesFit(clipped * exposure) * norm;
     float3 mixed = lerp(min(clipped, 1.0), mapped, blend);
     float3 outc = pow(saturate(mixed), 1.0 / 2.2);
     outc = lerp(outc, StockGrade(outc), grade_amt);
-    float2 q = (i.uv - 0.5) * float2(p2.z > 1e-3 ? p2.z : 1.0, 1.0);
-    float r = length(q) / max(length(float2(p2.z > 1e-3 ? p2.z : 1.0, 1.0) * 0.5), 1e-3);
+    float aspect = p2.y > 1e-3 ? p2.y : 1.0;
+    float2 q = (i.uv - 0.5) * float2(aspect, 1.0);
+    float r = length(q) / max(length(float2(aspect, 1.0) * 0.5), 1e-3);
     outc *= 1.0 - 0.25 * vignette * smoothstep(0.5, 1.0, r);
     if (grain > 1e-3) {
+        // Output-pixel coordinates keep the grain locked to the screen's pixel grid at every resolution/viewport.
         float mid = Luma(outc);
-        outc += grain * 0.12 * (Hash12(i.uv * float2(1920, 1080)) - 0.5) * (0.3 + 2.8 * mid * (1.0 - mid));
+        outc += grain * 0.12 * (Hash12(floor(i.p.xy)) - 0.5) * (0.3 + 2.8 * mid * (1.0 - mid));
     }
     return float4(saturate(outc), 1);
+#else
+    // vivid: punch saturation + mild contrast, no ACES lift; vignette and grain belong to filmic only.
+    float3 c = saturate(disp);
+    float y = Luma(c);
+    c = lerp(y.xxx, c, 1.38);
+    c = saturate((c - 0.5) * 1.10 + 0.5);
+    c = lerp(c, StockGrade(c), 0.35);
+    return float4(saturate(c), 1);
+#endif
 }
 )";
+
+// Source for the look variant of `look`: neighbour adds the 8-tap neighbourhood (filmic always needs it for the
+// headroom gate; vivid only when scene_glow is on). Cached per variant so Pass()'s source hash stays stable.
+const std::string& PresentLookSource(app::PresentLook look, bool neighbour) {
+    static const std::string variants[2][2] = {
+        {"#define LOOK_FILMIC 0\n#define LOOK_NEIGHBOUR 0\n" + std::string(kPresentLookHlsl),
+         "#define LOOK_FILMIC 0\n#define LOOK_NEIGHBOUR 1\n" + std::string(kPresentLookHlsl)},
+        {"#define LOOK_FILMIC 1\n#define LOOK_NEIGHBOUR 0\n" + std::string(kPresentLookHlsl),
+         "#define LOOK_FILMIC 1\n#define LOOK_NEIGHBOUR 1\n" + std::string(kPresentLookHlsl)},
+    };
+    return variants[look == app::PresentLook::Filmic ? 1 : 0][neighbour ? 1 : 0];
+}
 
 float Bits(uint32_t v) {
     float f;
@@ -507,7 +535,8 @@ struct PsoKey {
 struct BlitOptions {
     bool gamma = false;       // through the gamma lookup
     bool alpha = false;       // the source's alpha, else 1
-    uint32_t taps = 1;        // n x n box filter per pixel
+    uint32_t taps_x = 1;      // box taps per output pixel along x and y (1 = single bilinear tap)
+    uint32_t taps_y = 1;
     float mul = 1;            // colour scale
     DXGI_FORMAT rtv = kBgra;  // the target's format
     bool over = false;        // premultiplied over the target, which keeps its alpha
@@ -515,7 +544,7 @@ struct BlitOptions {
 
 // Shrink's settings past the source and the size
 struct ShrinkOptions {
-    uint32_t taps = 1;
+    uint32_t taps = 0;  // 0 = box taps from the size ratio (downscale anti-aliasing); else that many per axis
     // into: a copy from an earlier call to draw over again, in state into_state
     ID3D12Resource* into = nullptr;
     D3D12_RESOURCE_STATES into_state = D3D12_RESOURCE_STATE_COPY_SOURCE;
@@ -643,7 +672,8 @@ private:
     void SetBlitTarget(D3D12_CPU_DESCRIPTOR_HANDLE rtv, uint32_t w, uint32_t h);
     void Blit(ID3D12Resource* src, DXGI_FORMAT fmt, const float uvrect[4], bool gamma, bool alpha, uint32_t taps = 1,
               float mul = 1, DXGI_FORMAT rtv = kBgra) override {
-        Blit(src, fmt, uvrect, BlitOptions{.gamma = gamma, .alpha = alpha, .taps = taps, .mul = mul, .rtv = rtv});
+        Blit(src, fmt, uvrect,
+             BlitOptions{.gamma = gamma, .alpha = alpha, .taps_x = taps, .taps_y = taps, .mul = mul, .rtv = rtv});
     }
     void Blit(ID3D12Resource* src, DXGI_FORMAT fmt, const float uvrect[4], const BlitOptions& o);
     uint32_t EnsureBlitSamplers();
@@ -742,8 +772,11 @@ private:
     void BeginTitleBgClip();
     void TitleBgSaveSample(ID3D12Resource* rb, const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& fp, uint32_t w, uint32_t h);
     bool WriteTitleBgJpeg(const std::filesystem::path& path, uint32_t w, uint32_t h, const uint8_t* bgra);
-    void BlitFrame(Target& t, uint32_t bi);
-    void BlitFrameFsr(Target& t, uint32_t bi, float vw, float vh, float vp_x, float vp_y);
+    // scales the front target into the bound destination (post_ or the backbuffer) at the centered viewport:
+    // plain Blit, or FSR1 EASU/box into the viewport-sized intermediate followed by RCAS sharpening
+    void BlitFrame(Target& t, D3D12_CPU_DESCRIPTOR_HANDLE dst_rtv, uint32_t dst_w, uint32_t dst_h);
+    bool BlitFrameFsr(Target& t, D3D12_CPU_DESCRIPTOR_HANDLE dst_rtv, uint32_t dst_w, uint32_t dst_h,
+                      present::Viewport vp, const present::ScalePlan& plan);
     bool EnsureFsrTarget(uint32_t w, uint32_t h);
     bool EnsurePostTarget(uint32_t w, uint32_t h);
     void ApplyPresentLook(uint32_t bi);
@@ -891,7 +924,8 @@ private:
     uint8_t ramp_[768] = {};
     bool ramp_dirty_ = false;
     bool gamma_ = false;
-    // FSR1 EASU intermediate (letterboxed viewport size), then RCAS onto the swap chain
+    // FSR1 intermediate at the output viewport size: EASU output (or box-downscaled front buffer), then RCAS
+    // writes the destination (post_ for a look, else the swap chain) at the centered viewport
     ComPtr<ID3D12Resource> fsr_easu_;
     D3D12_RESOURCE_STATES fsr_easu_state_ = D3D12_RESOURCE_STATE_COMMON;
     uint32_t fsr_easu_w_ = 0, fsr_easu_h_ = 0;
@@ -901,6 +935,7 @@ private:
     uint32_t post_rtv_slot_ = UINT_MAX;
     uint32_t fsr_rtv_slot_ = UINT32_MAX;
     ComPtr<ID3D12PipelineState> fsr_easu_pso_, fsr_rcas_pso_;
+    uint64_t present_plan_ = ~0ull;  // last logged present plan (path, front, viewport rect/origin, sharpness, look)
     Target* bound_rt_ = nullptr;
     Target* bound_ds_ = nullptr;
     Target* draw_rt_ = nullptr;  // the draw's targets, the bound ones go when a texture's copy is drawn
@@ -970,9 +1005,13 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
     LOGI("d3d12: %ux%u guest, %ux%u window, render scale %.3f", width, height, bb_w_, bb_h_, scale_);
     // Guest Xbox vertex programs already compile to HLSL and run on the GPU (shaders.cpp).
     // gpu_skinning keeps that path; turning it off is reserved (no CPU skinning fallback yet).
-    LOGI("d3d12: pipeline_cache=%d gpu_skinning=%d filmic=%d scene_glow=%d", app::Get().pipeline_cache ? 1 : 0,
-         app::Get().gpu_skinning ? 1 : 0, app::Get().filmic ? 1 : 0, app::Get().scene_glow ? 1 : 0);
-    if (!app::Get().gpu_skinning)
+    const app::Settings& st = app::Get();
+    LOGI("d3d12: pipeline_cache=%d gpu_skinning=%d filmic=%d scene_glow=%d present_look=%s (%s)", st.pipeline_cache ? 1 : 0,
+         st.gpu_skinning ? 1 : 0, st.filmic ? 1 : 0, st.scene_glow ? 1 : 0, st.present_look.c_str(),
+         app::PresentLookName(app::ResolvePresentLook(st.present_look, st.filmic)));
+    LOGI("d3d12: present: upscaler=%s quality=%s fsr=%u sharpness=%u render_percent=%u", st.upscaler.c_str(),
+         st.upscale_quality.c_str(), st.fsr, st.sharpness, st.render_percent);
+    if (!st.gpu_skinning)
         LOGW("d3d12: gpu_skinning=0 ignored — host has no CPU vertex-program fallback; GPU VP stays on");
     return true;
 }
@@ -1566,8 +1605,11 @@ void D3D12Backend::Blit(ID3D12Resource* src, DXGI_FORMAT fmt, const float uvrect
     dev_->CreateShaderResourceView(lut_.Get(), &sv, Cpu(srv_heap_.Get(), slot + 1, srv_inc_));
     uint32_t si = EnsureBlitSamplers();
     Alloc cb = Upload(256, 256);
-    float c[8] = {uvrect[0], uvrect[1], uvrect[2], uvrect[3],
-                  o.gamma ? 1.0f : 0.0f, o.alpha ? 1.0f : 0.0f, float(o.taps), o.mul};
+    std::memset(cb.cpu, 0, 256);
+    // uvrect, opts (gamma, alpha, taps_x, mul), extra (taps_y, 0, 0, 0)
+    float c[12] = {uvrect[0], uvrect[1], uvrect[2], uvrect[3],
+                   o.gamma ? 1.0f : 0.0f, o.alpha ? 1.0f : 0.0f, float(o.taps_x), o.mul,
+                   float(o.taps_y), 0, 0, 0};
     std::memcpy(cb.cpu, c, sizeof(c));
     DrawFullScreen(EnsureBlitPipeline(o.rtv, o.over), cb.gpu, slot, si);
 }
@@ -3403,9 +3445,6 @@ DrawnRect ReadDrawnRect(uint32_t src_rects, uint32_t dst_points, uint32_t i) {
 // a guest coordinate read as unsigned, times the host scale
 UINT ScaleUnsigned(int32_t v, float sc) { return UINT(uint32_t(v) * sc); }
 
-// a drawn copy's taps round down a ratio a hair over a whole number
-constexpr float kTapsSlack = 1e-3f;
-
 // one Blit per rect: for formats that differ
 void D3D12Backend::CopyByDraw(const Target& src_t, ID3D12Resource* src_res, D3D12_RESOURCE_STATES& src_state,
                               Target& dst_t, const CopyList& l) {
@@ -3433,9 +3472,10 @@ void D3D12Backend::CopyByDraw(const Target& src_t, ID3D12Resource* src_res, D3D1
         cl_->RSSetScissorRects(1, &scissor);
         binds_ = {};
         float uv[4] = {r.x0 / src_t.gw, r.y0 / src_t.gh, (r.x1 - r.x0) / src_t.gw, (r.y1 - r.y0) / src_t.gh};
-        uint32_t taps = uint32_t(std::ceil(std::max(src_scale / dst_scale, 1.0f) - kTapsSlack));
+        uint32_t taps = uint32_t(std::ceil(std::max(src_scale / dst_scale, 1.0f) - present::kTapsSlack));
+        taps = std::clamp<uint32_t>(taps, 1, present::kMaxBlitTaps);
         float mul = 1 / dst_t.range;
-        BlitOptions o{.alpha = true, .taps = taps, .mul = mul, .rtv = dst_t.fmt};
+        BlitOptions o{.alpha = true, .taps_x = taps, .taps_y = taps, .mul = mul, .rtv = dst_t.fmt};
         Blit(src_res, src_t.fmt, uv, o);
     }
     dst_t.drawn = true;
@@ -3659,7 +3699,7 @@ bool D3D12Backend::EnsureFsrTarget(uint32_t w, uint32_t h) {
     D3D12_CLEAR_VALUE clear{kBgra, {0, 0, 0, 1}};
     if (FAILED(dev_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_RENDER_TARGET,
                                               &clear, IID_PPV_ARGS(&fsr_easu_)))) {
-        LOGE("d3d12: FSR EASU target create failed");
+        LOGE("d3d12: FSR intermediate target create failed");
         return false;
     }
     fsr_easu_state_ = D3D12_RESOURCE_STATE_RENDER_TARGET;
@@ -3711,6 +3751,9 @@ bool D3D12Backend::EnsurePostTarget(uint32_t w, uint32_t h) {
 void D3D12Backend::ApplyPresentLook(uint32_t bi) {
     const app::Settings& s = app::Get();
     if (!post_) return;
+    const app::PresentLook look = app::ResolvePresentLook(s.present_look, s.filmic);
+    if (look == app::PresentLook::Off) return;  // DrawFrame never calls the look pass for "off"
+    const bool filmic = look == app::PresentLook::Filmic;
     Transition(post_.Get(), post_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     D3D12_CPU_DESCRIPTOR_HANDLE bb = Cpu(rtv_heap_.Get(), kRtvCount + bi, rtv_inc_);
 
@@ -3735,113 +3778,146 @@ void D3D12Backend::ApplyPresentLook(uint32_t bi) {
         norm = 1.f / aces1(white * exposure);
     }
 
+    // p0 = exposure, white, blend, norm; p1 = hdr, grade_amt, vignette, grain (filmic only); p2.x = warm glow
+    // strength (0 unless scene_glow), p2.y = output aspect. The compiled variant drops the 8-tap neighbourhood
+    // when it is not needed (vivid without scene_glow) and drops the other look's code entirely.
+    const bool neighbour = present::LookNeedsNeighbourhood(look, s.scene_glow);
     float p[12] = {};
     p[0] = exposure;
     p[1] = white;
-    p[2] = s.filmic ? blend : 0.f;
+    p[2] = filmic ? blend : 0.f;
     p[3] = norm;
-    p[4] = s.filmic ? hdr : 0.f;
-    p[5] = s.filmic ? grade_amt : 0.f;
-    p[6] = s.filmic ? float(std::min(s.filmic_vignette, 100u)) / 100.f : 0.f;
-    p[7] = s.filmic ? float(std::min(s.filmic_grain, 100u)) / 100.f : 0.f;
-    // 1 = filmic grade, 2 = glow, 4 = vivid (filmic off — more saturated, no ACES).
-    uint32_t flags = (s.filmic ? 1u : 4u) | (s.scene_glow ? 2u : 0u);
-    p[8] = float(flags);
-    p[9] = float(std::min(s.scene_glow_strength, 100u)) / 100.f * 0.30f;
-    p[10] = bb_h_ > 0 ? float(bb_w_) / float(bb_h_) : 1.f;
+    p[4] = filmic ? hdr : 0.f;
+    p[5] = filmic ? grade_amt : 0.f;
+    p[6] = filmic ? float(std::min(s.filmic_vignette, 100u)) / 100.f : 0.f;
+    p[7] = filmic ? float(std::min(s.filmic_grain, 100u)) / 100.f : 0.f;
+    p[8] = s.scene_glow ? float(std::min(s.scene_glow_strength, 100u)) / 100.f * 0.30f : 0.f;
+    p[9] = bb_h_ > 0 ? float(bb_w_) / float(bb_h_) : 1.f;
     ID3D12Resource* src[3] = {post_.Get(), nullptr, nullptr};
     DXGI_FORMAT fmt[3] = {kBgra, kBgra, kBgra};
-    Pass(kPresentLookHlsl, "psmain", kBgra, bb, bb_w_, bb_h_, src, fmt, p, -1.f);
+    const std::string& hlsl = PresentLookSource(look, neighbour);
+    Pass(hlsl.c_str(), "psmain", kBgra, bb, bb_w_, bb_h_, src, fmt, p, -1.f);
 }
 
-void D3D12Backend::BlitFrameFsr(Target& t, uint32_t bi, float vw, float vh, float vp_x, float vp_y) {
-    uint32_t ow = std::max(1u, uint32_t(vw + 0.5f));
-    uint32_t oh = std::max(1u, uint32_t(vh + 0.5f));
-    ID3D12PipelineState* easu = EnsureFsrPipeline(L"easu.hlsl", "psmain");
+// FSR1 chain: scale the front target into the viewport-sized intermediate (EASU when plan.easu, else a Blit box
+// filter with plan's taps), then RCAS -> dst_rtv at the centered viewport (vp). Returns false before touching any
+// target or viewport when a shader or the intermediate cannot be made, so the caller falls back to the plain Blit.
+bool D3D12Backend::BlitFrameFsr(Target& t, D3D12_CPU_DESCRIPTOR_HANDLE dst_rtv, uint32_t dst_w, uint32_t dst_h,
+                                present::Viewport vp, const present::ScalePlan& plan) {
+    ID3D12PipelineState* easu = plan.easu ? EnsureFsrPipeline(L"easu.hlsl", "psmain") : nullptr;
     ID3D12PipelineState* rcas = EnsureFsrPipeline(L"rcas.hlsl", "psmain");
-    if (!easu || !rcas || !EnsureFsrTarget(ow, oh)) {
-        float uv[4] = {0, 0, 1, 1};
-        Blit(t.res.Get(), t.fmt, uv, {.gamma = gamma_});
-        return;
-    }
-    Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    if ((plan.easu && !easu) || !rcas || !EnsureFsrTarget(vp.w, vp.h)) return false;
+
     Transition(fsr_easu_.Get(), fsr_easu_state_, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    D3D12_CPU_DESCRIPTOR_HANDLE fh = Cpu(rtv_heap_.Get(), fsr_rtv_slot_, rtv_inc_);
+    SetBlitTarget(fh, vp.w, vp.h);
 
-    D3D12_CPU_DESCRIPTOR_HANDLE fsr_rtv = Cpu(rtv_heap_.Get(), fsr_rtv_slot_, rtv_inc_);
-    cl_->OMSetRenderTargets(1, &fsr_rtv, FALSE, nullptr);
-    D3D12_VIEWPORT fsr_vp{0, 0, float(ow), float(oh), 0, 1};
-    D3D12_RECT fsr_sc{0, 0, LONG(ow), LONG(oh)};
-    cl_->RSSetViewports(1, &fsr_vp);
-    cl_->RSSetScissorRects(1, &fsr_sc);
-
-    uint32_t con0[4], con1[4], con2[4], con3[4];
-    fsr1::EasuCon(con0, con1, con2, con3, float(t.w), float(t.h), float(t.w), float(t.h), float(ow), float(oh));
-    Alloc cb = Upload(256, 256);
-    std::memcpy(cb.cpu, con0, 16);
-    std::memcpy(cb.cpu + 16, con1, 16);
-    std::memcpy(cb.cpu + 32, con2, 16);
-    std::memcpy(cb.cpu + 48, con3, 16);
-
-    uint32_t slot = AllocSrvSlots(2);
     D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
-    sv.Format = t.fmt;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.Texture2D.MipLevels = 1;
-    dev_->CreateShaderResourceView(t.res.Get(), &sv, Cpu(srv_heap_.Get(), slot, srv_inc_));
-    sv.Format = kBgra;
-    dev_->CreateShaderResourceView(lut_.Get(), &sv, Cpu(srv_heap_.Get(), slot + 1, srv_inc_));
-    DrawFullScreen(easu, cb.gpu, slot, EnsureBlitSamplers());
+    if (plan.easu) {
+        // EASU maps the whole front target (t.w x t.h) onto the viewport-sized intermediate (vp.w x vp.h). The
+        // separate input/output extents per axis handle the 16:9 anamorphic horizontal stretch (1.333x at 100%)
+        // and exact 4:3 scaling alike.
+        uint32_t con0[4], con1[4], con2[4], con3[4];
+        fsr1::EasuCon(con0, con1, con2, con3, float(t.w), float(t.h), float(t.w), float(t.h), float(vp.w),
+                      float(vp.h));
+        Alloc cb = Upload(256, 256);
+        std::memset(cb.cpu, 0, 256);
+        std::memcpy(cb.cpu, con0, 16);
+        std::memcpy(cb.cpu + 16, con1, 16);
+        std::memcpy(cb.cpu + 32, con2, 16);
+        std::memcpy(cb.cpu + 48, con3, 16);
+        uint32_t slot = AllocSrvSlots(2);
+        sv.Format = t.fmt;
+        dev_->CreateShaderResourceView(t.res.Get(), &sv, Cpu(srv_heap_.Get(), slot, srv_inc_));
+        sv.Format = kBgra;
+        dev_->CreateShaderResourceView(lut_.Get(), &sv, Cpu(srv_heap_.Get(), slot + 1, srv_inc_));
+        DrawFullScreen(easu, cb.gpu, slot, EnsureBlitSamplers());
+    } else {
+        // Downscale, mixed-axis or 1:1 into the intermediate: per-axis box taps anti-alias a larger front; a 1:1
+        // copy uses one tap. The gamma lookup stays at the end of the chain (RCAS), never before scaling.
+        float uv[4] = {0, 0, 1, 1};
+        BlitOptions o;
+        o.gamma = false;
+        o.taps_x = plan.taps_x;
+        o.taps_y = plan.taps_y;
+        o.rtv = kBgra;
+        Blit(t.res.Get(), t.fmt, uv, o);
+    }
 
+    // RCAS reads the intermediate's texels (local to the viewport) and writes dst at the centered viewport;
+    // anything outside the viewport (letter/pillarbox) keeps the destination's cleared black.
     Transition(fsr_easu_.Get(), fsr_easu_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    D3D12_CPU_DESCRIPTOR_HANDLE bb = Cpu(rtv_heap_.Get(), kRtvCount + bi, rtv_inc_);
-    cl_->OMSetRenderTargets(1, &bb, FALSE, nullptr);
-    D3D12_VIEWPORT vp{vp_x, vp_y, vw, vh, 0, 1};
-    D3D12_RECT scissor{0, 0, LONG(bb_w_), LONG(bb_h_)};
-    cl_->RSSetViewports(1, &vp);
-    cl_->RSSetScissorRects(1, &scissor);
+    SetBlitTarget(dst_rtv, dst_w, dst_h);
+    D3D12_VIEWPORT out_vp{float(vp.x), float(vp.y), float(vp.w), float(vp.h), 0, 1};
+    D3D12_RECT out_sc{0, 0, LONG(dst_w), LONG(dst_h)};
+    cl_->RSSetViewports(1, &out_vp);
+    cl_->RSSetScissorRects(1, &out_sc);
+    binds_ = {};
 
     uint32_t rcon[4];
-    // settings.toml sharpness 0–100 → RCAS stops (0 = max sharp); default 20 ≈ AMD sample 0.2
-    float rcas_stops = float(std::min(app::Get().sharpness, 100u)) / 100.f;
+    // settings.toml sharpness 0–100 → RCAS stops (value/100): 0 = sharpest, 20 = AMD's 0.2-stop reference.
+    const float rcas_stops = float(std::min(app::Get().sharpness, 100u)) / 100.f;
     fsr1::RcasCon(rcon, rcas_stops);
     Alloc rcb = Upload(256, 256);
+    std::memset(rcb.cpu, 0, 256);
     std::memcpy(rcb.cpu, rcon, 16);
-    float opts[4] = {gamma_ ? 1.0f : 0.0f, 0, 0, 0};
+    float opts[4] = {gamma_ ? 1.0f : 0.0f, float(vp.x), float(vp.y), 0};  // x: gamma LUT, yz: viewport origin
     std::memcpy(rcb.cpu + 16, opts, 16);
+    uint32_t srcsize[4] = {vp.w, vp.h, 0, 0};
+    std::memcpy(rcb.cpu + 32, srcsize, 16);
 
     uint32_t rslot = AllocSrvSlots(2);
     sv.Format = kBgra;
     dev_->CreateShaderResourceView(fsr_easu_.Get(), &sv, Cpu(srv_heap_.Get(), rslot, srv_inc_));
     dev_->CreateShaderResourceView(lut_.Get(), &sv, Cpu(srv_heap_.Get(), rslot + 1, srv_inc_));
     DrawFullScreen(rcas, rcb.gpu, rslot, EnsureBlitSamplers());
+    return true;
 }
 
-void D3D12Backend::BlitFrame(Target& t, uint32_t bi) {
-    // 16:9 when the console reports a widescreen display, else 4:3
-    bool wide = app::Widescreen();
-    float aspect = wide ? 16.0f / 9.0f : 4.0f / 3.0f;
-    float w = float(bb_w_);
-    float h = float(bb_h_);
-    float vw = std::min(w, h * aspect);
-    float vh = vw / aspect;
-    float vp_x = (w - vw) / 2, vp_y = (h - vh) / 2;
-    float uv[4] = {0, 0, 1, 1};
-    D3D12_VIEWPORT vp{vp_x, vp_y, vw, vh, 0, 1};
-    D3D12_RECT scissor{0, 0, LONG(bb_w_), LONG(bb_h_)};
-    cl_->RSSetViewports(1, &vp);
+void D3D12Backend::BlitFrame(Target& t, D3D12_CPU_DESCRIPTOR_HANDLE dst_rtv, uint32_t dst_w, uint32_t dst_h) {
+    // 16:9 when the console reports a widescreen display, else 4:3; centered viewport in whole pixels
+    const present::Viewport vp = present::FitViewport(dst_w, dst_h, app::Widescreen());
+    const app::Settings& s = app::Get();
+    const present::ScalePlan plan = present::PlanScale(t.w, t.h, vp.w, vp.h, s.fsr != 0);
+    const app::PresentLook look = app::ResolvePresentLook(s.present_look, s.filmic);
+    const uint32_t stops = std::min(s.sharpness, 100u);
+    // Report the active present path once per plan change (Report level: visible in release logs too). The key
+    // includes the front size and viewport origin so F6 restores and window resizes re-log the new plan.
+    const uint32_t key_parts[13] = {plan.fsr ? 1u : 0u, plan.easu ? 1u : 0u, plan.taps_x, plan.taps_y,
+                                    vp.x, vp.y, vp.w, vp.h, t.w, t.h, s.fsr, stops, uint32_t(look) + 1u};
+    const uint64_t key = Hash(key_parts, sizeof(key_parts));
+    if (key != present_plan_) {
+        present_plan_ = key;
+        if (plan.fsr && plan.easu)
+            LOGR("d3d12: present path: FSR1 EASU + RCAS -> %ux%u viewport at %u,%u (front %ux%u), sharpness %u "
+                 "(RCAS %.2f stops), quality %u, look %s",
+                 vp.w, vp.h, vp.x, vp.y, t.w, t.h, stops, float(stops) / 100.f, s.fsr, app::PresentLookName(look));
+        else if (plan.fsr)
+            LOGR("d3d12: present path: FSR1 box + RCAS -> %ux%u viewport at %u,%u (front %ux%u), box taps %ux%u, "
+                 "sharpness %u (RCAS %.2f stops), quality %u, look %s",
+                 vp.w, vp.h, vp.x, vp.y, t.w, t.h, plan.taps_x, plan.taps_y, stops, float(stops) / 100.f, s.fsr,
+                 app::PresentLookName(look));
+        else
+            LOGR("d3d12: present path: Blit box taps %ux%u -> %ux%u viewport at %u,%u (front %ux%u), look %s",
+                 plan.taps_x, plan.taps_y, vp.w, vp.h, vp.x, vp.y, t.w, t.h, app::PresentLookName(look));
+    }
+    D3D12_VIEWPORT v{float(vp.x), float(vp.y), float(vp.w), float(vp.h), 0, 1};
+    D3D12_RECT scissor{0, 0, LONG(dst_w), LONG(dst_h)};
+    cl_->RSSetViewports(1, &v);
     cl_->RSSetScissorRects(1, &scissor);
     binds_ = {};
     Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    uint32_t fsr = app::Get().fsr;
-    bool upscale = float(t.w) + 0.5f < vw || float(t.h) + 0.5f < vh;
-    // Present-look always runs (filmic or vivid); FSR's final bind targets the swapchain — skip when look is on.
-    bool look = true;
-    if (fsr && upscale && !look) {
-        BlitFrameFsr(t, bi, vw, vh, vp_x, vp_y);
-        return;
-    }
-    Blit(t.res.Get(), t.fmt, uv, {.gamma = gamma_});
+    if (plan.fsr && BlitFrameFsr(t, dst_rtv, dst_w, dst_h, vp, plan)) return;
+    float uv[4] = {0, 0, 1, 1};
+    BlitOptions o;
+    o.gamma = gamma_;
+    o.taps_x = plan.taps_x;
+    o.taps_y = plan.taps_y;
+    Blit(t.res.Get(), t.fmt, uv, o);
 }
 
 void D3D12Backend::RenderUi() {
@@ -3863,22 +3939,23 @@ void D3D12Backend::DrawFrame(Target* t, uint32_t bi) {
     float black[4] = {0, 0, 0, 1};
     cl_->ClearRenderTargetView(rh, black, 0, nullptr);
     const app::Settings& st = app::Get();
-    (void)st;
-    // Always grade: filmic path or vivid (higher sat) when filmic is off.
-    bool look = true;
-    if (look && t && EnsurePostTarget(bb_w_, bb_h_)) {
+    const app::PresentLook look = app::ResolvePresentLook(st.present_look, st.filmic);
+    // vivid/filmic scale into post_ (with FSR when enabled) at output size, then grade onto the backbuffer.
+    // off is a true passthrough: scaling/FSR goes straight to the backbuffer and no look pass runs.
+    if (look != app::PresentLook::Off && t && EnsurePostTarget(bb_w_, bb_h_)) {
         Transition(post_.Get(), post_state_, D3D12_RESOURCE_STATE_RENDER_TARGET);
         D3D12_CPU_DESCRIPTOR_HANDLE ph = Cpu(rtv_heap_.Get(), post_rtv_slot_, rtv_inc_);
         cl_->ClearRenderTargetView(ph, black, 0, nullptr);
         cl_->OMSetRenderTargets(1, &ph, FALSE, nullptr);
         bound_rt_ = bound_ds_ = nullptr;
-        BlitFrame(*t, bi);
+        BlitFrame(*t, ph, bb_w_, bb_h_);
         cl_->OMSetRenderTargets(1, &rh, FALSE, nullptr);
+        bound_rt_ = bound_ds_ = nullptr;
         ApplyPresentLook(bi);
     } else {
         cl_->OMSetRenderTargets(1, &rh, FALSE, nullptr);
         bound_rt_ = bound_ds_ = nullptr;
-        if (t) BlitFrame(*t, bi);
+        if (t) BlitFrame(*t, rh, bb_w_, bb_h_);
     }
     RenderUi();
     Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_PRESENT);
@@ -3987,7 +4064,8 @@ void D3D12Backend::Present(const Surface& front) {
     Target* t = EnsureTarget(front, false);
     if (t && LatchCpuWrite(*t)) UploadTarget(*t, front);
     if (t) Resolve(*t);
-    // Store guest gamma for GetGammaRamp only — never apply on present (hitchy ramp = flash).
+    // Guest gamma ramp is intentionally unwired on output: the title rewrites it often (and on hitch), which
+    // read as a full-frame brightness flicker. It stays stored for GetGammaRamp only (see xdk/d3d8.cpp).
     ramp_dirty_ = false;
     gamma_ = false;
 
@@ -4379,8 +4457,21 @@ ComPtr<ID3D12Resource> D3D12Backend::Shrink(ID3D12Resource* src, D3D12_RESOURCE_
     dev_->CreateRenderTargetView(down.Get(), nullptr, rh);
     Transition(src, st, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     SetBlitTarget(rh, w, h);
+    // Readback/capture from a scaled host target: box taps from the size ratio anti-alias the shrink (the same
+    // rule as the present path), instead of a single bilinear tap. A 1:1 copy stays one tap.
+    uint32_t tx = o.taps, ty = o.taps;
+    if (!tx) {
+        const D3D12_RESOURCE_DESC sd = src->GetDesc();
+        tx = present::TapsFor(uint32_t(sd.Width), w);
+        ty = present::TapsFor(uint32_t(sd.Height), h);
+    }
     float uv[4] = {0, 0, 1, 1};
-    Blit(src, fmt, uv, {.alpha = true, .taps = o.taps, .mul = o.mul});
+    BlitOptions bo;
+    bo.alpha = true;
+    bo.taps_x = tx;
+    bo.taps_y = ty;
+    bo.mul = o.mul;
+    Blit(src, fmt, uv, bo);
     Transition(down.Get(), down_state, D3D12_RESOURCE_STATE_COPY_SOURCE);
     return down;
 }

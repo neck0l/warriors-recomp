@@ -15,26 +15,75 @@ struct Pad;
 namespace app {
 
 enum class DisplayMode : uint32_t { Fullscreen, Borderless, Windowed };
+
+// Present look selected for the final output pass (present_look setting).
+enum class PresentLook : uint32_t { Off, Vivid, Filmic };
+
+// present_look: "auto" follows the legacy `filmic` flag (filmic=true → Filmic, false → Vivid), so existing
+// configs keep the look they had; "off" bypasses grade, glow, vignette and grain; "vivid"/"filmic" select
+// that look directly. Anything else resolves like auto.
+inline PresentLook ResolvePresentLook(const std::string& mode, bool filmic) {
+    if (mode == "off") return PresentLook::Off;
+    if (mode == "vivid") return PresentLook::Vivid;
+    if (mode == "filmic") return PresentLook::Filmic;
+    return filmic ? PresentLook::Filmic : PresentLook::Vivid;
+}
+
+inline const char* PresentLookName(PresentLook look) {
+    switch (look) {
+        case PresentLook::Off: return "off";
+        case PresentLook::Vivid: return "vivid";
+        case PresentLook::Filmic: return "filmic";
+    }
+    return "vivid";
+}
+
+// Lowercases and normalizes separators; true when mode names a supported present_look value.
+inline bool NormalizePresentLook(std::string& mode) {
+    std::string k;
+    k.reserve(mode.size());
+    for (char c : mode) {
+        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+        if (c == ' ' || c == '-') c = '_';
+        k.push_back(c);
+    }
+    if (k == "auto" || k == "off" || k == "vivid" || k == "filmic") {
+        mode = k;
+        return true;
+    }
+    return false;
+}
+
 inline constexpr uint32_t kFpsCapRefresh = 1;  // fps_cap: the monitor's refresh rate
 
 struct Settings {
     DisplayMode display_mode = DisplayMode::Borderless;
     uint32_t width = 0, height = 0;  // 0 is the desktop mode
-    uint32_t render_percent = 100;   // of the output height
+    // Render height as a percentage of the output height (10–400). Every guest target is scaled by
+    // output_height × render_percent/100 ÷ 480, so the guest 4:3 frame stays supersampled. When the config omits
+    // render_percent and FSR is on, the upscale_quality preset picks it (77/67/59/50); render_percent_explicit
+    // records whether the file set the key so Save() keeps an auto-derived value implicit and still following
+    // upscale_quality after a reload.
+    uint32_t render_percent = 100;
+    bool render_percent_explicit = false;
     // EUR PAL content is 50 Hz. Default 50 — 60 makes the whole game ~20% fast (VBlank/logic).
     // 0 = unlimited (also accelerates), kFpsCapRefresh = monitor Hz.
     uint32_t fps_cap = 50;
     bool vsync = true;
-    // FSR 1.0 present upscale: 0 off, 1 ultra quality, 2 quality, 3 balanced, 4 performance.
-    // When on, BlitFrame uses EASU+RCAS instead of bilinear (pair with render_percent < 100).
-    // Derived from upscaler + upscale_quality, or legacy `fsr` key.
+    // FSR 1.0 present upscaler: 0 off, 1 ultra_quality, 2 quality, 3 balanced, 4 performance.
+    // Derived from upscaler + upscale_quality, or the legacy `fsr` key. When on, the present path runs RCAS using
+    // `sharpness` over FSR1 EASU for pure upscale, else over a per-axis box (1x1 at 1:1 / mixed-axis) into the
+    // viewport-sized intermediate; when off, present uses bilinear/per-axis box scaling only.
     uint32_t fsr = 0;
-    // Optional present / upscaler keys written by the launcher.
-    std::string upscaler = "off";          // off | fsr | dlss | xess
-    std::string upscale_quality = "quality";  // native | quality | balanced | performance | ultra_performance | …
-    std::string frame_generation = "off";  // off | fsr | dlss — host support TBD
-    std::string dlss_preset = "default";
-    uint32_t sharpness = 20;               // 0–100 → RCAS stops (value/100)
+    // Present / upscaler keys (also written by the launcher).
+    std::string upscaler = "off";            // off | fsr/fsr1 | dlss/xess (fall back to FSR 1.0 with a log)
+    std::string upscale_quality = "quality";  // native/dlaa/off (FSR off) | ultra_quality | quality | balanced | performance
+    std::string frame_generation = "off";    // off | fsr | dlss — host support TBD (parsed and logged only)
+    std::string dlss_preset = "default";     // reserved: DLSS is not built into this host (parsed/saved only)
+    // RCAS sharpness when FSR is on: 0–100 maps directly to RCAS stops (value/100). 0 = sharpest, 20 = AMD's
+    // reference 0.2 stops, 100 = 1.0 stop (soft). Has no effect with upscaler = off.
+    uint32_t sharpness = 20;
+    // Reserved: F10 toggles perf_overlay and saves it, but this host draws no perf overlay window.
     uint32_t perf_overlay = 0;
     uint32_t perf_overlay_scale = 0;
     bool keyboard_controls = true;
@@ -48,20 +97,21 @@ struct Settings {
     bool dump_textures = false;      // each texture once into textures\dumps\ beside the exe
     uint32_t texture_dump_format = 0;  // 0 PNG, 1 DDS
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
-    // Present look (opt-in; OFF = identical blit path). Strength/grain/vignette 0–100.
-    bool filmic = false;
-    uint32_t filmic_strength = 50;
-    uint32_t filmic_grain = 0;
-    uint32_t filmic_vignette = 35;
-    std::string filmic_lut;  // optional user .cube beside exe; empty = built-in grade only
-    // Soft bloom from bright pixels only (not SoftLight). Opt-in.
+    // Final output look (applied after scaling/FSR, before the ImGui overlay). "auto" follows the legacy `filmic`
+    // flag below; "off" is a true passthrough of the scaled frame (no grade, glow, vignette or grain).
+    std::string present_look = "auto";  // auto | off | vivid | filmic
+    bool filmic = false;                // legacy selector used when present_look = "auto": true = filmic, false = vivid
+    uint32_t filmic_strength = 50;      // filmic only, 0–100
+    uint32_t filmic_grain = 0;          // filmic only, 0–100 (pixel-locked grain)
+    uint32_t filmic_vignette = 35;      // filmic only, 0–100
+    // Soft bloom from bright pixels only (not SoftLight). Opt-in; works with vivid and filmic (not with look off).
     bool scene_glow = false;
     uint32_t scene_glow_strength = 40;
     // Mixer rate conversion: linear (baseline) | hq (Hermite).
     std::string audio_resampler = "linear";
     // Persist D3DCompile blobs under shader_cache\ (visuals unchanged).
     bool pipeline_cache = true;
-    // Guest Xbox VP already compile to HLSL on GPU; flag reserved / logged.
+    // Guest Xbox VP already compile to HLSL on GPU; flag reserved / logged (false is ignored with a warning).
     bool gpu_skinning = true;
 };
 

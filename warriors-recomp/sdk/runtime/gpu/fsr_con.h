@@ -54,14 +54,4 @@ inline uint32_t QualityRenderPercent(uint32_t quality) {
     }
 }
 
-inline float QualitySharpness(uint32_t quality) {
-    switch (quality) {
-        case 4: return 0.2f;
-        case 3: return 0.2f;
-        case 2: return 0.2f;
-        case 1: return 0.2f;
-        default: return 0.2f;
-    }
-}
-
 }  // namespace fsr1

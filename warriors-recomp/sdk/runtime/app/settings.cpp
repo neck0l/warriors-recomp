@@ -17,6 +17,7 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "gpu/fsr_con.h"
 
 namespace app {
 
@@ -46,7 +47,14 @@ void Load() {
         if (mode == kModes[i]) s.display_mode = DisplayMode(i);
     s.width = t["width"].value_or(s.width);
     s.height = t["height"].value_or(s.height);
-    s.render_percent = t["render_percent"].value_or(s.render_percent);
+    // Explicit render_percent always wins; without the key the FSR quality preset picks it below. Keep the
+    // auto/explicit distinction on the live settings so Save() leaves a derived value implicit.
+    const bool explicit_render_percent = t.contains("render_percent");
+    s.render_percent_explicit = explicit_render_percent;
+    const uint32_t requested_percent = t["render_percent"].value_or(s.render_percent);
+    s.render_percent = std::clamp(requested_percent, 10u, 400u);
+    if (s.render_percent != requested_percent)
+        LOGR("settings: render_percent=%u clamped to %u (valid 10-400)", requested_percent, s.render_percent);
     s.fps_cap = t["fps_cap"].value_or(s.fps_cap);
     // 0 = uncapped, 1 = monitor refresh, else clamp to a sane cap (dt hooks keep PAL speed).
     if (s.fps_cap > 240 && s.fps_cap != kFpsCapRefresh) s.fps_cap = 240;
@@ -74,7 +82,19 @@ void Load() {
     s.filmic_strength = std::min(t["filmic_strength"].value_or(s.filmic_strength), 100u);
     s.filmic_grain = std::min(t["filmic_grain"].value_or(s.filmic_grain), 100u);
     s.filmic_vignette = std::min(t["filmic_vignette"].value_or(s.filmic_vignette), 100u);
-    s.filmic_lut = t["filmic_lut"].value_or(s.filmic_lut);
+    if (t.contains("present_look")) {
+        std::string mode = t["present_look"].value_or(std::string());
+        if (NormalizePresentLook(mode)) {
+            s.present_look = mode;
+        } else {
+            LOGR("settings: present_look='%s' is not one of auto|off|vivid|filmic - using auto", mode.c_str());
+            s.present_look = "auto";
+        }
+    }
+    // filmic_lut is not a setting of this host: there is no .cube LUT stage. Old configs keep loading; a
+    // non-empty value is reported instead of being silently ignored.
+    if (std::string lut = t["filmic_lut"].value_or(std::string()); !lut.empty())
+        LOGR("settings: filmic_lut='%s' is not supported by this host (no .cube LUT stage) - ignored", lut.c_str());
     s.scene_glow = t["scene_glow"].value_or(s.scene_glow);
     s.scene_glow_strength = std::min(t["scene_glow_strength"].value_or(s.scene_glow_strength), 100u);
     s.audio_resampler = t["audio_resampler"].value_or(s.audio_resampler);
@@ -126,12 +146,22 @@ void Load() {
             LOGR("settings: frame_generation='%s' is not available in this host yet",
                  s.frame_generation.c_str());
         }
+        // FSR quality picks the render height only when the config leaves render_percent unset; an explicit
+        // render_percent is never overridden. upscaler off / quality native leaves fsr = 0 and percent alone.
+        if (s.fsr != 0 && !explicit_render_percent) s.render_percent = fsr1::QualityRenderPercent(s.fsr);
     }
     for (const Option& o : kGame.options) {
         if (o.flag) *o.flag = t[o.key].value_or(*o.flag);
         else *o.value = t[o.key].value_or(*o.value);
     }
     if (kGame.load) kGame.load(&t);
+    {
+        const PresentLook look = ResolvePresentLook(s.present_look, s.filmic);
+        LOGR("settings: present look=%s (present_look=%s, filmic=%d) — upscaler=%s quality=%s fsr=%u sharpness=%u "
+             "render_percent=%u",
+             PresentLookName(look), s.present_look.c_str(), s.filmic ? 1 : 0, s.upscaler.c_str(),
+             s.upscale_quality.c_str(), s.fsr, s.sharpness, s.render_percent);
+    }
 }
 
 namespace {
@@ -163,16 +193,19 @@ toml::table Table() {
                   {"dump_textures", s.dump_textures},
                   {"texture_dump_format", int64_t(s.texture_dump_format)},
                   {"join_ip", s.join_ip},
+                  {"present_look", s.present_look},
                   {"filmic", s.filmic},
                   {"filmic_strength", int64_t(s.filmic_strength)},
                   {"filmic_grain", int64_t(s.filmic_grain)},
                   {"filmic_vignette", int64_t(s.filmic_vignette)},
-                  {"filmic_lut", s.filmic_lut},
                   {"scene_glow", s.scene_glow},
                   {"scene_glow_strength", int64_t(s.scene_glow_strength)},
                   {"audio_resampler", s.audio_resampler},
                   {"pipeline_cache", s.pipeline_cache},
                   {"gpu_skinning", s.gpu_skinning}};
+    // An auto-derived render_percent is left out of the saved file so it keeps following upscale_quality after a
+    // Save(); only an explicit config key is written back.
+    if (!s.render_percent_explicit) t.erase("render_percent");
     for (const Option& o : kGame.options) {
         if (o.flag) t.insert(o.key, *o.flag);
         else t.insert(o.key, int64_t(*o.value));
