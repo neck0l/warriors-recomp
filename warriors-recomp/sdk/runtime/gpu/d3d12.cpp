@@ -935,7 +935,7 @@ private:
     uint32_t post_rtv_slot_ = UINT_MAX;
     uint32_t fsr_rtv_slot_ = UINT32_MAX;
     ComPtr<ID3D12PipelineState> fsr_easu_pso_, fsr_rcas_pso_;
-    uint64_t present_plan_ = ~0ull;  // last logged present plan (path, viewport, target, sharpness)
+    uint64_t present_plan_ = ~0ull;  // last logged present plan (path, front, viewport rect/origin, sharpness, look)
     Target* bound_rt_ = nullptr;
     Target* bound_ds_ = nullptr;
     Target* draw_rt_ = nullptr;  // the draw's targets, the bound ones go when a texture's copy is drawn
@@ -3445,9 +3445,6 @@ DrawnRect ReadDrawnRect(uint32_t src_rects, uint32_t dst_points, uint32_t i) {
 // a guest coordinate read as unsigned, times the host scale
 UINT ScaleUnsigned(int32_t v, float sc) { return UINT(uint32_t(v) * sc); }
 
-// a drawn copy's taps round down a ratio a hair over a whole number
-constexpr float kTapsSlack = 1e-3f;
-
 // one Blit per rect: for formats that differ
 void D3D12Backend::CopyByDraw(const Target& src_t, ID3D12Resource* src_res, D3D12_RESOURCE_STATES& src_state,
                               Target& dst_t, const CopyList& l) {
@@ -3475,7 +3472,7 @@ void D3D12Backend::CopyByDraw(const Target& src_t, ID3D12Resource* src_res, D3D1
         cl_->RSSetScissorRects(1, &scissor);
         binds_ = {};
         float uv[4] = {r.x0 / src_t.gw, r.y0 / src_t.gh, (r.x1 - r.x0) / src_t.gw, (r.y1 - r.y0) / src_t.gh};
-        uint32_t taps = uint32_t(std::ceil(std::max(src_scale / dst_scale, 1.0f) - kTapsSlack));
+        uint32_t taps = uint32_t(std::ceil(std::max(src_scale / dst_scale, 1.0f) - present::kTapsSlack));
         taps = std::clamp<uint32_t>(taps, 1, present::kMaxBlitTaps);
         float mul = 1 / dst_t.range;
         BlitOptions o{.alpha = true, .taps_x = taps, .taps_y = taps, .mul = mul, .rtv = dst_t.fmt};
@@ -3840,8 +3837,8 @@ bool D3D12Backend::BlitFrameFsr(Target& t, D3D12_CPU_DESCRIPTOR_HANDLE dst_rtv, 
         dev_->CreateShaderResourceView(lut_.Get(), &sv, Cpu(srv_heap_.Get(), slot + 1, srv_inc_));
         DrawFullScreen(easu, cb.gpu, slot, EnsureBlitSamplers());
     } else {
-        // Downscale (or a 1:1 copy) into the intermediate: per-axis box taps anti-alias render_percent > 100.
-        // The gamma lookup stays at the end of the chain (RCAS), never before scaling.
+        // Downscale, mixed-axis or 1:1 into the intermediate: per-axis box taps anti-alias a larger front; a 1:1
+        // copy uses one tap. The gamma lookup stays at the end of the chain (RCAS), never before scaling.
         float uv[4] = {0, 0, 1, 1};
         BlitOptions o;
         o.gamma = false;
@@ -3888,20 +3885,25 @@ void D3D12Backend::BlitFrame(Target& t, D3D12_CPU_DESCRIPTOR_HANDLE dst_rtv, uin
     const present::ScalePlan plan = present::PlanScale(t.w, t.h, vp.w, vp.h, s.fsr != 0);
     const app::PresentLook look = app::ResolvePresentLook(s.present_look, s.filmic);
     const uint32_t stops = std::min(s.sharpness, 100u);
-    // Report the active present path once per plan change (Report level: visible in release logs too).
-    const uint32_t key_parts[9] = {plan.fsr ? 1u : 0u, plan.easu ? 1u : 0u, plan.taps_x, plan.taps_y, vp.w, vp.h,
-                                   s.fsr, stops, uint32_t(look) + 1u};
+    // Report the active present path once per plan change (Report level: visible in release logs too). The key
+    // includes the front size and viewport origin so F6 restores and window resizes re-log the new plan.
+    const uint32_t key_parts[13] = {plan.fsr ? 1u : 0u, plan.easu ? 1u : 0u, plan.taps_x, plan.taps_y,
+                                    vp.x, vp.y, vp.w, vp.h, t.w, t.h, s.fsr, stops, uint32_t(look) + 1u};
     const uint64_t key = Hash(key_parts, sizeof(key_parts));
     if (key != present_plan_) {
         present_plan_ = key;
-        if (plan.fsr)
-            LOGR("d3d12: present path: FSR1 %s + RCAS -> %ux%u viewport (front %ux%u), box taps %ux%u, sharpness %u "
+        if (plan.fsr && plan.easu)
+            LOGR("d3d12: present path: FSR1 EASU + RCAS -> %ux%u viewport at %u,%u (front %ux%u), sharpness %u "
                  "(RCAS %.2f stops), quality %u, look %s",
-                 plan.easu ? "EASU" : "box", vp.w, vp.h, t.w, t.h, plan.taps_x, plan.taps_y, stops,
-                 float(stops) / 100.f, s.fsr, app::PresentLookName(look));
+                 vp.w, vp.h, vp.x, vp.y, t.w, t.h, stops, float(stops) / 100.f, s.fsr, app::PresentLookName(look));
+        else if (plan.fsr)
+            LOGR("d3d12: present path: FSR1 box + RCAS -> %ux%u viewport at %u,%u (front %ux%u), box taps %ux%u, "
+                 "sharpness %u (RCAS %.2f stops), quality %u, look %s",
+                 vp.w, vp.h, vp.x, vp.y, t.w, t.h, plan.taps_x, plan.taps_y, stops, float(stops) / 100.f, s.fsr,
+                 app::PresentLookName(look));
         else
-            LOGR("d3d12: present path: Blit box taps %ux%u -> %ux%u viewport (front %ux%u), look %s", plan.taps_x,
-                 plan.taps_y, vp.w, vp.h, t.w, t.h, app::PresentLookName(look));
+            LOGR("d3d12: present path: Blit box taps %ux%u -> %ux%u viewport at %u,%u (front %ux%u), look %s",
+                 plan.taps_x, plan.taps_y, vp.w, vp.h, vp.x, vp.y, t.w, t.h, app::PresentLookName(look));
     }
     D3D12_VIEWPORT v{float(vp.x), float(vp.y), float(vp.w), float(vp.h), 0, 1};
     D3D12_RECT scissor{0, 0, LONG(dst_w), LONG(dst_h)};

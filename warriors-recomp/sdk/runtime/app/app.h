@@ -61,16 +61,19 @@ struct Settings {
     uint32_t width = 0, height = 0;  // 0 is the desktop mode
     // Render height as a percentage of the output height (10–400). Every guest target is scaled by
     // output_height × render_percent/100 ÷ 480, so the guest 4:3 frame stays supersampled. When the config omits
-    // render_percent and FSR is on, the upscale_quality preset picks it (77/67/59/50).
+    // render_percent and FSR is on, the upscale_quality preset picks it (77/67/59/50); render_percent_explicit
+    // records whether the file set the key so Save() keeps an auto-derived value implicit and still following
+    // upscale_quality after a reload.
     uint32_t render_percent = 100;
+    bool render_percent_explicit = false;
     // EUR PAL content is 50 Hz. Default 50 — 60 makes the whole game ~20% fast (VBlank/logic).
     // 0 = unlimited (also accelerates), kFpsCapRefresh = monitor Hz.
     uint32_t fps_cap = 50;
     bool vsync = true;
     // FSR 1.0 present upscaler: 0 off, 1 ultra_quality, 2 quality, 3 balanced, 4 performance.
-    // Derived from upscaler + upscale_quality, or the legacy `fsr` key. When on, the present path upscales with
-    // FSR1 EASU (pure upscale) or a multi-tap box (target larger than the viewport) and sharpens with RCAS using
-    // `sharpness`; when off, present uses bilinear/multi-tap box scaling only.
+    // Derived from upscaler + upscale_quality, or the legacy `fsr` key. When on, the present path runs RCAS using
+    // `sharpness` over FSR1 EASU for pure upscale, else over a per-axis box (1x1 at 1:1 / mixed-axis) into the
+    // viewport-sized intermediate; when off, present uses bilinear/per-axis box scaling only.
     uint32_t fsr = 0;
     // Present / upscaler keys (also written by the launcher).
     std::string upscaler = "off";            // off | fsr/fsr1 | dlss/xess (fall back to FSR 1.0 with a log)

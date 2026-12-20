@@ -47,8 +47,10 @@ void Load() {
         if (mode == kModes[i]) s.display_mode = DisplayMode(i);
     s.width = t["width"].value_or(s.width);
     s.height = t["height"].value_or(s.height);
-    // Explicit render_percent always wins; without the key the FSR quality preset picks it below.
+    // Explicit render_percent always wins; without the key the FSR quality preset picks it below. Keep the
+    // auto/explicit distinction on the live settings so Save() leaves a derived value implicit.
     const bool explicit_render_percent = t.contains("render_percent");
+    s.render_percent_explicit = explicit_render_percent;
     const uint32_t requested_percent = t["render_percent"].value_or(s.render_percent);
     s.render_percent = std::clamp(requested_percent, 10u, 400u);
     if (s.render_percent != requested_percent)
@@ -201,6 +203,9 @@ toml::table Table() {
                   {"audio_resampler", s.audio_resampler},
                   {"pipeline_cache", s.pipeline_cache},
                   {"gpu_skinning", s.gpu_skinning}};
+    // An auto-derived render_percent is left out of the saved file so it keeps following upscale_quality after a
+    // Save(); only an explicit config key is written back.
+    if (!s.render_percent_explicit) t.erase("render_percent");
     for (const Option& o : kGame.options) {
         if (o.flag) t.insert(o.key, *o.flag);
         else t.insert(o.key, int64_t(*o.value));
