@@ -70,7 +70,7 @@
       "covered_lines": 299,
       "total_lines": 358,
       "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-      "method": "LLVM source-based line coverage over all 4 tracked src/common .cpp files (apu_clock, game_info, pc_context, pc_overlay; pc_context.h has no mapped executable lines) linked into the instrumented live host; M3/M4/audio harnesses link apu_clock, pc_context and pc_overlay, while game_info.cpp is exercised by the live host only. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
+      "method": "LLVM source-based line coverage over all 4 tracked src/common .cpp files (apu_clock, game_info, pc_context, pc_overlay; pc_context.h has no mapped executable lines) linked into the instrumented live host; M3 links apu_clock and pc_context; M4/audio also link pc_overlay; game_info.cpp is exercised by the live host only. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
     },
     "tools-symbols": {
       "status": "partial",
