@@ -63,6 +63,8 @@ void Load() {
     s.custom_textures = t["custom_textures"].value_or(s.custom_textures);
     s.dump_textures = t["dump_textures"].value_or(s.dump_textures);
     s.texture_dump_format = std::min(t["texture_dump_format"].value_or(s.texture_dump_format), 1u);
+    s.texture_pack_budget_mb = std::min(t["texture_pack_budget_mb"].value_or(s.texture_pack_budget_mb), 65536u);
+    s.texture_dump_manifest = t["texture_dump_manifest"].value_or(s.texture_dump_manifest);
     s.join_ip = t["join_ip"].value_or(s.join_ip);
     s.upscaler = t["upscaler"].value_or(s.upscaler);
     s.upscale_quality = t["upscale_quality"].value_or(s.upscale_quality);
@@ -192,6 +194,8 @@ toml::table Table() {
                   {"custom_textures", s.custom_textures},
                   {"dump_textures", s.dump_textures},
                   {"texture_dump_format", int64_t(s.texture_dump_format)},
+                  {"texture_pack_budget_mb", int64_t(s.texture_pack_budget_mb)},
+                  {"texture_dump_manifest", s.texture_dump_manifest},
                   {"join_ip", s.join_ip},
                   {"present_look", s.present_look},
                   {"filmic", s.filmic},
