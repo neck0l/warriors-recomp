@@ -495,9 +495,14 @@ struct Tex {
     uint64_t palette = 0;  // hash of the colours a P8 texture was decoded with
     uint8_t flags = 0;  // Extension::Decoded's
     const Tex* swap = nullptr;  // the texture pack's image drawn in its place
-    uint64_t pack_key = 0;      // its pack image is still loading
+    uint64_t pack_key = 0;      // its pack image is still loading (or evicted and to be loaded again)
     uint32_t pack_gen = 0;      // texturedumper::Generation the key was taken at, 0 after new bytes
+    uint64_t tex_key = 0;       // last texturedumper::Key (0 when neither replacement nor dumping applies)
+    uint64_t cache_key = 0;     // pack_textures_ entries: their key, for the LRU budget
 };
+
+// the pack cache budget in bytes (texture_pack_budget_mb; 0 = unlimited)
+uint64_t PackBudgetBytes() { return uint64_t(app::Get().texture_pack_budget_mb) << 20; }
 
 struct PsoKey {
     uint64_t vs;
@@ -710,6 +715,28 @@ private:
     void LatchPackImage(Tex& tx);
     void CreatePackTexture(Tex& r, const texturedumper::Image& img);
     void ReleasePackTextures();
+    void ResetPackBudget();
+    void UnlinkPackSwaps(uint64_t key, const Tex* pack);
+    void EvictPackToBudget(uint64_t protect_key);
+    // Phase 0-style guest texture diagnostics: per-shape histogram (logged once per shape) + periodic summary
+    struct TexShape {
+        uint32_t format, width, height, levels;
+        uint8_t flags;  // 1 cube, 2 linear, 4 depth/volume
+        bool operator==(const TexShape&) const = default;
+    };
+    struct TexShapeHash {
+        size_t operator()(const TexShape& s) const {
+            uint64_t h = uint64_t(s.format) << 32 | uint64_t(s.flags) << 24 | uint64_t(s.levels) << 12;
+            h ^= (uint64_t(s.width) * 0x9E3779B97F4A7C15ull) ^ (uint64_t(s.height) * 0xC2B2AE3D27D4EB4Full);
+            return size_t(h ^ (h >> 29));
+        }
+    };
+    struct TexShapeStats {
+        uint64_t binds = 0;
+        bool palette = false;
+    };
+    void NoteGuestTexture(const TextureDesc& d, const FormatInfo& fi, const uint32_t* colours);
+    void LogTextureHistogram();
     void EnsurePixelShader(const PixelKey& pk, DrawShaders& sh);
     void BuildPipelineKey(const State& s, const Assembled& a, uint64_t vh, uint64_t ph, PsoKey& k);
     void KeyDepthStencil(const State& s, const Assembled& a, PsoKey& k);
@@ -901,7 +928,15 @@ private:
     uint32_t recent_used_next_ = 0;
     DrawBinds binds_;
     std::unordered_map<uint64_t, Tex> textures_;  // by data address, a P8 texture's with its palette's above
-    std::unordered_map<uint64_t, Tex> pack_textures_;  // texture pack images by key, kept for the run
+    std::unordered_map<uint64_t, Tex> pack_textures_;  // texture pack images by key, bounded by pack_budget_
+    texpack::PackBudget pack_budget_;                  // LRU byte budget for pack_textures_
+    uint64_t pack_tick_ = 0;                           // monotonic LRU clock for pack_textures_
+    std::unordered_map<TexShape, TexShapeStats, TexShapeHash> tex_shapes_;
+    uint64_t tex_bind_total_ = 0;
+    uint64_t tex_p8_binds_ = 0, tex_p8_nopalette_binds_ = 0, tex_p8_shapes_ = 0;
+    uint64_t tex_cube_binds_ = 0, tex_linear_binds_ = 0, tex_depth_binds_ = 0;
+    uint64_t tex_hist_binds_ = 0, tex_hist_shapes_ = 0, tex_hist_p8_nopalette_ = 0;
+    bool tex_hist_logged_ = false;
     std::unordered_map<uint64_t, ComPtr<ID3D12PipelineState>> blit_psos_;
     Extension* ext_ = nullptr;
     // one frame capture: every draw in a text file, each target as the frame leaves it, the textures it read
@@ -1159,6 +1194,7 @@ void D3D12Backend::CreateGammaLut() {
 void D3D12Backend::LoadSettings() {
     scale_ = app::RenderScale(guest_h_);
     texturedumper::Update();
+    ResetPackBudget();
     ext_ = g_extension.get();
     if (ext_) {
         ext_->Settings();
@@ -2114,8 +2150,14 @@ ID3D12Resource* D3D12Backend::BindGuestTexture(const State& s, int stage, const 
             tx.pack_gen = 0;
         }
     }
+    NoteGuestTexture(d, fi, colours);
     if (tx.pack_gen != texturedumper::Generation()) LatchPackKey(tx, d, fi, colours);
+    if (tx.tex_key) texturedumper::Use(tx.tex_key);
     if (tx.pack_key) LatchPackImage(tx);
+    if (tx.swap) {
+        pack_tick_++;
+        pack_budget_.Touch(tx.swap->cache_key, pack_tick_);
+    }
     const Tex& drawn = tx.swap ? *tx.swap : tx;
     FillTextureView(drawn, d, stages.sv[stage]);
     if (fi.depth) info.shadow = ShadowDepthKind(d.format);
@@ -2130,8 +2172,43 @@ void D3D12Backend::LatchPackKey(Tex& tx, const TextureDesc& d, const FormatInfo&
     tx.swap = nullptr;
     uint64_t key = texturedumper::Key(d, fi, p, colours);
     texturedumper::Dump(key, d, p, colours);
+    tx.tex_key = key;  // for the dump manifest's use count
     // dumping alone keys the bytes too: the pack image is not drawn then
     tx.pack_key = texturedumper::Replacing() ? key : 0;
+}
+
+// a pack image is evicted: guest textures that had it swapped in fall back to their own copy and reload the key on
+// their next bind (Generation is unchanged, so LatchPackKey is not needed)
+void D3D12Backend::UnlinkPackSwaps(uint64_t key, const Tex* pack) {
+    for (auto& [k, tx] : textures_) {
+        if (tx.swap == pack) {
+            tx.swap = nullptr;
+            tx.pack_key = key;
+        }
+    }
+}
+
+// LRU eviction after an insert: evicted resources go to the current frame's garbage (freed after its fence), guest
+// swaps are unlinked and the file can be decoded again when next drawn
+void D3D12Backend::EvictPackToBudget(uint64_t protect_key) {
+    if (pack_budget_.Limit() == 0) return;
+    for (uint64_t key : pack_budget_.PlanEvictions(protect_key)) {
+        auto it = pack_textures_.find(key);
+        if (it == pack_textures_.end()) {
+            pack_budget_.Remove(key);
+            continue;
+        }
+        uint64_t bytes = pack_budget_.BytesOf(key);
+        UnlinkPackSwaps(key, &it->second);
+        CurrentFrame().garbage.push_back(it->second.res);
+        pack_textures_.erase(it);
+        pack_budget_.Remove(key);
+        texturedumper::Forget(key);  // the next Take decodes the file again
+        LOGR("texture pack: evicted %016llx (%.2f MB) for cache budget: %.2f/%.2f MB, %zu images",
+             static_cast<unsigned long long>(key), double(bytes) / 1048576.0,
+             double(pack_budget_.Bytes()) / 1048576.0, double(pack_budget_.Limit()) / 1048576.0,
+             pack_budget_.Count());
+    }
 }
 
 // the pack image for tx's bytes once it has loaded; textures with the same bytes share its GPU copy
@@ -2145,8 +2222,31 @@ void D3D12Backend::LatchPackImage(Tex& tx) {
             tx.pack_key = 0;
             return;
         }
-        it = pack_textures_.emplace(tx.pack_key, Tex{}).first;
+        const uint64_t key = tx.pack_key;
+        it = pack_textures_.emplace(key, Tex{}).first;
+        it->second.cache_key = key;
         CreatePackTexture(it->second, img);
+        if (!it->second.res) {
+            pack_textures_.erase(it);
+            tx.pack_key = 0;
+            return;
+        }
+        uint64_t bytes = texpack::SurfaceBytes(it->second.fmt, img.width, img.height, it->second.levels);
+        pack_tick_++;
+        pack_budget_.Insert(key, bytes, pack_tick_);
+        LOGR("texture pack: uploaded %016llx: %s %ux%u, %u levels, %s; cache %.2f/%.2f MB, %zu images",
+             static_cast<unsigned long long>(key), texpack::DxgiShortName(it->second.fmt), img.width, img.height,
+             it->second.levels, texpack::SizeText(bytes).c_str(), double(pack_budget_.Bytes()) / 1048576.0,
+             double(pack_budget_.Limit()) / 1048576.0, pack_budget_.Count());
+        EvictPackToBudget(key);
+        it = pack_textures_.find(key);
+        if (it == pack_textures_.end()) {
+            tx.pack_key = 0;
+            return;
+        }
+        tx.swap = &it->second;
+        tx.pack_key = 0;
+        return;
     }
     if (it->second.res) tx.swap = &it->second;
     tx.pack_key = 0;
@@ -2160,7 +2260,8 @@ void D3D12Backend::CreatePackTexture(Tex& r, const texturedumper::Image& img) {
     td.MipLevels = UINT16(r.levels);
     if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
                                              IID_PPV_ARGS(&r.res)))) {
-        LOGE("texture pack: a %ux%u image could not be made", img.width, img.height);
+        LOGR("texture pack: a %ux%u %s image could not be made on the GPU", img.width, img.height,
+             texpack::DxgiShortName(img.format));
         return;
     }
     for (uint32_t l = 0; l < r.levels; l++) UploadTextureLevel(r, 0, l, img.levels[l].px, img.levels[l].pitch);
@@ -2168,11 +2269,94 @@ void D3D12Backend::CreatePackTexture(Tex& r, const texturedumper::Image& img) {
     Transition(r.res.Get(), st, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 }
 
-// the pack's files changed: each image is made again when next drawn; Generation moved on, so every texture lets
-// go of its old copy before it draws
+// the pack's files (or a texture setting) changed: each image is made again when next drawn; Generation moved on,
+// so every texture lets go of its old copy before it draws
 void D3D12Backend::ReleasePackTextures() {
     for (auto& entry : pack_textures_) CurrentFrame().garbage.push_back(entry.second.res);
     pack_textures_.clear();
+    ResetPackBudget();
+}
+
+void D3D12Backend::ResetPackBudget() {
+    pack_budget_.Clear();
+    pack_budget_.SetLimit(PackBudgetBytes());
+}
+
+// Guest texture histogram: one line per distinct shape (format, size, levels, flags) at first bind, a P8 probe line
+// when P8 is drawn with or without a stage palette, and a compact summary every ~10 s when anything changed.
+void D3D12Backend::NoteGuestTexture(const TextureDesc& d, const FormatInfo& fi, const uint32_t* colours) {
+    constexpr uint32_t kFmtP8 = 0x0B;  // D3DFMT_P8
+    uint8_t flags = uint8_t((d.cube ? 1 : 0) | (d.linear ? 2 : 0) | ((fi.depth || d.depth > 1) ? 4 : 0));
+    TexShape shape{d.format, d.width, d.height, d.levels, flags};
+    auto [it, added] = tex_shapes_.try_emplace(shape);
+    TexShapeStats& st = it->second;
+    bool p8 = d.format == kFmtP8;
+    bool had_palette = st.palette;
+    if (colours) st.palette = true;
+    st.binds++;
+    tex_bind_total_++;
+    if (p8) {
+        tex_p8_binds_++;
+        if (!colours) tex_p8_nopalette_binds_++;
+    }
+    if (d.cube) tex_cube_binds_++;
+    if (d.linear) tex_linear_binds_++;
+    if (fi.depth || d.depth > 1) tex_depth_binds_++;
+    if (added) {
+        if (p8) tex_p8_shapes_++;
+        LOGR("texture histogram: new shape %s(%u) %ux%u levels=%u cube=%d linear=%d depth=%d p8=%d palette=%d",
+             fi.name, d.format, d.width, d.height, d.levels, d.cube ? 1 : 0, d.linear ? 1 : 0,
+             (fi.depth || d.depth > 1) ? 1 : 0, p8 ? 1 : 0, colours ? 1 : 0);
+        if (p8) {
+            if (colours) {
+                LOGR("texture probe: P8 %s %ux%u levels=%u drawn WITH a stage palette", fi.name, d.width, d.height,
+                     d.levels);
+            } else {
+                LOGR("texture probe: P8 %s %ux%u levels=%u drawn WITHOUT a stage palette (SetPalette is unwired on EUR; "
+                     "P8 decodes grayscale)",
+                     fi.name, d.width, d.height, d.levels);
+            }
+        }
+    } else if (p8 && colours && !had_palette) {
+        LOGR("texture probe: P8 %s %ux%u levels=%u now drawn WITH a stage palette", fi.name, d.width, d.height,
+             d.levels);
+    }
+}
+
+void D3D12Backend::LogTextureHistogram() {
+    if (tex_shapes_.empty()) return;
+    if (tex_hist_logged_ && tex_bind_total_ == tex_hist_binds_ && tex_shapes_.size() == tex_hist_shapes_ &&
+        tex_p8_nopalette_binds_ == tex_hist_p8_nopalette_)
+        return;
+    tex_hist_logged_ = true;
+    tex_hist_binds_ = tex_bind_total_;
+    tex_hist_shapes_ = tex_shapes_.size();
+    tex_hist_p8_nopalette_ = tex_p8_nopalette_binds_;
+    // compact per-format use: binds and distinct shapes, sorted by format name for stable logs
+    std::vector<std::pair<std::string, std::pair<uint64_t, size_t>>> by_fmt;
+    for (const auto& [shape, st] : tex_shapes_) {
+        std::string name = Format(shape.format).name;
+        auto it = std::find_if(by_fmt.begin(), by_fmt.end(), [&](const auto& e) { return e.first == name; });
+        if (it == by_fmt.end()) {
+            by_fmt.push_back({name, {st.binds, 1}});
+        } else {
+            it->second.first += st.binds;
+            it->second.second++;
+        }
+    }
+    std::sort(by_fmt.begin(), by_fmt.end());
+    std::string fmts;
+    for (const auto& [name, v] : by_fmt) {
+        if (!fmts.empty()) fmts += ", ";
+        fmts += name + "=" + std::to_string(v.first) + " binds/" + std::to_string(v.second) + " shapes";
+    }
+    LOGR("texture histogram: summary: shapes=%zu binds=%llu cube=%llu linear=%llu depth=%llu p8=%llu p8_shapes=%llu "
+         "p8_without_palette=%llu; formats: %s",
+         tex_shapes_.size(), static_cast<unsigned long long>(tex_bind_total_),
+         static_cast<unsigned long long>(tex_cube_binds_), static_cast<unsigned long long>(tex_linear_binds_),
+         static_cast<unsigned long long>(tex_depth_binds_), static_cast<unsigned long long>(tex_p8_binds_),
+         static_cast<unsigned long long>(tex_p8_shapes_),
+         static_cast<unsigned long long>(tex_p8_nopalette_binds_), fmts.c_str());
 }
 
 ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTextures& stages) {
@@ -4260,6 +4444,7 @@ void D3D12Backend::WaitGpuFrame(uint64_t n) {
 
 void D3D12Backend::ApplySettings() {
     if (texturedumper::Update()) ReleasePackTextures();
+    if (presents_ && presents_ % 600 == 0) LogTextureHistogram();
     float want = app::RenderScale(guest_h_);
     bool remake = ext_ && ext_->Settings();
     if (std::fabs(want - scale_) > 1e-4f || remake) {
@@ -4803,6 +4988,9 @@ bool D3D12Backend::RestoreState(state::SnapshotReader& r, const mem::GuestMemory
     bound_rt_ = bound_ds_ = draw_rt_ = draw_ds_ = nullptr;
     textures_.clear();
     pack_textures_.clear();
+    ResetPackBudget();
+    // the GPU pack cache is gone: let the next binds decode pack files again instead of finding them "already asked"
+    texturedumper::Invalidate();
     {
         std::lock_guard lock(late_lock_);
         late_.clear();

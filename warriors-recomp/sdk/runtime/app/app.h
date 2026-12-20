@@ -96,6 +96,11 @@ struct Settings {
     bool custom_textures = true;     // images in textures\replacement\ beside the exe replace the game's
     bool dump_textures = false;      // each texture once into textures\dumps\ beside the exe
     uint32_t texture_dump_format = 0;  // 0 PNG, 1 DDS
+    // VRAM budget for uploaded replacement pack images (MiB, default 1024, clamped 0..65536): pack images are
+    // evicted least-recently-used above the budget and decoded/uploaded again when next drawn. 0 = unlimited.
+    uint32_t texture_pack_budget_mb = 1024;
+    // write textures\dumps\manifest.json (key, file, guest format, size, levels, flags, use count) with dumps
+    bool texture_dump_manifest = true;
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
     // Final output look (applied after scaling/FSR, before the ImGui overlay). "auto" follows the legacy `filmic`
     // flag below; "off" is a true passthrough of the scaled frame (no grade, glow, vignette or grain).
