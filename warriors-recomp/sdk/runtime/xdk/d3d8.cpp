@@ -271,6 +271,8 @@ void SetFrameBuffers(const char* caller, uint32_t pp) {
     if (!h) h = 480;
     LOGI("d3d: %s %ux%u format %X buffers %u depth %u format %X interval %X flags %X", caller, w, h, fmt, count,
          auto_depth, depth_fmt, interval, R32(pp + 0x28));
+    // Report line so clean Release logs show the back buffer size the title asked for (640x480 EUR SD, 1280x720 USA HD)
+    if (!std::strcmp(caller, "CreateDevice")) LOGR("d3d: CreateDevice %ux%u", w, h);
     uint32_t color_fmt = gpu::LinearColorFormat(fmt);
     uint32_t zf = auto_depth ? gpu::LinearDepthFormat(depth_fmt) : 0;
     // surfaces of the same shape are kept: a title wraps their memory in textures of its own across a Reset

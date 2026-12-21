@@ -832,6 +832,12 @@ uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t hand
     W32(handle_out, NewHandle(f));
     IoStatus(iosb, kSuccess, 1);
     LOG_FIRST(400, "open %s", name.c_str());
+    // Report line so clean Release logs show when the title itself picks its _hd (720p) movies (e.g. the USA dump)
+    if (!e->dir && e->name.size() > 7) {
+        std::string tail = e->name.substr(e->name.size() - 7);
+        for (char& c : tail) c = char(std::tolower(static_cast<unsigned char>(c)));
+        if (tail == "_hd.bik") LOGR("movie: opened HD movie %s (%u bytes)", name.c_str(), e->size);
+    }
     return kSuccess;
 }
 
