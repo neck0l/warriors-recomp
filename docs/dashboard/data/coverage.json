@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "9a3a21a843548dc4ecf29418e6285512850a7c86",
-    "short_sha": "9a3a21a",
-    "date": "2026-12-21T08:37:29+01:00",
+    "sha": "9055b8bf4a152fe872ab7b828e84320a7fc628ac",
+    "short_sha": "9055b8b",
+    "date": "2026-12-21T09:37:11+01:00",
     "ref": "exp/usa-support",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/9a3a21a843548dc4ecf29418e6285512850a7c86"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/9055b8bf4a152fe872ab7b828e84320a7fc628ac"
   },
   "tags": {
     "latest": "v0.3.0",
@@ -92,10 +92,10 @@
   },
   "tracked": {
     "source": "git ls-files",
-    "file_count": 190,
-    "text_file_count": 178,
+    "file_count": 192,
+    "text_file_count": 180,
     "binary_file_count": 12,
-    "line_count": 56233,
+    "line_count": 57374,
     "modules": [
       {
         "id": "recompiler",
@@ -141,10 +141,10 @@
         "description": "Xbox kernel, memory, threads, file and disc I/O, crypto, and XBE headers.",
         "coverage_scope": "runtime",
         "scope_note": "LLVM line coverage over all tracked kernel sources and mapped XBE headers in the live host runtime and unit harnesses; the temp live-exit hook only flushes the profile before std::_Exit.",
-        "file_count": 17,
-        "text_file_count": 17,
+        "file_count": 19,
+        "text_file_count": 19,
         "binary_file_count": 0,
-        "line_count": 8552,
+        "line_count": 9554,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 4601,
@@ -182,7 +182,7 @@
         "file_count": 14,
         "text_file_count": 14,
         "binary_file_count": 0,
-        "line_count": 7571,
+        "line_count": 7621,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 3860,
@@ -239,7 +239,7 @@
         "file_count": 17,
         "text_file_count": 17,
         "binary_file_count": 0,
-        "line_count": 3463,
+        "line_count": 3527,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 1074,
@@ -309,7 +309,7 @@
         "file_count": 19,
         "text_file_count": 19,
         "binary_file_count": 0,
-        "line_count": 1623,
+        "line_count": 1626,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -341,7 +341,7 @@
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
-        "line_count": 4224,
+        "line_count": 4241,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -354,7 +354,7 @@
         "file_count": 34,
         "text_file_count": 22,
         "binary_file_count": 12,
-        "line_count": 1620,
+        "line_count": 1625,
         "coverage_status": "not_applicable",
         "coverage": null
       }
@@ -399,7 +399,7 @@
         "docs/PROVENANCE.md",
         "CHANGELOG.md"
       ],
-      "notes": "Verified build-stats snapshot from the v0.3.0 clean build and recompiler output (counts unchanged from v0.2.0). The USA retail executable (SHA-1 fe246a74501cd10d2ce89ca5dbda5080d2b2edcc) has byte-identical sections (raw section digest 84b36964928866c489f152d1351a050557ac3066) and the same title id, entry, kernel thunk and XDK libraries, so the single code image and these statistics describe both dumps. Counts, addresses, and hashes only; no game code, disc image, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
+      "notes": "Verified build-stats snapshot from the v0.3.0 clean build and recompiler output (counts unchanged from v0.2.0). The USA retail executable (SHA-1 fe246a74501cd10d2ce89ca5dbda5080d2b2edcc) has byte-identical sections (raw section digest 84b36964928866c489f152d1351a050557ac3066) and the same title id, entry, kernel thunk and XDK libraries, so the single code image and these statistics describe both dumps. The branch's follow-up host changes (USA 720p HD movie selection via HalBootSMCVideoMode = 1 and the optional EUR HD movie redirect from the user's own local USA dump or movie folder) add no new recompiled code, so the counts are unchanged; they are verified non-GUI only, with live movie playback checks deferred. Counts, addresses, and hashes only; no game code, disc image, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
     },
     "headline": "Recompiled: 27,262 functions mapped",
     "not_coverage": "Recompilation build statistics, not a coverage percentage."
@@ -520,7 +520,7 @@
       "date": null,
       "source": "ROADMAP.md",
       "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
-      "note": "Implemented on branch exp/usa-support in one host executable (EUR + USA); not yet merged or released, full live smoke deferred."
+      "note": "Implemented on branch exp/usa-support in one host executable (EUR + USA), including USA 720p HD movie selection and an optional EUR HD movie redirect from your own local USA dump or movie folder (quad refit, snapshot format 3); non-GUI verified only, not yet merged or released, full live smoke deferred."
     }
   ],
   "rules": {
