@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "a5c657710187592d21676229f4545ee5ab59ad69",
-    "short_sha": "a5c6577",
-    "date": "2026-12-21T10:31:29+01:00",
+    "sha": "4bed99440ef7f803d914a2c96284e869974336b4",
+    "short_sha": "4bed994",
+    "date": "2026-12-21T14:13:51+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/a5c657710187592d21676229f4545ee5ab59ad69"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/4bed99440ef7f803d914a2c96284e869974336b4"
   },
   "tags": {
     "latest": "v0.3.0",
@@ -95,7 +95,7 @@
     "file_count": 192,
     "text_file_count": 180,
     "binary_file_count": 12,
-    "line_count": 57386,
+    "line_count": 57431,
     "modules": [
       {
         "id": "recompiler",
@@ -341,7 +341,7 @@
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
-        "line_count": 4246,
+        "line_count": 4249,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -354,7 +354,7 @@
         "file_count": 34,
         "text_file_count": 22,
         "binary_file_count": 12,
-        "line_count": 1632,
+        "line_count": 1674,
         "coverage_status": "not_applicable",
         "coverage": null
       }
@@ -392,14 +392,14 @@
       "traps_in_library_sections": 621
     },
     "provenance": {
-      "snapshot": "v0.3.0 clean build (EUR target; the same recompiled code and stats serve the accepted USA dump)",
+      "snapshot": "v0.4.0 clean build (EUR target; the same recompiled code and stats serve the accepted USA dump)",
       "sources": [
         "README.md",
         "docs/BUILDING.md",
         "docs/PROVENANCE.md",
         "CHANGELOG.md"
       ],
-      "notes": "Verified build-stats snapshot from the v0.3.0 clean build and recompiler output (counts unchanged from v0.2.0). The USA retail executable (SHA-1 fe246a74501cd10d2ce89ca5dbda5080d2b2edcc) has byte-identical sections (raw section digest 84b36964928866c489f152d1351a050557ac3066) and the same title id, entry, kernel thunk and XDK libraries, so the single code image and these statistics describe both dumps. The post-v0.3.0 main host changes (USA 720p HD movie selection via HalBootSMCVideoMode = 1 and the optional EUR HD movie redirect from the user's own local USA dump or movie folder) add no new recompiled code, so the counts are unchanged; they were merged to main at 3444f89 (unreleased) and independently live-verified (GO, no blockers or majors). Counts, addresses, and hashes only; no game code, disc image, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
+      "notes": "Verified build-stats snapshot from the v0.4.0 clean Release build and recompiler output of the release tree (commit 5c28e9b; counts unchanged from v0.3.0/v0.2.0). The USA retail executable (SHA-1 fe246a74501cd10d2ce89ca5dbda5080d2b2edcc) has byte-identical sections (raw section digest 84b36964928866c489f152d1351a050557ac3066) and the same title id, entry, kernel thunk and XDK libraries, so the single code image and these statistics describe both dumps in the v0.4.0 single executable. The EUR+USA region profiles, USA 720p HD movie selection (HalBootSMCVideoMode = 1) and the optional EUR HD movie redirect from the user's own local USA dump or movie folder are host-side changes that add no new recompiled code, so the counts are unchanged. Counts, addresses, and hashes only; no game code, disc image, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
     },
     "headline": "Recompiled: 27,262 functions mapped",
     "not_coverage": "Recompilation build statistics, not a coverage percentage."
@@ -512,15 +512,6 @@
       "source": "ROADMAP.md",
       "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
       "note": "Not complete."
-    },
-    {
-      "id": "usa-game-dump",
-      "label": "USA game dump support",
-      "status": "in_progress",
-      "date": null,
-      "source": "ROADMAP.md",
-      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
-      "note": "Implemented in one host executable on main (EUR + USA; merged at 3444f89, unreleased, v0.4.0 in progress and pending a release tag), including USA 720p HD movie selection and an optional EUR HD movie redirect from your own local USA dump or movie folder (quad refit, snapshot format 3); independently live-verified (GO, no blockers or majors). The 70.1% coverage baseline predates these lines, and the v0.3.0 archive remains EUR-only."
     }
   ],
   "rules": {
