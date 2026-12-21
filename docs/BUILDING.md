@@ -150,7 +150,7 @@ The v0.1.2 final rebuild after that smoke added the **Enter = OK / Backspace = B
 
 ### Screenshots in docs/media
 
-The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-controls.png` and `06-build-pipeline.png` are diagrams from v0.1.2. They were not regenerated for v0.1.3, v0.1.4, v0.2.0, or v0.3.0; the README captions note the automatic-capture, pause-menu, Quick Save / Quick Load, and v0.3.0 graphics present-chain changes. The v0.3.0 banner is `docs/assets/roadmap-banner-v030.png` (the old v0.2.0 banner was removed; earlier banners are in Git history).
+The four gameplay captures come from the v0.1.2 candidate smoke run. `05-pc-controls.png` and `06-build-pipeline.png` are diagrams from v0.1.2. They were not regenerated for v0.1.3, v0.1.4, v0.2.0, or v0.3.0; the README captions note the automatic-capture, pause-menu, Quick Save / Quick Load, and v0.3.0 graphics present-chain changes. The v0.4.0 roadmap banner is `docs/assets/roadmap-banner-v040.png` (the old v0.3.0 banner was removed; earlier banners are in Git history).
 
 - `01-title-and-menus.png`: title with overlay re-shown via F4; shows `PRESS ENTER`, `Enter Confirm / OK`, `Backspace Back`.
 - `02-coney-island.png`: Coney Island tutorial, prompt `Use WASD to move. Move into the yellow marker.`, `WASD` highlighted.
