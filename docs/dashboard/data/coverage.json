@@ -6,16 +6,16 @@
     "repo": "neck0l/warriors-recomp",
     "repo_url": "https://github.com/neck0l/warriors-recomp",
     "pages_url": "https://neck0l.github.io/warriors-recomp/",
-    "target": "EUR Xbox (Title ID 5454009B)",
+    "target": "EUR + USA Xbox (Title ID 5454009B)",
     "license": "MIT"
   },
   "commit": {
-    "sha": "a9bcce5e8139f4ebe38ef0a704a472f97769c8b4",
-    "short_sha": "a9bcce5",
-    "date": "2026-12-20T18:07:29+01:00",
-    "ref": "main",
+    "sha": "265e796e739d486836addbe96764fd32eb6179ee",
+    "short_sha": "265e796",
+    "date": "2026-12-21T08:32:52+01:00",
+    "ref": "exp/usa-support",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/a9bcce5e8139f4ebe38ef0a704a472f97769c8b4"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/265e796e739d486836addbe96764fd32eb6179ee"
   },
   "tags": {
     "latest": "v0.3.0",
@@ -92,10 +92,10 @@
   },
   "tracked": {
     "source": "git ls-files",
-    "file_count": 189,
-    "text_file_count": 177,
+    "file_count": 190,
+    "text_file_count": 178,
     "binary_file_count": 12,
-    "line_count": 55667,
+    "line_count": 56233,
     "modules": [
       {
         "id": "recompiler",
@@ -144,7 +144,7 @@
         "file_count": 17,
         "text_file_count": 17,
         "binary_file_count": 0,
-        "line_count": 8539,
+        "line_count": 8552,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 4601,
@@ -182,7 +182,7 @@
         "file_count": 14,
         "text_file_count": 14,
         "binary_file_count": 0,
-        "line_count": 7567,
+        "line_count": 7571,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 3860,
@@ -220,7 +220,7 @@
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
-        "line_count": 3757,
+        "line_count": 3761,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 2517,
@@ -233,13 +233,13 @@
       {
         "id": "app-input",
         "label": "App / input / core",
-        "description": "Host app lifecycle, settings, splash, handover, input, logging, and diagnostics.",
+        "description": "Host app lifecycle, dump region profiles and selection, settings, splash, handover, input, logging, and diagnostics.",
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic) and mapped headers in the live host runtime and tests; SETTINGS_TEST exercises settings.cpp directly.",
-        "file_count": 16,
-        "text_file_count": 16,
+        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic) and mapped headers in the live host runtime and tests; SETTINGS_TEST exercises settings.cpp directly. The coverage baseline commit 5232b2c predates the post-v0.3.0 region-profile/dump-selection code (region.cpp, game_files.cpp, game_code.cpp and related changes), whose lines are not yet in the measured totals.",
+        "file_count": 17,
+        "text_file_count": 17,
         "binary_file_count": 0,
-        "line_count": 3054,
+        "line_count": 3463,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 1074,
@@ -252,13 +252,13 @@
       {
         "id": "game-hooks",
         "label": "Game hooks",
-        "description": "EUR game hooks and adapters: D3D, DirectSound, timing, movies, prompts, context, draw distance, and XACT.",
+        "description": "Game hooks and adapters shared by the EUR and USA dumps (identical XBE sections): D3D, DirectSound, timing, movies, prompts, context, draw distance, and XACT.",
         "coverage_scope": "runtime",
         "scope_note": "LLVM line coverage over tracked src/game hook sources in the live host runtime and tests; comment-only hooks.cpp has no mapped executable lines.",
         "file_count": 9,
         "text_file_count": 9,
         "binary_file_count": 0,
-        "line_count": 1599,
+        "line_count": 1600,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 940,
@@ -277,7 +277,7 @@
         "file_count": 5,
         "text_file_count": 5,
         "binary_file_count": 0,
-        "line_count": 552,
+        "line_count": 596,
         "coverage_status": "partial",
         "coverage": {
           "covered_lines": 299,
@@ -296,7 +296,7 @@
         "file_count": 15,
         "text_file_count": 15,
         "binary_file_count": 0,
-        "line_count": 2000,
+        "line_count": 2007,
         "coverage_status": "untracked",
         "coverage": null
       },
@@ -309,7 +309,7 @@
         "file_count": 19,
         "text_file_count": 19,
         "binary_file_count": 0,
-        "line_count": 1621,
+        "line_count": 1623,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -341,7 +341,7 @@
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
-        "line_count": 4216,
+        "line_count": 4224,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -354,7 +354,7 @@
         "file_count": 34,
         "text_file_count": 22,
         "binary_file_count": 12,
-        "line_count": 1546,
+        "line_count": 1620,
         "coverage_status": "not_applicable",
         "coverage": null
       }
@@ -392,14 +392,14 @@
       "traps_in_library_sections": 621
     },
     "provenance": {
-      "snapshot": "v0.3.0 clean build",
+      "snapshot": "v0.3.0 clean build (EUR target; the same recompiled code and stats serve the accepted USA dump)",
       "sources": [
         "README.md",
         "docs/BUILDING.md",
         "docs/PROVENANCE.md",
         "CHANGELOG.md"
       ],
-      "notes": "Verified build-stats snapshot from the v0.3.0 clean build and recompiler output (counts unchanged from v0.2.0). Counts, addresses, and hashes only; no game code, XBE, ISO, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
+      "notes": "Verified build-stats snapshot from the v0.3.0 clean build and recompiler output (counts unchanged from v0.2.0). The USA retail executable (SHA-1 fe246a74501cd10d2ce89ca5dbda5080d2b2edcc) has byte-identical sections (raw section digest 84b36964928866c489f152d1351a050557ac3066) and the same title id, entry, kernel thunk and XDK libraries, so the single code image and these statistics describe both dumps. Counts, addresses, and hashes only; no game code, disc image, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
     },
     "headline": "Recompiled: 27,262 functions mapped",
     "not_coverage": "Recompilation build statistics, not a coverage percentage."
@@ -516,11 +516,11 @@
     {
       "id": "usa-game-dump",
       "label": "USA game dump support",
-      "status": "not_complete",
+      "status": "in_progress",
       "date": null,
       "source": "ROADMAP.md",
       "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
-      "note": "Planned; not implemented."
+      "note": "Implemented on branch exp/usa-support in one host executable (EUR + USA); not yet merged or released, full live smoke deferred."
     }
   ],
   "rules": {
