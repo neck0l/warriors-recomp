@@ -205,6 +205,7 @@ MODULE_DEFS: list[dict[str, Any]] = [
             "CHANGELOG.md",
             "LICENSE",
             "LICENSES.md",
+            ".recomp.json",
             "docs/",
             ".gitattributes",
             ".gitignore",

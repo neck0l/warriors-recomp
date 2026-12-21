@@ -1,8 +1,8 @@
 #pragma once
-// HD (1280x720) Bink movies for the EUR dump, read at runtime from the user's own USA dump or HD movie folder
-// (movie-hd-parity design). Pure mapping/header/quad helpers plus the immutable movie HD source used by
-// kernel/files.cpp (file-layer redirect) and d3d8.cpp (movie-quad refit). Sources are only ever opened read-only;
-// nothing is copied or written, and snapshots never carry host paths.
+// HD (1280x720) Bink movies for the EUR dump, read at runtime from the user's own USA dump or HD movie folder.
+// Pure mapping/header/quad helpers plus the immutable movie HD source used by kernel/files.cpp (file-layer
+// redirect) and d3d8.cpp (movie-quad refit). Sources are only ever opened read-only; nothing is copied or
+// written, and snapshots never carry host paths.
 #include <cstdint>
 #include <filesystem>
 #include <memory>
