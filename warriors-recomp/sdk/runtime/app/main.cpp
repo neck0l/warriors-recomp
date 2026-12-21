@@ -152,9 +152,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         if (wp == VK_F8) {
-            // Train / ambient loop diag: 90s of Play/Stop/Vol/EG/Pos/3D + mix-loop → logs\warriors.log
+            // Train / ambient loop diag: 90s of Play/Stop/Vol/EG/Pos/3D + mix-loop → the active region's log
             xdk::DirectSoundArmAudioWatch(90000);
-            LOGI("F8: audio watch armed 90s (Vol/EG/Pos/3D) — reproduce looping SFX, then check logs\\warriors.log");
+            LOGI("F8: audio watch armed 90s (Vol/EG/Pos/3D) — reproduce looping SFX, then check logs\\%s.log",
+                 app::ActiveRegion().log ? app::ActiveRegion().log : "warriors");
             return 0;
         }
         if (wp == VK_F9) {
@@ -236,8 +237,9 @@ int Instance() {
     return n;
 }
 
-// --region eur|usa (or --region=eur): picks between accepted dumps when assets holds both; empty otherwise.
-std::string ForcedRegion() {
+// --region eur|usa (or --region=eur): picks between accepted dumps when assets holds both. A bare --region,
+// --region= or --region "" is reported as given with an empty value so FindGame rejects it instead of ignoring it.
+RegionArg ForcedRegion() {
     std::wstring cmd = GetCommandLineW();
     for (size_t i = 0; i + 8 <= cmd.size(); i++) {
         if (cmd.compare(i, 8, L"--region") != 0) continue;
@@ -247,9 +249,13 @@ std::string ForcedRegion() {
             j++;
         } else if (j < cmd.size() && (cmd[j] == L' ' || cmd[j] == L'\t')) {
             while (j < cmd.size() && (cmd[j] == L' ' || cmd[j] == L'\t')) j++;
+        } else if (j >= cmd.size()) {
+            // bare --region at the end of the command line
         } else {
-            continue;
+            continue;  // e.g. --regional: a different argument
         }
+        RegionArg out;
+        out.given = true;
         std::wstring value;
         if (j < cmd.size() && cmd[j] == L'"') {
             for (j++; j < cmd.size() && cmd[j] != L'"'; j++) value.push_back(cmd[j]);
@@ -258,7 +264,8 @@ std::string ForcedRegion() {
         }
         std::string id(value.begin(), value.end());
         for (char& c : id) c = char(std::tolower(static_cast<unsigned char>(c)));
-        return id;
+        out.value = id;
+        return out;
     }
     return {};
 }
@@ -282,7 +289,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     // one log a session: a relaunch into another image carries on its predecessor's
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
-    const std::string forced_region = app::ForcedRegion();
+    const app::RegionArg forced_region = app::ForcedRegion();
     // FindGame picks the dump and its region; the log name follows that region (warriors.log EUR, warriors-usa.log
     // USA), so the assets are checked once without logging before the log file is opened.
     const int peek = app::PeekRegion(forced_region);
@@ -294,6 +301,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     app::GameFiles game;
     if (!app::FindGame(game, forced_region)) return 1;
     app::Load();
+    // HD movies on EUR from the user's own local USA dump/files (no-op on USA / when disabled / no source found)
+    app::InitMovieHd(game);
     if (app::kGame.init) app::kGame.init();
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s, region %s", IMAGE_XBE, app::ActiveRegion().label);
     else app::LogSystem();

@@ -134,8 +134,11 @@ function(add_xbe_image target xbe config partitions game_dir)
     target_link_libraries(${target}_code PRIVATE ${target})
     target_link_options(${target}_code PRIVATE -fuse-ld=lld -Wl,/noentry,/nodefaultlib,/opt:noicf
         -Wl,/def:${GEN}/exports.def)
-    # stamps and cached copies from an earlier first-run build would outrank this development DLL
+    # stamps and cached copies from an earlier first-run build (EUR and USA work folders) would outrank this
+    # development DLL
     add_custom_command(TARGET ${target}_code POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E rm -f ${XBE_COMPILER_DIR}/work/${target}/built.txt
-                ${XBE_COMPILER_DIR}/work/${target}/${target}.dll ${XBE_COMPILER_DIR}/work/active.txt)
+        COMMAND ${CMAKE_COMMAND} -E rm -f
+                ${XBE_COMPILER_DIR}/work/${target}/built.txt ${XBE_COMPILER_DIR}/work/${target}/${target}.dll
+                ${XBE_COMPILER_DIR}/work/${target}_usa/built.txt ${XBE_COMPILER_DIR}/work/${target}_usa/${target}.dll
+                ${XBE_COMPILER_DIR}/work/active.txt)
 endfunction()

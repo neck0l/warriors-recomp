@@ -71,6 +71,8 @@ void Load() {
         LOGR("settings: fps_cap=%u is below the %s guest rate %u Hz - the guest runs at %u Hz (slow); use %u or higher",
              s.fps_cap, region.label, region.guest_refresh_hz, s.fps_cap, region.guest_refresh_hz);
     s.vsync = t["vsync"].value_or(s.vsync);
+    s.movie_hd = t["movie_hd"].value_or(s.movie_hd);
+    s.movie_hd_source = t["movie_hd_source"].value_or(s.movie_hd_source);
     s.aniso = t["anisotropic_filtering"].value_or(s.aniso);
     s.custom_textures = t["custom_textures"].value_or(s.custom_textures);
     s.dump_textures = t["dump_textures"].value_or(s.dump_textures);
@@ -188,6 +190,8 @@ toml::table Table() {
                   {"render_percent", int64_t(s.render_percent)},
                   {"fps_cap", int64_t(s.fps_cap)},
                   {"vsync", s.vsync},
+                  {"movie_hd", s.movie_hd},
+                  {"movie_hd_source", s.movie_hd_source},
                   {"upscaler", s.upscaler},
                   {"upscale_quality", s.upscale_quality},
                   {"frame_generation", s.frame_generation},
@@ -242,8 +246,13 @@ void LogSettings() {
     text << Table();
     std::istringstream lines(text.str());
     LOGR("Settings:");
-    for (std::string line; std::getline(lines, line);)
-        if (!line.empty()) LOGR("  %s", line.c_str());
+    for (std::string line; std::getline(lines, line);) {
+        if (line.empty()) continue;
+        // logs get shared in bug reports: never print the user's movie_hd_source path, only that it is set
+        if (line.rfind("movie_hd_source = ", 0) == 0 && line != "movie_hd_source = ''" && line != "movie_hd_source = \"\"")
+            line = "movie_hd_source = '<set>'";
+        LOGR("  %s", line.c_str());
+    }
 }
 
 Mode Desktop() {

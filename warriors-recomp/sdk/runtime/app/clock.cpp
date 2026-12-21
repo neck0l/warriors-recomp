@@ -116,8 +116,8 @@ uint32_t TargetDisplayHz() {
         static bool once = false;
         if (!once) {
             once = true;
-            LOGR("timing: fps_cap=%u clamped to %u for %s stability (fog/audio); set %u or 60", cap, kMaxStableHz,
-                 ActiveRegion().label, guest);
+            LOGR("timing: fps_cap=%u clamped to %u for %s stability (fog/audio); set %u or lower", cap, kMaxStableHz,
+                 ActiveRegion().label, kMaxStableHz);
         }
         cap = kMaxStableHz;
     }

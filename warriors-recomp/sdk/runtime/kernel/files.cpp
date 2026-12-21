@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -28,6 +29,7 @@
 
 #include "kernel/disc.h"
 #include "kernel/kernel.h"
+#include "kernel/movie_hd.h"
 #include "kernel/exports.h"
 
 namespace fs = std::filesystem;
@@ -215,7 +217,8 @@ struct File : Object {
     fs::path host;
     std::string xbox;
     FILE* fp = nullptr;
-    const Disc::Entry* entry = nullptr;  // on the disc image instead of a host path
+    const Disc::Entry* entry = nullptr;  // on the mounted disc, or on a movie HD source disc
+    std::shared_ptr<const Disc> disc;    // owner of entry when it is not on the mounted disc (movie HD source)
     bool dir = false;
     uint64_t pos = 0;
     std::vector<fs::directory_entry> entries;
@@ -224,6 +227,15 @@ struct File : Object {
     bool listed = false;
     bool delete_on_close = false;
     bool closed_for_restore = false;
+    // Movie HD redirect (kernel/movie_hd.h): a read-only movie file served from the user's HD source. The guest
+    // still sees its own D:\bik_pal\... path in xbox; the backing is a source-disc entry or a read-only host file.
+    // Never written, truncated, renamed or deleted; snapshot format 3 stores only the canonical Xbox request and the
+    // source entry identity (relative names/hashes), never a host path or source path.
+    bool external = false;
+    bool external_host = false;  // folder source (host file outside the device map, opened "rb")
+    uint8_t movie_pick = 0;      // MovieHdPick that served this file (1 = _hd, 2 = _w fallback)
+    std::string movie_rel;       // folder source relative entry name
+    uint64_t movie_size = 0;     // resolved source size
     // Deferred restore metadata: LoadExtra only parses; PrepareCommit opens/resolves; FinalizeCommit activates
     // delete_on_close after the whole restore has committed.
     bool pending_delete_on_close = false;
@@ -233,6 +245,11 @@ struct File : Object {
     bool pending_entry_dir = false;
     std::string pending_entry_name;
     std::vector<std::string> pending_entry_names;
+    bool pending_external = false;
+    bool pending_external_host = false;
+    uint8_t pending_movie_pick = 0;
+    std::string pending_movie_rel;
+    uint64_t pending_movie_size = 0;
     std::mutex io;  // threads sharing a handle: seek and transfer stay together
     File() : Object(ObjType::File) {}
     ~File() override {
@@ -254,6 +271,19 @@ struct File : Object {
         disc_entries.clear();
         listed = false;
         next = 0;
+        disc.reset();
+        entry = nullptr;
+        external = false;
+        external_host = false;
+        movie_pick = 0;
+        movie_rel.clear();
+        movie_size = 0;
+        pending_external = false;
+        pending_external_host = false;
+        pending_movie_pick = 0;
+        pending_movie_rel.clear();
+        pending_movie_size = 0;
+        pending_disc = false;
     }
     void SuspendForRestore() override {
         if (fp) {
@@ -266,12 +296,34 @@ struct File : Object {
         if (!closed_for_restore) return;
         closed_for_restore = false;
         if (!dir && !entry && !fp) {
-            fp = OpenHostFile(host, "r+b");
+            // a redirected folder-source movie is read-only: never reopen it for writing
+            if (!external) fp = OpenHostFile(host, "r+b");
             if (!fp) fp = OpenHostFile(host, "rb");
             if (fp) Seek(fp, pos);
         }
     }
     void SaveExtra(state::SnapshotWriter& w) const override {
+        if (external) {
+            // format 3: canonical guest request + source entry identity only (no host path, no source path)
+            uint8_t flags = uint8_t(0x10 | (external_host ? 0x20 : 0));
+            w.U32(3);
+            w.U8(flags);
+            w.U64(pos);
+            w.U64(0);  // not a directory, no listing cursor
+            w.Str(xbox);
+            w.U8(movie_pick);
+            if (!external_host) {
+                if (!entry) throw state::SnapshotError("movie HD disc file has no source entry");
+                w.U64(entry->offset);
+                w.U32(entry->size);
+                w.U8(entry->dir ? 1 : 0);
+                w.Str(entry->name);
+            } else {
+                w.Str(movie_rel);
+                w.U64(movie_size);
+            }
+            return;
+        }
         std::string canonical;
         if (entry) {
             canonical = xbox;
@@ -298,6 +350,44 @@ struct File : Object {
     }
     void ValidateExtra(state::SnapshotReader& r, const mem::GuestMemoryMap*) const override {
         uint32_t format = r.U32();
+        if (format == 3) {
+            uint8_t flags = r.U8();
+            if ((flags & ~0x20) != 0x10) throw state::SnapshotError("movie HD file object has invalid flags");
+            bool host_ext = (flags & 0x20) != 0;
+            (void)r.U64();  // pos
+            if (r.U64() != 0) throw state::SnapshotError("movie HD file object has a directory cursor");
+            std::string xbox_s = r.Str();
+            MovieRequest req;
+            if (!MovieHdMapRequest(xbox_s, req)) throw state::SnapshotError("movie HD file object has an invalid request path");
+            uint8_t pick = r.U8();
+            if (pick != uint8_t(MovieHdPick::HdOnly) && pick != uint8_t(MovieHdPick::WOnly))
+                throw state::SnapshotError("movie HD file object has an invalid source choice");
+            if (pick == uint8_t(MovieHdPick::WOnly) && req.kind != MovieRequestKind::WPal)
+                throw state::SnapshotError("movie HD file object has an invalid fallback choice");
+            MovieHdProbe probe;
+            if (!MovieHdResolve(req, probe, MovieHdPick(pick)) || probe.pick != MovieHdPick(pick) ||
+                probe.host_backed != host_ext)
+                throw state::SnapshotError("movie HD source is not available to restore this file object");
+            if (!host_ext) {
+                uint64_t offset = r.U64();
+                uint32_t size = r.U32();
+                uint8_t edir = r.U8();
+                std::string name = r.Str();
+                if (edir != 0 || name.empty() || name.size() > 256)
+                    throw state::SnapshotError("movie HD disc entry metadata is invalid");
+                if (!probe.disc_entry || probe.disc_entry->offset != offset || probe.disc_entry->size != size ||
+                    probe.disc_entry->dir || Upper(probe.disc_entry->name) != Upper(name))
+                    throw state::SnapshotError("movie HD file object entry was not found in the current HD source");
+            } else {
+                std::string rel = r.Str();
+                uint64_t size = r.U64();
+                if (rel.empty() || rel.size() > 512 || size == 0)
+                    throw state::SnapshotError("movie HD folder entry metadata is invalid");
+                if (Upper(probe.entry_name) != Upper(rel) || probe.size != size)
+                    throw state::SnapshotError("movie HD file object entry was not found in the current HD source");
+            }
+            return;
+        }
         if (format != 2) throw state::SnapshotError("file object has an unsupported extra format");
         uint8_t flags = r.U8();
         if (flags & ~0x0F) throw state::SnapshotError("file object has invalid flags");
@@ -363,10 +453,10 @@ struct File : Object {
         }
     }
     void LoadExtra(state::SnapshotReader& r) override {
-        (void)r.U32();  // format validated
+        uint32_t format = r.U32();
         uint8_t flags = r.U8();
         dir = (flags & 1) != 0;
-        pending_disc = (flags & 2) != 0;
+        bool is_disc = (flags & 2) != 0;
         pending_delete_on_close = (flags & 4) != 0;
         listed = (flags & 8) != 0;
         pos = r.U64();
@@ -375,10 +465,39 @@ struct File : Object {
         host.clear();
         fp = nullptr;
         entry = nullptr;
+        disc.reset();
+        external = false;
+        external_host = false;
+        movie_pick = 0;
+        movie_rel.clear();
+        movie_size = 0;
+        pending_external = false;
+        pending_external_host = false;
+        pending_movie_pick = 0;
+        pending_movie_rel.clear();
+        pending_movie_size = 0;
+        pending_disc = false;
         entries.clear();
         disc_entries.clear();
         pending_entry_names.clear();
         delete_on_close = false;  // applied only by FinalizeCommit after the full restore commits
+        if (format == 3) {
+            pending_external = true;
+            pending_external_host = (flags & 0x20) != 0;
+            pending_movie_pick = r.U8();
+            if (!pending_external_host) {
+                pending_disc = true;
+                pending_offset = r.U64();
+                pending_size = r.U32();
+                pending_entry_dir = r.U8() != 0;
+                pending_entry_name = r.Str();
+            } else {
+                pending_movie_rel = r.Str();
+                pending_movie_size = r.U64();
+            }
+            return;
+        }
+        pending_disc = is_disc;
         if (pending_disc) {
             pending_offset = r.U64();
             pending_size = r.U32();
@@ -394,6 +513,47 @@ struct File : Object {
         }
     }
     void PrepareCommit() override {
+        if (pending_external) {
+            MovieRequest req;
+            MovieHdProbe probe;
+            MovieHdPick pick = MovieHdPick(pending_movie_pick);
+            if (!MovieHdMapRequest(xbox, req) || !MovieHdResolve(req, probe, pick) || probe.pick != pick ||
+                probe.host_backed != pending_external_host)
+                throw state::SnapshotError("movie HD source is not available to restore this file object");
+            dir = false;
+            listed = false;
+            next = 0;
+            if (!pending_external_host) {
+                disc = MovieHdDisc();
+                entry = probe.disc_entry;
+                if (!disc || !entry)
+                    throw state::SnapshotError("movie HD source is not available to restore this file object");
+                host.clear();
+                fp = nullptr;
+                movie_rel.clear();
+                movie_size = probe.size;
+            } else {
+                std::error_code ec;
+                uint64_t size = fs::file_size(probe.host_path, ec);
+                if (ec || size != pending_movie_size || Upper(probe.entry_name) != Upper(pending_movie_rel))
+                    throw state::SnapshotError("movie HD source file changed since the snapshot");
+                FILE* f = OpenHostFile(probe.host_path, "rb");
+                if (!f) throw state::SnapshotError("movie HD source file could not be reopened");
+                fp = f;
+                host = probe.host_path;
+                disc.reset();
+                entry = nullptr;
+                movie_rel = probe.entry_name;
+                movie_size = probe.size;
+                Seek(fp, pos);
+            }
+            movie_pick = pending_movie_pick;
+            external = true;
+            external_host = pending_external_host;
+            pending_external = false;
+            pending_entry_names.clear();
+            return;
+        }
         if (pending_disc) {
             const Disc* disc = MountedDisc();
             if (!disc) throw state::SnapshotError("disc file object restored without a mounted disc");
@@ -477,8 +637,9 @@ void FillNetworkInfo(uint32_t out, const fs::path& p) {
     FillNetworkInfo(out, ToFileTime(fs::last_write_time(p, ec)), dir ? 0 : fs::file_size(p, ec), dir);
 }
 
-void FillNetworkInfo(uint32_t out, const Disc::Entry& e) {
-    FillNetworkInfo(out, MountedDisc()->Time(), e.dir ? 0 : e.size, e.dir);
+// a disc entry on the mounted disc or on a movie HD source disc
+void FillNetworkInfo(uint32_t out, const Disc* disc, const Disc::Entry& e) {
+    FillNetworkInfo(out, disc ? disc->Time() : 0, e.dir ? 0 : e.size, e.dir);
 }
 
 bool WildMatch(const std::string& pat, const std::string& s) {
@@ -640,11 +801,19 @@ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
     return {MatchCase(best->second, parts).string()};
 }
 
+bool IsBikPath(const std::string& name) {
+    if (name.size() < 4) return false;
+    std::string ext = name.substr(name.size() - 4);
+    for (char& c : ext) c = char(std::tolower(uint8_t(c)));
+    return ext == ".bik";
+}
+
 // the disc image is read only: nothing on it is created, replaced or written
 uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t handle_out, uint32_t iosb, uint32_t disposition,
                     uint32_t options) {
     if (!e && (disposition == 1 || disposition == 4)) {  // FILE_OPEN or FILE_OVERWRITE need an existing file
         LOG_FIRST(200, "missing %s", name.c_str());
+        if (IsBikPath(name)) LOGR("missing movie %s", name.c_str());
         IoStatus(iosb, kObjectNameNotFound, 5);
         return kObjectNameNotFound;
     }
@@ -664,6 +833,59 @@ uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t hand
     IoStatus(iosb, kSuccess, 1);
     LOG_FIRST(400, "open %s", name.c_str());
     return kSuccess;
+}
+
+// The guest request path in canonical \??\D:\... form (root-relative names are completed from the root File).
+std::string RequestPath(const std::string& name, uint32_t root_handle) {
+    std::string p = Normalize(name);
+    if (root_handle) {
+        if (auto f = FileFromHandle(root_handle)) {
+            if (f->external) return {};  // never resolve a redirect relative to a redirected movie file
+            p = Normalize(f->xbox + "\\" + p);
+        }
+    }
+    if (p.size() >= 2 && p[1] == ':') p = "\\??\\" + p;
+    return p;
+}
+
+// Movie HD redirect (kernel/movie_hd.h): EUR-active runs with an HD source serve the guest's bik_pal movie opens
+// from the user's own _hd.bik source. Read-only; only FILE_OPEN opens (and NtOpenFile / attribute queries) redirect.
+bool TryOpenMovieHd(const std::string& name, uint32_t root, uint32_t options, uint32_t handle_out, uint32_t iosb) {
+    if (!MovieHdEnabled() || (options & 1)) return false;  // not a directory open
+    std::string request = RequestPath(name, root);
+    if (request.empty()) return false;
+    MovieRequest req;
+    if (!MovieHdMapRequest(request, req)) return false;
+    MovieHdProbe probe;
+    if (!MovieHdResolve(req, probe) || !probe.found) {
+        MovieHdLogFallback(req, probe);
+        return false;
+    }
+    auto f = std::make_shared<File>();
+    f->xbox = request;
+    f->external = true;
+    f->external_host = probe.host_backed;
+    f->movie_pick = uint8_t(probe.pick);
+    f->movie_size = probe.size;
+    if (!probe.host_backed) {
+        f->disc = MovieHdDisc();
+        f->entry = probe.disc_entry;
+        if (!f->disc || !f->entry) return false;
+    } else {
+        FILE* fp = OpenHostFile(probe.host_path, "rb");
+        if (!fp) {
+            MovieHdLogOpenError(req, probe);
+            return false;
+        }
+        f->host = probe.host_path;
+        f->fp = fp;
+        f->movie_rel = probe.entry_name;
+    }
+    MovieHdLogRedirect(req, probe);
+    W32(handle_out, NewHandle(f));
+    IoStatus(iosb, kSuccess, 1);
+    LOG_FIRST(400, "open %s", name.c_str());
+    return true;
 }
 
 }  // namespace
@@ -690,6 +912,9 @@ KERNEL_EXPORT(190, NtCreateFile, 9) {
     (void)access;
     uint32_t root;
     std::string name = ObjectName(attrs, &root);
+    // the movie HD source only serves read-only opens of existing EUR movie requests; anything else stays on the
+    // primary disc/folder path below
+    if (disposition == 1 && TryOpenMovieHd(name, root, options, handle_out, iosb)) return kSuccess;
     Target t = Resolve(name, root);
     if (t.disc) return OpenOnDisc(t.entry, name, handle_out, iosb, disposition, options);
     const std::string& host = t.host;
@@ -798,6 +1023,7 @@ KERNEL_EXPORT(202, NtOpenFile, 6) {
     uint32_t handle_out = a[0], attrs = a[2], iosb = a[3], options = a[5];
     uint32_t root;
     std::string name = ObjectName(attrs, &root);
+    if (TryOpenMovieHd(name, root, options, handle_out, iosb)) return kSuccess;
     Target t = Resolve(name, root);
     if (t.disc) return OpenOnDisc(t.entry, name, handle_out, iosb, 1, options);
     const std::string& host = t.host;
@@ -841,16 +1067,17 @@ static uint32_t Transfer(const Args& a, bool write, uint32_t pages) {
     uint32_t h = a[0], event = a[1], apc = a[2], apc_ctx = a[3], iosb = a[4], buf = a[5], len = a[6], off = a[7];
     auto f = FileFromHandle(h);
     if (!f || (!f->fp && !f->entry)) return kInvalidHandle;
-    if (write && f->entry) return kAccessDenied;
+    if (write && (f->entry || f->external)) return kAccessDenied;  // disc and redirected HD files are read-only
     ResetEvent(*f);
     std::lock_guard<std::mutex> lock(f->io);
     uint64_t pos = Offset(*f, off);
     if (f->fp) Seek(f->fp, pos);
+    const Disc* disc = f->disc ? f->disc.get() : MountedDisc();
     uint32_t n = 0;
     while (n < len) {
         uint32_t at = pages ? R32(pages + n / 0x1000 * 8) + n % 0x1000 : buf + n;
         uint32_t chunk = pages ? std::min(len - n, 0x1000 - n % 0x1000) : len;
-        size_t done = f->entry ? MountedDisc()->Read(*f->entry, pos + n, HostPtr(at), chunk)
+        size_t done = f->entry ? (disc ? disc->Read(*f->entry, pos + n, HostPtr(at), chunk) : 0)
                       : write  ? std::fwrite(HostPtr(at), 1, chunk, f->fp)
                                : std::fread(HostPtr(at), 1, chunk, f->fp);
         n += uint32_t(done);
@@ -881,7 +1108,8 @@ KERNEL_EXPORT(211, NtQueryInformationFile, 5) {
     std::memset(HostPtr(out), 0, len);
     switch (cls) {
         case 4: {  // FileBasicInformation
-            uint64_t t = f->entry ? MountedDisc()->Time() : ToFileTime(fs::last_write_time(f->host, ec));
+            const Disc* disc = f->disc ? f->disc.get() : MountedDisc();
+            uint64_t t = f->entry ? (disc ? disc->Time() : 0) : ToFileTime(fs::last_write_time(f->host, ec));
             for (int i = 0; i < 4; i++) W64(out + i * 8, t);
             W32(out + 0x20, f->dir ? 0x10 : 0x80);
             IoStatus(iosb, kSuccess, 0x28);
@@ -899,7 +1127,7 @@ KERNEL_EXPORT(211, NtQueryInformationFile, 5) {
             IoStatus(iosb, kSuccess, 8);
             return kSuccess;
         case 34:  // FileNetworkOpenInformation
-            if (f->entry) FillNetworkInfo(out, *f->entry);
+            if (f->entry) FillNetworkInfo(out, f->disc ? f->disc.get() : MountedDisc(), *f->entry);
             else FillNetworkInfo(out, f->host);
             IoStatus(iosb, kSuccess, 0x38);
             return kSuccess;
@@ -917,7 +1145,8 @@ KERNEL_EXPORT(226, NtSetInformationFile, 5) {
     uint32_t h = a[0], iosb = a[1], in = a[2], cls = a[4];
     auto f = FileFromHandle(h);
     if (!f) return kInvalidHandle;
-    if (f->entry && cls != 14 && cls != 4) return kAccessDenied;
+    // disc files and redirected read-only HD movies can only be repositioned (14) or queried for basic info (4)
+    if ((f->entry || f->external) && cls != 14 && cls != 4) return kAccessDenied;
     std::error_code ec;
     switch (cls) {
         case 14:  // position
@@ -1027,7 +1256,7 @@ KERNEL_EXPORT(207, NtQueryDirectoryFile, 10) {
     if (len < need) return kBufferTooSmall;
     std::memset(HostPtr(out), 0, need);
     // times, sizes and attributes sit at the same place
-    if (f->entry) FillNetworkInfo(out + 8, *f->disc_entries[i]);
+    if (f->entry) FillNetworkInfo(out + 8, f->disc ? f->disc.get() : MountedDisc(), *f->disc_entries[i]);
     else FillNetworkInfo(out + 8, f->entries[i].path());
     // FILE_DIRECTORY_INFORMATION has EndOfFile before AllocationSize, the reverse of the network info
     W32(out + 0x38, R32(out + 8 + 0x30));
@@ -1043,13 +1272,31 @@ KERNEL_EXPORT(207, NtQueryDirectoryFile, 10) {
 
 KERNEL_EXPORT(210, NtQueryFullAttributesFile, 2) {
     std::string name = ReadAnsiString(R32(a[0] + 4));
-    Target t = Resolve(name, R32(a[0]));
+    uint32_t attr_root = R32(a[0]);
+    // mirror the open redirect so a size probe before BinkOpen sees the HD file
+    if (MovieHdEnabled()) {
+        std::string request = RequestPath(name, attr_root);
+        MovieRequest req;
+        MovieHdProbe probe;
+        if (!request.empty() && MovieHdMapRequest(request, req) && MovieHdResolve(req, probe) && probe.found) {
+            if (!probe.host_backed) {
+                if (auto disc = MovieHdDisc()) {
+                    FillNetworkInfo(a[1], disc.get(), *probe.disc_entry);
+                    return kSuccess;
+                }
+            } else {
+                FillNetworkInfo(a[1], probe.host_path);
+                return kSuccess;
+            }
+        }
+    }
+    Target t = Resolve(name, attr_root);
     std::error_code ec;
     if (t.disc ? !t.entry : t.host.empty() || !fs::exists(t.host, ec)) {
         LOG_FIRST(200, "missing %s", name.c_str());
         return kObjectNameNotFound;
     }
-    if (t.disc) FillNetworkInfo(a[1], *t.entry);
+    if (t.disc) FillNetworkInfo(a[1], MountedDisc(), *t.entry);
     else FillNetworkInfo(a[1], t.host);
     return kSuccess;
 }

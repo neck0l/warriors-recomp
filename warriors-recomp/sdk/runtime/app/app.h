@@ -71,6 +71,17 @@ struct Settings {
     // 0 = unlimited (also accelerates), kFpsCapRefresh = monitor Hz.
     uint32_t fps_cap = 50;
     bool vsync = true;
+    // HD movies for the EUR dump from the user's own local USA dump/files (kernel/movie_hd.h): when a valid source
+    // is found, the EUR guest's D:\bik_pal\<name>_pal.bik / <name>_w_pal.bik opens are served from the source's
+    // bik\<name>_hd.bik (1280x720, refitted to the 16:9 picture area) with the disc's own movie as fallback. With no
+    // source (and always on a USA dump, which plays its own bik\ movies natively) nothing changes. movie_hd=false
+    // keeps the EUR disc's 640x480 movies.
+    bool movie_hd = true;
+    // Optional explicit HD source: a USA disc image (.iso) or a folder holding bik\<name>_hd.bik (also accepted:
+    // <name>_hd.bik directly in the folder, or bik_pal\<name>_hd.bik). Relative paths are resolved beside the exe.
+    // Empty = auto: <assets>\bik\<name>_hd.bik, <assets>\<name>_hd.bik, <assets>\bik_pal\<name>_hd.bik, then any
+    // other ISO in assets\. Logs show only a redacted value ("<set>"); snapshots never store it.
+    std::string movie_hd_source;
     // FSR 1.0 present upscaler: 0 off, 1 ultra_quality, 2 quality, 3 balanced, 4 performance.
     // Derived from upscaler + upscale_quality, or the legacy `fsr` key. When on, the present path runs RCAS using
     // `sharpness` over FSR1 EASU for pure upscale, else over a per-axis box (1x1 at 1:1 / mixed-axis) into the
@@ -170,18 +181,27 @@ uint32_t DisplayFrameUs();
 std::filesystem::path ExeDir();
 // the game in assets (game_files.cpp): its folder and this executable's xbe, from the extracted files or a disc
 // image (.iso), which it mounts as D:; false after telling the player what is missing
+// --region on the command line: given=false when absent; given=true with an empty or unknown value is an error.
+struct RegionArg {
+    bool given = false;
+    std::string value;  // lower-cased argument
+};
 struct GameFiles {
     std::filesystem::path dir;
     std::vector<uint8_t> xbe;
+    std::vector<std::filesystem::path> other_isos;  // readable disc images in assets other than the active dump
 };
 // Picks the dump in assets (extracted default.xbe first, then sorted disc images) and selects its region. A dump is
 // accepted when its XBE SHA-1 is in GameInfo::regions, its certificate game region and title id match that entry and
 // its sections hash to the entry's shared code digest (EUR and USA are the same program; only header and movies
-// differ). With both dumps present the primary region (EUR, index 0) wins unless region_override names one ("eur" /
-// "usa"); an unknown release keeps the "Start it anyway?" warning fallback using the primary region.
-bool FindGame(GameFiles& game, const std::string& region_override = {});
+// differ). With both dumps present the primary region (EUR, index 0) wins unless --region names one ("eur" / "usa");
+// an unknown release keeps the "Start it anyway?" warning fallback using the primary region.
+bool FindGame(GameFiles& game, const RegionArg& region = {});
 // Region FindGame would pick, without logging, mounting or selecting it: the log file name depends on it.
-int PeekRegion(const std::string& region_override = {});
+int PeekRegion(const RegionArg& region = {});
+// Chooses the movie HD source for this run (kernel/movie_hd.h) from the active region, Settings::movie_hd_source and
+// the other disc images; call after Load() and before Boot.
+void InitMovieHd(const GameFiles& game);
 std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet

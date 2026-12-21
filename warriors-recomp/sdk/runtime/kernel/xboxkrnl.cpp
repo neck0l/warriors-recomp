@@ -180,7 +180,12 @@ void InitKernelData() {
     PutAnsi(DataAddress(41), "RECOMP HARD DISK");
     PutAnsi(DataAddress(42), "0000000000000000");
     W32(DataAddress(40), 3);
-    W32(DataAddress(356), 0);
+    // HalBootSMCVideoMode = 1: the guest XGetVideoFlags wrapper (0x3400AF -> 0x34795F reads this cell) keeps the HDTV
+    // bits 0x0E (720p / 1080i / 480p) of XC_VIDEO_FLAGS only while this value is 1 and the video standard is not PAL-I
+    // (the wrapper masks 0xFFFFFFF1 otherwise). With 0 the USA dump's NTSC-M flags lost 720p/480p, video init stayed
+    // on the 640x480 mode and never set the _hd movie bit; with 1 USA wide output enumerates 1280x720 and requests
+    // D:\bik\<base>_hd.bik. EUR is PAL-I (standard 3), which the wrapper still masks, so EUR behavior is unchanged.
+    W32(DataAddress(356), 1);
     // IDE_CHANNEL_OBJECT DeviceQueue.DeviceListHead, XAPI walks it to cancel file I/O
     uint32_t queue = DataAddress(357) + 0x28;
     W32(queue, queue);

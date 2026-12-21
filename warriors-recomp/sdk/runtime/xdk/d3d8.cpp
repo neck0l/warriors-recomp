@@ -23,6 +23,7 @@
 #include "gpu/simple_dirty.h"
 #include "gpu/texture.h"
 #include "gpu/vertex.h"
+#include "kernel/movie_hd.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
@@ -1277,9 +1278,56 @@ uint32_t UpVertices(const void* src, uint32_t bytes) {
     return g_up_header;
 }
 
+// HD movie quad refit (kernel/movie_hd.h): a 1280x720 _hd movie redirected under the EUR title's 640x480 target is
+// drawn by the guest at the movie's own pixel size, centered on the target ((-320,-120)-(960,600)), which would be
+// a 2x center crop. When the bound draw is that Bink 3-plane quad, remap a host copy of its 4 vertices to the 16:9
+// picture area (full 640x480 frame on a widescreen output, letterboxed (0,60)-(640,420) on 4:3); the guest's vertex
+// memory is never modified and the refitted copy only goes into the UP ring. Native USA 720p (1280x720 target) and
+// in-target quads such as the 640x480 trailer are left untouched by MovieQuadNeedsFit.
+const void* MovieFitUp(uint32_t prim, uint32_t count, const void* vertices, uint32_t stride, uint8_t (&fitted)[4 * 0x24]) {
+    if (prim != 8 || count != 4 || stride != 0x24 || !vertices || !g_state.rt.header) return nullptr;
+    gpu::TextureDesc rt;
+    if (!gpu::DescribeSurface(g_state.rt, rt)) return nullptr;
+    kernel::MovieQuadDraw d;
+    d.prim = prim;
+    d.count = count;
+    d.stride = stride;
+    d.fvf_handle = g_state.vs_handle;
+    for (int i = 0; i < 3; i++) {
+        uint32_t tex = g_state.textures[i];
+        gpu::TextureDesc td;
+        if (!tex || !gpu::Describe(tex, td)) continue;
+        d.stages[i] = {true, td.format, td.width, td.height};
+    }
+    d.rt_w = rt.width;
+    d.rt_h = rt.height;
+    d.widescreen_output = app::Widescreen();
+    d.vertices = static_cast<const uint8_t*>(vertices);
+    kernel::MovieRect old_rect, fit_rect;
+    if (!kernel::MovieQuadNeedsFit(d, old_rect, fit_rect)) return nullptr;
+    std::memcpy(fitted, vertices, 4 * 0x24);
+    for (int i = 0; i < 4; i++) {
+        float* v = reinterpret_cast<float*>(fitted + i * 0x24);
+        v[0] = fit_rect.x + (v[0] - old_rect.x) * fit_rect.w / old_rect.w;
+        v[1] = fit_rect.y + (v[1] - old_rect.y) * fit_rect.h / old_rect.h;
+    }
+    static uint64_t logged_key = 0;
+    const uint64_t key = (uint64_t(d.stages[0].width) << 48) ^ (uint64_t(d.stages[0].height) << 32) ^
+                         (uint64_t(d.rt_w) << 16) ^ uint64_t(d.rt_h) ^ (d.widescreen_output ? (1ull << 63) : 0);
+    if (logged_key != key) {
+        logged_key = key;
+        LOGR("d3d: movie quad fit %ux%u on %ux%u %s target -> (%.0f,%.0f)-(%.0f,%.0f)", d.stages[0].width,
+             d.stages[0].height, d.rt_w, d.rt_h, d.widescreen_output ? "wide" : "4:3", fit_rect.x, fit_rect.y,
+             fit_rect.x + fit_rect.w, fit_rect.y + fit_rect.h);
+    }
+    return fitted;
+}
+
 void DrawUp(uint32_t prim, uint32_t count, const void* vertices, uint32_t stride) {
     if (!g_backend || !count || !stride) return;
     SyncDeferred();
+    uint8_t fitted[4 * 0x24];
+    if (const void* remapped = MovieFitUp(prim, count, vertices, stride, fitted)) vertices = remapped;
     auto stream = g_state.streams[0];
     g_state.streams[0] = {UpVertices(vertices, count * stride), stride};
     g_backend->Draw(g_state, prim, 0, count, nullptr);

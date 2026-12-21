@@ -24,6 +24,7 @@
 #include "image_symbols.h"
 #include "kernel/crypto.h"
 #include "kernel/disc.h"
+#include "kernel/movie_hd.h"
 #include "xbe/xbe.h"
 
 namespace app {
@@ -169,8 +170,6 @@ Checked CheckXbe(const std::vector<uint8_t>& xbe) {
     return out;
 }
 
-int ForcedRegionIndex(const std::string& region_override) { return region_override.empty() ? -1 : FindRegionById(region_override); }
-
 }  // namespace
 
 std::string Sha1(const std::vector<uint8_t>& data) {
@@ -187,9 +186,9 @@ std::string Sha1(const std::vector<uint8_t>& data) {
     return hex;
 }
 
-int PeekRegion(const std::string& region_override) {
-    int forced = ForcedRegionIndex(region_override);
-    if (!region_override.empty() && forced < 0) return -1;
+int PeekRegion(const RegionArg& region) {
+    int forced = region.given ? FindRegionById(region.value) : -1;
+    if (region.given && forced < 0) return -1;
     fs::path assets = FindAssets();
     if (assets.empty()) return -1;
     std::vector<Candidate> candidates = CollectCandidates(assets);
@@ -203,10 +202,12 @@ int PeekRegion(const std::string& region_override) {
     return pick >= 0 ? regions[size_t(pick)].region : -1;
 }
 
-bool FindGame(GameFiles& game, const std::string& region_override) {
-    int forced = ForcedRegionIndex(region_override);
-    if (!region_override.empty() && forced < 0) {
-        std::string text = "Unknown region '" + region_override + "' for --region (use ";
+bool FindGame(GameFiles& game, const RegionArg& region) {
+    int forced = region.given ? FindRegionById(region.value) : -1;
+    if (region.given && forced < 0) {
+        // --region with no value (bare, --region= or --region "") or an unknown id is an error, never silently ignored
+        std::string text = region.value.empty() ? "Missing region value for --region (use "
+                                                : "Unknown region '" + region.value + "' for --region (use ";
         int count = RegionCount();
         for (int i = 0; i < count; i++) text += std::string(i ? " or " : "") + RegionAt(i).id;
         text += count ? ")." : "eur or usa).";
@@ -235,13 +236,22 @@ bool FindGame(GameFiles& game, const std::string& region_override) {
                  checks[i].note.c_str());
     }
 
+    // readable disc images other than the one selected: candidate movie HD sources (kernel/movie_hd.h)
+    auto other_isos_for = [&](int selected) {
+        std::vector<fs::path> out;
+        for (size_t i = 0; i < candidates.size(); i++)
+            if (int(i) != selected && candidates[i].disc) out.push_back(candidates[i].name);
+        return out;
+    };
+
     // the first accepted copy wins: extracted files before any image; with both disc images present the primary
     // region (EUR) wins unless --region names the other
     int pick = ChooseRegionCandidate(regions, forced);
     if (pick >= 0) {
         const Region& region = RegionAt(regions[size_t(pick)].region);
         SetActiveDump(regions[size_t(pick)].region, checks[size_t(pick)].sha1);
-        game = {assets, std::move(candidates[size_t(pick)].xbe)};
+        GameFiles chosen{assets, std::move(candidates[size_t(pick)].xbe), other_isos_for(pick)};
+        game = std::move(chosen);
         kernel::MountDisc(std::move(candidates[size_t(pick)].disc));
         LOGR("Game: running %s dump%s", region.label, forced >= 0 ? " (--region)" : "");
         return true;
@@ -274,10 +284,26 @@ bool FindGame(GameFiles& game, const std::string& region_override) {
                         L"likely crash.\n\nStart it anyway?";
     if (MessageBoxW(nullptr, text.c_str(), kGame.short_title, MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES) return false;
     SetActiveDump(0, checks[size_t(other)].sha1);
-    game = {assets, std::move(candidates[size_t(other)].xbe)};
+    GameFiles chosen{assets, std::move(candidates[size_t(other)].xbe), other_isos_for(other)};
+    game = std::move(chosen);
     kernel::MountDisc(std::move(candidates[size_t(other)].disc));
     LOGR("Game: starting unverified dump with %s region defaults", RegionAt(0).label);
     return true;
+}
+
+void InitMovieHd(const GameFiles& game) {
+    kernel::MovieHdOptions options;
+    const Region& region = ActiveRegion();
+    const Settings& settings = Get();
+    options.active_region = region.id ? region.id : "";
+    options.movie_hd = settings.movie_hd;
+    options.explicit_source = settings.movie_hd_source;
+    options.exe_dir = ExeDir();
+    options.assets_dir = game.dir;
+    options.other_isos = game.other_isos;
+    const int usa = FindRegionById("usa");
+    if (usa >= 0) options.usa_xbe_sha1 = RegionAt(usa).xbe_sha1;
+    kernel::InitMovieHd(options);
 }
 
 }  // namespace app
