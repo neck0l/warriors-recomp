@@ -10,36 +10,47 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "4bed99440ef7f803d914a2c96284e869974336b4",
-    "short_sha": "4bed994",
-    "date": "2026-12-21T14:13:51+01:00",
+    "sha": "011692b30d60d9d6dcef0abe90d93f4b4a7ceff8",
+    "short_sha": "011692b",
+    "date": "2026-12-21T14:42:45+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/4bed99440ef7f803d914a2c96284e869974336b4"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/011692b30d60d9d6dcef0abe90d93f4b4a7ceff8"
   },
   "tags": {
-    "latest": "v0.3.0",
-    "at_head": [],
+    "latest": "v0.4.0",
+    "at_head": [
+      "v0.4.0"
+    ],
     "all": [
       "v0.1.1",
       "v0.1.2",
       "v0.1.3",
       "v0.1.4",
       "v0.2.0",
-      "v0.3.0"
+      "v0.3.0",
+      "v0.4.0"
     ]
   },
   "releases": {
     "source": "github-api",
     "latest": {
-      "tag_name": "v0.3.0",
-      "name": "v0.3.0 — Alpha / Experimental: FSR1/RCAS upscaling, present look modes, and box downscaling",
-      "published_at": "2026-12-20T14:06:35Z",
-      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.3.0",
+      "tag_name": "v0.4.0",
+      "name": "v0.4.0 — Alpha / Experimental: single-exe EUR + USA support, HD movies, and texture-pack hardening",
+      "published_at": "2026-12-21T13:43:04Z",
+      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.0",
       "prerelease": false,
       "draft": false
     },
     "items": [
+      {
+        "tag_name": "v0.4.0",
+        "name": "v0.4.0 — Alpha / Experimental: single-exe EUR + USA support, HD movies, and texture-pack hardening",
+        "published_at": "2026-12-21T13:43:04Z",
+        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.0",
+        "prerelease": false,
+        "draft": false
+      },
       {
         "tag_name": "v0.3.0",
         "name": "v0.3.0 — Alpha / Experimental: FSR1/RCAS upscaling, present look modes, and box downscaling",
@@ -95,7 +106,7 @@
     "file_count": 192,
     "text_file_count": 180,
     "binary_file_count": 12,
-    "line_count": 57431,
+    "line_count": 57422,
     "modules": [
       {
         "id": "recompiler",
@@ -341,7 +352,7 @@
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
-        "line_count": 4249,
+        "line_count": 4240,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -475,6 +486,15 @@
       "date": "2026-12-20T14:28:30+01:00",
       "source": "git-tag",
       "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.3.0",
+      "note": "Released tag."
+    },
+    {
+      "id": "tag-v0.4.0",
+      "label": "v0.4.0",
+      "status": "released",
+      "date": "2026-12-21T14:42:45+01:00",
+      "source": "git-tag",
+      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.0",
       "note": "Latest release tag."
     },
     {
