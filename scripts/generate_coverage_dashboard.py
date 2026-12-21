@@ -258,7 +258,7 @@ ROADMAP_MILESTONES: list[dict[str, str]] = [
         "label": "USA game dump support",
         "status": "in_progress",
         "needle": "USA game dump support",
-        "note": "Implemented on branch exp/usa-support in one host executable (EUR + USA), including USA 720p HD movie selection and an optional EUR HD movie redirect from your own local USA dump or movie folder (quad refit, snapshot format 3); non-GUI verified only, not yet merged or released, full live smoke deferred.",
+        "note": "Implemented in one host executable on main (EUR + USA; merged at 3444f89, unreleased, v0.4.0 in progress and pending a release tag), including USA 720p HD movie selection and an optional EUR HD movie redirect from your own local USA dump or movie folder (quad refit, snapshot format 3); independently live-verified (GO, no blockers or majors). The 70.1% coverage baseline predates these lines, and the v0.3.0 archive remains EUR-only.",
     },
 ]
 
