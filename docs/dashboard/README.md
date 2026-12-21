@@ -49,8 +49,11 @@ changes (`gpu/present.h`, `gpu/d3d12.cpp`, `gpu/fsr_con.h`) and
 `app/settings.cpp`/`app/app.h` changes. All 11 measured modules are `partial`;
 none is `complete`. The baseline commit `5232b2c` predates the post-v0.3.0
 Phase 2 texture-pipeline changes merged later (`texturepack.h`,
-`texturedumper.cpp`, `d3d12.cpp`); those newer lines are not included in these
-totals and need a future re-measurement:
+`texturedumper.cpp`, `d3d12.cpp`) and the post-v0.3.0 single-executable
+EUR+USA dump-support branch (`region.cpp`, dump detection/selection in
+`game_files.cpp`, region work folders/DLL cache in `game_code.cpp`, and related
+settings/clock/identity/kernel edits); those newer lines are not included in
+these totals and need a future re-measurement:
 
 | Module id | Covered / total mapped executable lines | Percent |
 | --- | ---: | ---: |
@@ -126,7 +129,8 @@ The remaining 4 of 15 groups are **not counted** in the percentage:
   `coverage_status: "not_applicable"` and `coverage: null`. LLVM C++ line
   coverage does not apply to them and they are never counted as 0% or 100%.
 
-Every one of the 188 tracked files maps to a named group; the old `other`
+Every tracked file (see `tracked.file_count` in `data/coverage.json`) maps to a
+named group; the old `other`
 catch-all is now empty and omitted. The overall percentage covers only the 11
 measured runtime/tool modules, not the whole repository. Missing coverage is
 never rendered as 0% or 100%, no module is marked complete without
@@ -140,7 +144,11 @@ the v0.3.0 clean build (counts unchanged from v0.2.0), not a coverage percentage
 
 - Target: EUR Xbox, Title ID `5454009B`, EUR XBE SHA-1
   `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk
-  `0040FB20`.
+  `0040FB20`. The accepted USA retail `default.xbe` (SHA-1
+  `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`) has byte-identical sections and
+  the same title id, entry, kernel thunk and XDK libraries, so the single
+  recompiled code image and these statistics serve both dumps (one
+  `Warriors.exe`; implemented on `exp/usa-support`).
 - Stats: 27,262 mapped functions, 128 partitions, 191 SEH functions, 3 EH
   continuations, 621 unimplemented-instruction trap sites, 0 traps in `.text`,
   and 621 traps in library sections.

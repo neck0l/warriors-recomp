@@ -14,7 +14,7 @@ The host, recompiler SDK, and PC-layer additions use the **MIT License**. See [L
 
 This repository does not license any game content. Game content includes the disc image, `default.xbe`, WAD files, Bink movies, audio banks (XWB/XSB), textures, fonts, and extracted game files. **No such files are in this repository or in the release archive.**
 
-You must supply your own legally obtained European multi-language (`En,Fr,De,Es,It`) Xbox copy of *The Warriors*. The EUR `default.xbe` this project targets has SHA-1 `1126266f440762d00303760c23990c3278025797`.
+You must supply your own legally obtained Xbox copy of *The Warriors*. The European multi-language (`En,Fr,De,Es,It`) `default.xbe` has SHA-1 `1126266f440762d00303760c23990c3278025797`; the North American (USA) `default.xbe` accepted by the post-v0.3.0 single-executable branch has SHA-1 `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`. The published v0.3.0 host archive (`Warriors-v0.3.0-host.zip`) runs only the EUR dump; the unpublished branch work does not replace that archive.
 
 ## Host-only release archive
 

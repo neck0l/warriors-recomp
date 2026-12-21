@@ -129,15 +129,15 @@ MODULE_DEFS: list[dict[str, Any]] = [
     {
         "id": "app-input",
         "label": "App / input / core",
-        "description": "Host app lifecycle, settings, splash, handover, input, logging, and diagnostics.",
+        "description": "Host app lifecycle, dump region profiles and selection, settings, splash, handover, input, logging, and diagnostics.",
         "match": ["warriors-recomp/sdk/runtime/app/", "warriors-recomp/sdk/runtime/core/"],
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic) and mapped headers in the live host runtime and tests; SETTINGS_TEST exercises settings.cpp directly.",
+        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic) and mapped headers in the live host runtime and tests; SETTINGS_TEST exercises settings.cpp directly. The coverage baseline commit 5232b2c predates the post-v0.3.0 region-profile/dump-selection code (region.cpp, game_files.cpp, game_code.cpp and related changes), whose lines are not yet in the measured totals.",
     },
     {
         "id": "game-hooks",
         "label": "Game hooks",
-        "description": "EUR game hooks and adapters: D3D, DirectSound, timing, movies, prompts, context, draw distance, and XACT.",
+        "description": "Game hooks and adapters shared by the EUR and USA dumps (identical XBE sections): D3D, DirectSound, timing, movies, prompts, context, draw distance, and XACT.",
         "match": ["warriors-recomp/src/game/"],
         "coverage_scope": "runtime",
         "scope_note": "LLVM line coverage over tracked src/game hook sources in the live host runtime and tests; comment-only hooks.cpp has no mapped executable lines.",
@@ -256,9 +256,9 @@ ROADMAP_MILESTONES: list[dict[str, str]] = [
     {
         "id": "usa-game-dump",
         "label": "USA game dump support",
-        "status": "not_complete",
+        "status": "in_progress",
         "needle": "USA game dump support",
-        "note": "Planned; not implemented.",
+        "note": "Implemented on branch exp/usa-support in one host executable (EUR + USA); not yet merged or released, full live smoke deferred.",
     },
 ]
 
@@ -1008,7 +1008,7 @@ def generate(root: Path, *, offline: bool = False) -> dict[str, Any]:
             "repo": slug,
             "repo_url": f"https://github.com/{slug}",
             "pages_url": pages_url_for(slug),
-            "target": "EUR Xbox (Title ID 5454009B)",
+            "target": "EUR + USA Xbox (Title ID 5454009B)",
             "license": "MIT",
         },
         "commit": {

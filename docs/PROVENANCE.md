@@ -32,7 +32,8 @@ Relative to upstream `ab1d106`:
 - `warriors-recomp/sdk/runtime/gpu/` post-v0.3.0 texture-pack hardening (`texturepack.h` new; `texturedumper.{h,cpp}`, `d3d12.cpp`, `app/app.h`, `app/settings.cpp`, `README.md`): exact-area sRGB-linearised, alpha-premultiplied PNG/uncompressed-DDS mip generation; strict DDS validation with legacy/DX10 cube/volume/array rejection and BC5_UNORM support; duplicate/reject/scan/mip diagnostics, dump `manifest.json`, guest texture histogram/P8 probe logging; `texture_pack_budget_mb` (default 1024 MB, `0` unlimited) pack byte budget with LRU eviction and deferred GPU free/reload/invalidation; `texture_dump_manifest` (default true). BC mips remain manual, uploads stay synchronous on the render thread, guest `textures_` cache stays count-based, and cube/linear/3D/depth replacements plus P8 palette capture remain excluded/unwired.
 - Coverage Phase A post-v0.3.0 docs/dashboard work (`scripts/generate_coverage_dashboard.py`, `docs/coverage-manifest.json`, `docs/dashboard/{README.md,app.js,index.html,styles.css,data/*}`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/BUILDING.md`): dashboard schema 2 distinguishes measured partial modules, untracked modules, and non-runtime `not_applicable` groups; fresh LLVM line-coverage baseline at commit `5232b2c` covers 11 of 15 groups (20,887 / 29,796 executable lines = 70.1%, including new `runtime-state`, measured `recompiler` via `xbe_recomp` on the EUR XBE, and `tools-symbols` via C++ `xbe_symbols`; `sdk-harness` remains untracked, Linux-only). The baseline predates the Phase 2 texture changes above, which are not included in the 70.1% yet.
 - `warriors-recomp/src/common/pc_overlay.cpp`: ImGui control overlay with keycap chips, held-key highlighting, context E label, startup auto-hide, and the gold `LOCK-ON / AIM` state.
-- `warriors-recomp/src/common/game_info.cpp`: registers `PcOverlay` as the host UI callback.
+- `warriors-recomp/src/common/game_info.cpp`: registers `PcOverlay` as the host UI callback, holds the EUR/USA dump region table (XBE SHA-1s, certificate game regions, shared section digest, 50/60 Hz, AV/game/DVD regions, per-region file names and DLL work folders) and the neutral EUR-or-USA missing-game text.
+- **Single executable for EUR + USA retail dumps (branch `exp/usa-support`, unreleased):** `warriors-recomp/sdk/runtime/app/{app.h,region.cpp}` (Region profile, active dump/region state, SHA-1/id lookup, `ChooseRegionCandidate` selection policy, `GuestRefreshHz()`); `app/game_files.cpp` (SHA-1 allow-list + certificate title id/game-region + raw-section-digest equivalence guard, extracted-then-sorted-ISO policy, `--region` override, unknown-release warning fallback, silent `PeekRegion` for the region-scoped log name); `xbe/xbe.h` (certificate game region/ratings/version); `app/main.cpp` (region before settings/log name, region hdd, `--region`/`--region=` parsing, `Relaunched` label); `app/settings.cpp` (region settings file, `fps_cap` defaults 50/60, explicit-key precedence, below-guest notice); `app/clock.cpp`, `xdk/d3d8.cpp`, `src/game/timing.cpp` (region guest rate in clock/VBlank/dt hooks and logs); `kernel/xboxkrnl.cpp` (AV standard `0x00400300`/`0x00400100`, game/DVD regions 4/2 vs 1/1, EEPROM image `+0x58`/`+0x2C`, AV caps word); `app/identity.cpp` + `state/{snapshot,gamestate}.cpp` (snapshot identity from the loaded XBE's actual SHA-1, `title_id` kept 0, cross-region rejection message); `state/controller.{h,cpp}` (region quick slot); `app/game_code.cpp` + `sdk/cmake/XbeRecomp.cmake` (region work folders and cached DLL copies, `work/active.txt` stamp, restore-without-rebuild on region switch, post-build cleanup); `app/system_info.cpp` (region log line); `app/app.h` (`GameInfo::regions`); `sdk/harness/app_headless.cpp` (compile-parity stubs); `.gitignore` files (`settings_usa.toml`, `hdd_usa*/`, `savestate/`); `CMakeLists.txt`/`build.bat` comments/title. USA facts used only (no code or text copied from other projects): EUR `default.xbe` SHA-1 `1126266F440762D00303760C23990C3278025797`, USA `default.xbe` SHA-1 `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`, both Title ID `5454009B`, entry `00347897`, kernel thunk `0040FB20`, XDK 5849, all 19 sections byte-identical (raw section digest `84b36964928866c489f152d1351a050557ac3066`), certificate game region 4 EUR / 1 USA, certificate version 2/3, ratings 0/2; shared D3D display/movie code facts verified by disassembling our own extracted XBE copy. The region table, tests and docs were written from scratch for this repo; GPL-3.0 `WarriorsReborn` and unlicensed `Antriksh1984/TheWarriors-XBERecomp` were used only as read-only factual context during recon. Docs/dashboard: `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `docs/BUILDING.md`, `docs/PROVENANCE.md`, `CONTRIBUTING.md`, `LICENSES.md`, `warriors-recomp/README.md`, `scripts/generate_coverage_dashboard.py`, `docs/dashboard/{app.js,index.html,README.md,data/*}`, `docs/recompilation-manifest.json` (USA shares the EUR codegen stats; same schema). The coverage manifest and its 70.1% baseline at `5232b2c` are unchanged and do not include the branch's new lines.
 - `warriors-recomp/src/game/game_code.cpp`: first-run progress labels and Enter/Esc/Space handling.
 - Documentation, screenshots, and the clean-build toolchain notes.
 
@@ -45,10 +46,14 @@ Car-radio mouse assist is not implemented. The active unscrew-state hook was not
 - Game-derived `Warriors.dll` or any compiled executable inside Git history.
 - Local research/workspace data outside this repository.
 
-`.gitignore` excludes all of the above. The read-only source ISO and the EUR `default.xbe` used for testing were hashed before and after the work and did not change:
+`.gitignore` excludes all of the above. The read-only source ISOs and the `default.xbe` files used for testing were hashed before and after the work and did not change:
 
-- Source ISO SHA-1: `8FB6C974F14E0D805E0C938E16D9AC0A01AAFA4C`
+- EUR ISO SHA-1: `8FB6C974F14E0D805E0C938E16D9AC0A01AAFA4C`
 - EUR `default.xbe` SHA-1: `1126266F440762D00303760C23990C3278025797`
+- USA ISO SHA-1: `B047BCEFF28F8638E8E4EF145B89AA3D95DF4E1F`
+- USA `default.xbe` SHA-1: `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc` (file size 4,636,672 bytes; SHA-256 `559537117b6a05074c89b4ae519d2b3b5ea6aa2bad88adb3f2e9883afc2109db`)
+
+The USA ISO was only ever opened read-only; extracted test copies lived in temp workspaces outside the repository and are not committed. No game data, `default.xbe`, generated C++, `Warriors.dll`, dumps or saves are tracked.
 
 ## What the release archive contains
 
@@ -67,7 +72,7 @@ Quick Save / Quick Load was developed on the `exp/savestate` branch in commits `
 
 The v0.3.0 graphics present-chain work was developed on `exp/gfx-phase1` in commits `bd8de47` (FSR 1.0 EASU + RCAS present path, `present_look` modes, per-axis box downscaling, centered viewports and origin-aware RCAS, settings and docs) and `141ceca` (follow-up cleanup: shared `kTapsSlack` in `TapsFor`/`CopyByDraw`, front-size/viewport-origin present log key, EASU log wording, removal of unused `QualitySharpness`, accurate `PlanScale` docs, and implicit auto-derived `render_percent` on `Save()`), merged into `main` for v0.3.0. The clean build's `xbe_recomp.exe` binary differs from the v0.2.0 archive's copy because it was rebuilt in the v0.3.0 clean tree from the same recompiler sources; the generated code stats are identical.
 
-Post-v0.3.0 unreleased main work was developed on `exp/coverage-phaseA` (`3735615`, `4a2b679`, `f665cbf`, `df34dee`, `b504d52`, `f39e422`) and `exp/gfx-phase2` (`482835c`, `f3cd959`), merged into `main` for the unreleased post-v0.3.0 tree. The published v0.3.0 tag/release (`7008192`) and host archive are unchanged by these post-release commits.
+Post-v0.3.0 unreleased main work was developed on `exp/coverage-phaseA` (`3735615`, `4a2b679`, `f665cbf`, `df34dee`, `b504d52`, `f39e422`) and `exp/gfx-phase2` (`482835c`, `f3cd959`), merged into `main` for the unreleased post-v0.3.0 tree. The published v0.3.0 tag/release (`7008192`) and host archive are unchanged by these post-release commits. Single-executable EUR+USA dump support is developed on branch `exp/usa-support` (unreleased, not merged, not packaged); it changes no release asset, and the v0.3.0 host archive remains EUR-only.
 
 Why this is acceptable under the upstream terms: upstream's `LICENSES.md` explicitly separates MIT-licensed project work from the game and states that public Windows zips ship the host, launcher, and VC runtime without ISO/XBE/assets. This release ships a host executable compiled from that MIT-licensed source and omits the launcher. It does not redistribute any upstream prebuilt host binary or any game-derived DLL.
 
@@ -75,13 +80,13 @@ Why this is acceptable under the upstream terms: upstream's `LICENSES.md` explic
 
 - *The Warriors* and all game content remain © Rockstar Games / Take-Two Interactive and related rights holders. This project is unofficial and unaffiliated.
 - The repository is source-only (plus documentation captures and diagrams). There is no game data in Git.
-- The release archive is host/tooling only and is useless without a legally obtained European Xbox disc.
+- The release archive is host/tooling only and is useless without a legally obtained Xbox disc: the published v0.3.0 archive requires the European disc; the unreleased `exp/usa-support` branch's single executable accepts the European or North American retail disc.
 - If a rights holder objects to documentation captures under `docs/media/`, those images can be removed without affecting the source or the host-only archive.
 
 ## Rollback
 
 The port is portable and leaves no system install:
 
-- Delete the extracted folder to remove the port; `hdd/` inside it holds the local profile/save data.
-- Delete `Warriors.dll` and `compiler/work/` to rebuild from the XBE on the next launch.
-- Delete `compiler/` after a successful build to reclaim space (keep `Warriors.dll`).
+- Delete the extracted folder to remove the port; `hdd/` inside it holds the local profile/save data (branch USA saves live in `hdd_usa/`).
+- Delete `Warriors.dll` and `compiler/work/` (`Warriors` / `Warriors_usa` on the branch, including the cached DLL copies and `work/active.txt`) to rebuild from the XBE on the next launch.
+- Delete `compiler/` after a successful build to reclaim space (keep `Warriors.dll`; on the branch keep `compiler/` if you may switch between EUR and USA dumps).

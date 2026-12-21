@@ -1,6 +1,6 @@
 # Contributing
 
-This repository holds the Windows host, the PC input/prompt/overlay layer, and the bundled XboxXBERecomp SDK for *The Warriors Recomp* (EUR target, Title ID `5454009B`). Changes are accepted when they are scoped, verified, and fit the existing layers.
+This repository holds the Windows host, the PC input/prompt/overlay layer, and the bundled XboxXBERecomp SDK for *The Warriors Recomp* (EUR + USA retail targets, Title ID `5454009B`, one `Warriors.exe` on the post-v0.3.0 branch). Changes are accepted when they are scoped, verified, and fit the existing layers.
 
 ## Scope and pull requests
 
@@ -14,9 +14,9 @@ This repository holds the Windows host, the PC input/prompt/overlay layer, and t
 
 Extend the existing runtime, hook, input, audio, and GPU paths instead of adding a parallel helper or a second API for the same purpose:
 
-- `warriors-recomp/sdk/runtime/`: runtime services, including `core/input.cpp`, `app/settings.cpp`, `audio/`, and `gpu/`.
-- `warriors-recomp/src/game/`: EUR game hooks and adapters (`hooks.cpp`, `pc_context_hooks.cpp`, `pc_prompts.cpp`, `timing.cpp`, `dsound.cpp`, `xact_eur.cpp`, `d3d.cpp`, `movies.cpp`, `drawdist.cpp`).
-- `warriors-recomp/src/common/`: shared PC-layer state and UI (`pc_context.h`, `pc_context.cpp`, `pc_overlay.cpp`, `game_info.cpp`).
+- `warriors-recomp/sdk/runtime/`: runtime services, including `core/input.cpp`, `app/settings.cpp`, `app/region.cpp` (active dump region and `--region` policy), `audio/`, and `gpu/`.
+- `warriors-recomp/src/game/`: game hooks and adapters shared by the EUR and USA dumps (their XBE sections are byte-identical): `hooks.cpp`, `pc_context_hooks.cpp`, `pc_prompts.cpp`, `timing.cpp`, `dsound.cpp`, `xact_eur.cpp`, `d3d.cpp`, `movies.cpp`, `drawdist.cpp`.
+- `warriors-recomp/src/common/`: shared PC-layer state and UI (`pc_context.h`, `pc_context.cpp`, `pc_overlay.cpp`, `game_info.cpp` with the EUR/USA region table).
 
 Follow the naming, logging, error handling, and style of the surrounding code. Change the existing path when it already owns the behavior. Game data on disc stays read-only at runtime; prompt and HUD rewrites happen at draw/measure time, as the existing hook code does.
 
@@ -47,6 +47,6 @@ Releases go through GitHub Releases and are published by maintainers. Do not pus
 When preparing a release:
 
 - Mark in-progress builds accurately, for example **Alpha / Experimental**, in the release title, notes, and README.
-- Include the BYO-disc notice: no ISO, XBE, WAD/BIK/XWB/XSB, generated C++, or `Warriors.dll` is shipped; players must supply their own legally obtained European Xbox disc. Host-only archives keep that layout.
+- Include the BYO-disc notice: no ISO, XBE, WAD/BIK/XWB/XSB, generated C++, or `Warriors.dll` is shipped; players must supply their own legally obtained European or North American Xbox disc. Host-only archives keep that layout.
 - Attach `SHA256SUMS.txt` covering the exact attached asset(s), and list the exact SHA-256 of shipped binaries in the notes. Checksums must match the uploaded files.
 - Keep the release scoped to its milestone. Put unrelated cleanup or unrequested changes in a separate branch or pull request.

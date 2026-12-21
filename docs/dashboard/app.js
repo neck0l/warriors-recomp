@@ -253,8 +253,8 @@
     var list = $("recompilation-stats");
     clear(list);
     var items = [
-      ["Target", target.region + " Xbox \u00b7 Title ID " + target.title_id, false],
-      ["EUR XBE SHA-1", target.xbe_sha1, true],
+      ["Target", target.region + " Xbox \u00b7 Title ID " + target.title_id + " (same code serves the accepted USA dump)", false],
+      ["EUR XBE SHA-1 (USA shares every section)", target.xbe_sha1, true],
       ["Entry", target.entry, false],
       ["Kernel thunk", target.kernel_thunk, false],
       ["Mapped functions", fmt(stats.mapped_functions), false],
