@@ -13,10 +13,13 @@
 # user's own game files
 /assets/
 
-# runtime files
+# runtime files (EUR keeps the original names, USA uses its own; see src/common/game_info.cpp)
 settings.toml
+settings_usa.toml
 /logs/
 /hdd/
+/hdd_usa*/
+/savestate/
 /CrashDumps/
 # texture dumps / replacement packs are derived game assets, never tracked
 /textures/

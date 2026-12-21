@@ -25,7 +25,12 @@ namespace {
 
 const char* kModes[] = {"fullscreen", "borderless", "windowed"};
 
-std::filesystem::path File() { return ExeDir() / kGame.settings; }
+// per-region settings file beside the exe: EUR settings.toml, USA settings_usa.toml (app::Region)
+std::filesystem::path File() {
+    const Region& region = ActiveRegion();
+    if (region.settings) return ExeDir() / region.settings;
+    return ExeDir() / kGame.settings;
+}
 
 }  // namespace
 
@@ -36,6 +41,10 @@ Settings& Get() {
 
 void Load() {
     Settings& s = Get();
+    const Region& region = ActiveRegion();
+    // The region's guest rate is the cap when the file leaves fps_cap out: EUR PAL content runs 50 Hz (60 makes the
+    // whole game ~20% fast), USA NTSC content 60 Hz (50 runs it slow). A key in the file always wins.
+    s.fps_cap = region.guest_refresh_hz;
     toml::table t;
     try {
         t = toml::parse_file(File().string());
@@ -56,8 +65,11 @@ void Load() {
     if (s.render_percent != requested_percent)
         LOGR("settings: render_percent=%u clamped to %u (valid 10-400)", requested_percent, s.render_percent);
     s.fps_cap = t["fps_cap"].value_or(s.fps_cap);
-    // 0 = uncapped, 1 = monitor refresh, else clamp to a sane cap (dt hooks keep PAL speed).
+    // 0 = uncapped, 1 = monitor refresh, else clamp to a sane cap (dt hooks keep the guest step above the guest rate).
     if (s.fps_cap > 240 && s.fps_cap != kFpsCapRefresh) s.fps_cap = 240;
+    if (s.fps_cap > 1 && s.fps_cap < region.guest_refresh_hz)
+        LOGR("settings: fps_cap=%u is below the %s guest rate %u Hz - the guest runs at %u Hz (slow); use %u or higher",
+             s.fps_cap, region.label, region.guest_refresh_hz, s.fps_cap, region.guest_refresh_hz);
     s.vsync = t["vsync"].value_or(s.vsync);
     s.aniso = t["anisotropic_filtering"].value_or(s.aniso);
     s.custom_textures = t["custom_textures"].value_or(s.custom_textures);

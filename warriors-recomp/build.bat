@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "GAME_TITLE=The Warriors (EUR)"
+set "GAME_TITLE=The Warriors (EUR + USA)"
 set "GAME_XBE=default.xbe"
 set "GAME_EXE=Warriors"
 title %GAME_TITLE% - Build

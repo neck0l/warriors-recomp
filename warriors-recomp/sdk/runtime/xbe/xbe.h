@@ -41,6 +41,7 @@ struct Image {
     uint32_t entry = 0, kernel_thunk = 0, tls_addr = 0;
     uint32_t stack_commit = 0, heap_reserve = 0, heap_commit = 0;
     uint32_t cert = 0, title_id = 0, init_flags = 0;
+    uint32_t cert_game_region = 0, cert_ratings = 0, cert_version = 0;  // certificate fields used to recognise a dump
     bool debug = false;
     std::vector<Section> sections;
     std::vector<Library> libraries;
@@ -133,7 +134,14 @@ struct Image {
             std::memcpy(&l.major, file.data() + o + 8, 8);  // major, minor, build and flags, four uint16 in order
             libraries.push_back(l);
         }
-        if (cert - base + 12 <= file.size()) title_id = U32(cert - base + 8);  // certificate +8 is the title id
+        // certificate (492 bytes): +0x08 title id, +0xA0 game region, +0xA4 ratings, +0xAC certificate version
+        if (cert >= base && cert - base + 0xB0 <= file.size()) {
+            uint32_t c = cert - base;
+            title_id = U32(c + 8);
+            cert_game_region = U32(c + 0xA0);
+            cert_ratings = U32(c + 0xA4);
+            cert_version = U32(c + 0xAC);
+        }
         if (tls_addr) {
             int64_t o = Offset(tls_addr);
             if (o >= 0) {

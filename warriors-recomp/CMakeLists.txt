@@ -35,5 +35,6 @@ if(NOT GAME_PARTITIONS)
     set(GAME_PARTITIONS 8)
 endif()
 
-# target name = GAME_EXE in build.bat, xbe = GAME_XBE (EUR retail)
+# target name = GAME_EXE in build.bat, xbe = GAME_XBE. One code image serves both retail dumps (EUR and USA share
+# every section; the runtime detects the dump and its region from the XBE hash, see src/common/game_info.cpp).
 add_xbe_image(Warriors default.xbe game.toml ${GAME_PARTITIONS} game)

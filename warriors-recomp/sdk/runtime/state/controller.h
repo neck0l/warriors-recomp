@@ -1,6 +1,7 @@
 #pragma once
 // M4 F5/F6 quick save/load controller. A single background worker serializes save/load requests so the window thread
-// never blocks in WndProc. The quick slot is <exe dir>/savestate/quick.wrs (v3 Snapshot container, atomic write).
+// never blocks in WndProc. The quick slot is per region: <exe dir>/savestate/quick.wrs (EUR) or quick_usa.wrs (USA),
+// a v3 Snapshot container written atomically. Snapshots carry the loaded XBE's SHA-1, so they do not cross regions.
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -18,7 +19,7 @@ struct Status {
     uint64_t sequence = 0;    // increments on every status change (overlay can detect repeats)
 };
 
-// Exact quick slot path: <exe dir>/savestate/quick.wrs.
+// Exact quick slot path of the active region: <exe dir>/savestate/quick.wrs (EUR) or quick_usa.wrs (USA).
 std::filesystem::path QuickSlotPath();
 
 // Starts the worker lazily / logs the quick slot path once. Safe to call repeatedly.

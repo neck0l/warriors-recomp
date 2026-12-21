@@ -11,11 +11,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstring>
 #include <cwchar>
 #include <filesystem>
+#include <string>
 #include <thread>
 
 #include <imgui.h>
@@ -234,6 +236,33 @@ int Instance() {
     return n;
 }
 
+// --region eur|usa (or --region=eur): picks between accepted dumps when assets holds both; empty otherwise.
+std::string ForcedRegion() {
+    std::wstring cmd = GetCommandLineW();
+    for (size_t i = 0; i + 8 <= cmd.size(); i++) {
+        if (cmd.compare(i, 8, L"--region") != 0) continue;
+        if (i > 0 && cmd[i - 1] != L' ' && cmd[i - 1] != L'\t') continue;
+        size_t j = i + 8;
+        if (j < cmd.size() && cmd[j] == L'=') {
+            j++;
+        } else if (j < cmd.size() && (cmd[j] == L' ' || cmd[j] == L'\t')) {
+            while (j < cmd.size() && (cmd[j] == L' ' || cmd[j] == L'\t')) j++;
+        } else {
+            continue;
+        }
+        std::wstring value;
+        if (j < cmd.size() && cmd[j] == L'"') {
+            for (j++; j < cmd.size() && cmd[j] != L'"'; j++) value.push_back(cmd[j]);
+        } else {
+            for (; j < cmd.size() && cmd[j] != L' ' && cmd[j] != L'\t' && cmd[j] != L'"'; j++) value.push_back(cmd[j]);
+        }
+        std::string id(value.begin(), value.end());
+        for (char& c : id) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return id;
+    }
+    return {};
+}
+
 void* Window() { return g_hwnd; }
 
 std::recursive_mutex& UiLock() {
@@ -253,16 +282,21 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     // one log a session: a relaunch into another image carries on its predecessor's
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
-    std::string log = app::kGame.log;
+    const std::string forced_region = app::ForcedRegion();
+    // FindGame picks the dump and its region; the log name follows that region (warriors.log EUR, warriors-usa.log
+    // USA), so the assets are checked once without logging before the log file is opened.
+    const int peek = app::PeekRegion(forced_region);
+    std::string log = peek >= 0 ? app::RegionAt(peek).log : app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
     logx::Init((app::ExeDir() / "logs").string(), log, relaunched);
+
+    // the dump's region comes before the settings file and the logs (per-region settings/fps_cap, region line)
+    app::GameFiles game;
+    if (!app::FindGame(game, forced_region)) return 1;
     app::Load();
     if (app::kGame.init) app::kGame.init();
-    if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
+    if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s, region %s", IMAGE_XBE, app::ActiveRegion().label);
     else app::LogSystem();
-
-    app::GameFiles game;
-    if (!app::FindGame(game)) return 1;
     if (!app::PrepareGameCode(game)) return 1;
 
     bool splash = app::OpenSplash(), handover = app::StartHandover();
@@ -295,7 +329,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     input::Init();
     state::controller::Init();
     if (app::kGame.window) app::kGame.window(app::g_hwnd);
-    std::wstring hdd = app::Instance() > 1 ? L"hdd" + std::to_wstring(app::Instance()) : L"hdd";
+    // per-region save/profile folder (EUR hdd, USA hdd_usa; --instance N above 1 appends N)
+    std::wstring hdd = app::ActiveRegion().hdd ? app::ActiveRegion().hdd : L"hdd";
+    if (app::Instance() > 1) hdd += std::to_wstring(app::Instance());
     if (app::Instance())
         SetWindowTextW(app::g_hwnd, (std::wstring(app::kGame.title) + L" [" + std::to_wstring(app::Instance()) + L"]").c_str());
     if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), (app::ExeDir() / hdd).string())) {

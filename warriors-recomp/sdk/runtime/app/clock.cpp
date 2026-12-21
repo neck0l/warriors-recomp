@@ -40,8 +40,8 @@ uint32_t RefreshRate() {
     return rate;
 }
 
-// One epoch for guest VBlank + Pace while sim is still locked to PAL 50 Hz. Stored in steady-clock nanoseconds so
-// RestoreClockState can rebase it atomically while the guest is quiesced.
+// One epoch for guest VBlank + Pace while sim is still locked to the guest rate (PAL 50 Hz EUR, NTSC 60 Hz USA).
+// Stored in steady-clock nanoseconds so RestoreClockState can rebase it atomically while the guest is quiesced.
 const int64_t kEpochInitNs = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now().time_since_epoch()).count();
 std::atomic<int64_t> g_frame_epoch_ns{kEpochInitNs};
 std::atomic<uint64_t> g_guest_frame{0};
@@ -58,7 +58,7 @@ int64_t SteadyNs() {
 Clock::time_point Epoch() { return Clock::time_point(std::chrono::nanoseconds(g_frame_epoch_ns.load(std::memory_order_acquire))); }
 
 std::chrono::nanoseconds HzPeriod(uint32_t hz) {
-    if (!hz) hz = kGuestRefreshHz;
+    if (!hz) hz = GuestRefreshHz();
     return std::chrono::nanoseconds(1000000000ull / hz);
 }
 
@@ -91,7 +91,7 @@ void LogTimingStats() {
     LOGR("timing: present=%.1f Hz block_vb=%.1f Hz scale=%.3f target=%u guest=%u vsync_present=%d refresh=%u",
          (p >= g_timing_prev_p ? p - g_timing_prev_p : 0) / sec,
          (b >= g_timing_prev_b ? b - g_timing_prev_b : 0) / sec, FrameTimeScale(), TargetDisplayHz(),
-         kGuestRefreshHz, PresentUseVsync() ? 1 : 0, RefreshRate());
+         GuestRefreshHz(), PresentUseVsync() ? 1 : 0, RefreshRate());
     g_timing_prev_p = p;
     g_timing_prev_b = b;
 }
@@ -101,22 +101,23 @@ void LogTimingStats() {
 uint32_t TargetDisplayHz() {
     uint32_t cap = Get().fps_cap;
     if (cap == kFpsCapRefresh) cap = RefreshRate();
+    const uint32_t guest = GuestRefreshHz();
     if (cap == 0) {
         // Uncapped: pace to the panel if known, else leave guest rate (hooks still see measured dt).
         uint32_t ref = RefreshRate();
-        return ref > 1 ? ref : kGuestRefreshHz;
+        return ref > 1 ? ref : guest;
     }
     if (cap > 240) cap = 240;
-    // PAL guest is 50 Hz. Presenting at 120+ (scale≈0.42) makes fog/XACT frame-count logic
-    // wobble — brightness flash + sticky cues. Cap paced presents at 60 until sim is
-    // decoupled from present (frame_generation is not wired yet).
+    // The guest runs at its region's VBlank rate (EUR PAL 50 Hz, USA NTSC 60 Hz). Presenting at 120+
+    // (scale <= 0.5) makes fog/XACT frame-count logic wobble — brightness flash + sticky cues. Cap paced
+    // presents at 60 until sim is decoupled from present (frame_generation is not wired yet).
     constexpr uint32_t kMaxStableHz = 60;
     if (cap > kMaxStableHz) {
         static bool once = false;
         if (!once) {
             once = true;
-            LOGR("timing: fps_cap=%u clamped to %u for EUR stability (fog/audio); set 50 or 60", cap,
-                 kMaxStableHz);
+            LOGR("timing: fps_cap=%u clamped to %u for %s stability (fog/audio); set %u or 60", cap, kMaxStableHz,
+                 ActiveRegion().label, guest);
         }
         cap = kMaxStableHz;
     }
@@ -125,15 +126,16 @@ uint32_t TargetDisplayHz() {
 
 float FrameTimeScale() {
     uint32_t disp = TargetDisplayHz();
-    if (!disp || disp <= kGuestRefreshHz) return 1.f;
-    return float(kGuestRefreshHz) / float(disp);
+    uint32_t guest = GuestRefreshHz();
+    if (!disp || disp <= guest) return 1.f;
+    return float(guest) / float(disp);
 }
 
 float MeasuredFrameDt() { return g_measured_dt.load(std::memory_order_relaxed); }
 
 uint32_t DisplayFrameUs() {
     uint32_t hz = TargetDisplayHz();
-    if (!hz) hz = kGuestRefreshHz;
+    if (!hz) hz = GuestRefreshHz();
     return 1000000u / hz;
 }
 
@@ -163,13 +165,13 @@ bool PresentUseVsync() {
     if (!Get().vsync) return false;
     uint32_t target = TargetDisplayHz();
     uint32_t ref = RefreshRate();
-    // VSync only when the panel divides the target evenly — else Present(1) on e.g. 164 Hz fights Pace@50.
+    // VSync only when the panel divides the target evenly — else Present(1) on e.g. 164 Hz fights Pace at the guest rate.
     return ref && target && (ref % target) == 0;
 }
 
 void Pace() {
     uint32_t hz = TargetDisplayHz();
-    if (!hz) hz = kGuestRefreshHz;
+    if (!hz) hz = GuestRefreshHz();
     uint64_t i = g_present_frame.fetch_add(1, std::memory_order_relaxed) + 1;
     auto period = HzPeriod(hz);
     auto epoch = Epoch();

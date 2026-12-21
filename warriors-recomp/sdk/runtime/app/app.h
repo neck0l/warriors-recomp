@@ -66,7 +66,8 @@ struct Settings {
     // upscale_quality after a reload.
     uint32_t render_percent = 100;
     bool render_percent_explicit = false;
-    // EUR PAL content is 50 Hz. Default 50 — 60 makes the whole game ~20% fast (VBlank/logic).
+    // fps_cap default follows the dump's guest rate (EUR PAL 50 Hz, USA NTSC 60 Hz; settings.cpp). Presenting a
+    // title faster than its guest rate accelerates it (VBlank/logic) until sim is decoupled from present.
     // 0 = unlimited (also accelerates), kFpsCapRefresh = monitor Hz.
     uint32_t fps_cap = 50;
     bool vsync = true;
@@ -136,14 +137,14 @@ Mode Output();
 float RenderScale(uint32_t guest_height);
 // the output is 3:2 or wider: the console reports a widescreen TV and the frame is shown 16:9, else 4:3 as on a 4:3 TV
 bool Widescreen();
-// EUR Warriors is PAL-I: guest VBlank / game clock is 50 Hz (not 60). Faster clocks accelerate gameplay
-// until sim is decoupled from present rate (see FrameTimeScale / roadmap).
-inline constexpr uint32_t kGuestRefreshHz = 50;
-inline constexpr uint32_t GuestVBlankUs() { return 1000000u / kGuestRefreshHz; }
+// Guest VBlank / game clock rate of the active dump's region: EUR is PAL-I at 50 Hz, USA is NTSC-M at 60 Hz.
+// Faster clocks accelerate gameplay until sim is decoupled from present rate (see FrameTimeScale / roadmap).
+uint32_t GuestRefreshHz();
+inline uint32_t GuestVBlankUs() { return 1000000u / GuestRefreshHz(); }
 
 // Display target Hz from settings (0 → uncapped / monitor; may exceed guest when dt hooks active).
 uint32_t TargetDisplayHz();
-// guest_hz / display_hz — 1 at PAL 50; <1 when presenting faster (fixed-step scale).
+// guest_hz / display_hz — 1 at the guest rate; <1 when presenting faster (fixed-step scale).
 float FrameTimeScale();
 // Last Swap period in seconds (0 until two presents); used to feed real dt when unlocked.
 float MeasuredFrameDt();
@@ -173,7 +174,14 @@ struct GameFiles {
     std::filesystem::path dir;
     std::vector<uint8_t> xbe;
 };
-bool FindGame(GameFiles& game);
+// Picks the dump in assets (extracted default.xbe first, then sorted disc images) and selects its region. A dump is
+// accepted when its XBE SHA-1 is in GameInfo::regions, its certificate game region and title id match that entry and
+// its sections hash to the entry's shared code digest (EUR and USA are the same program; only header and movies
+// differ). With both dumps present the primary region (EUR, index 0) wins unless region_override names one ("eur" /
+// "usa"); an unknown release keeps the "Start it anyway?" warning fallback using the primary region.
+bool FindGame(GameFiles& game, const std::string& region_override = {});
+// Region FindGame would pick, without logging, mounting or selecting it: the log file name depends on it.
+int PeekRegion(const std::string& region_override = {});
 std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet
@@ -193,6 +201,49 @@ void FinishHandover();  // any thread but the window thread's: opens the game wi
 // held around ImGui: the window thread's messages and the renderer's frame
 std::recursive_mutex& UiLock();
 
+// One accepted retail dump. EUR and USA ship the same program (identical XBE sections, Title ID 0x5454009B, entry
+// 0x347897, XDK 5849); only the XBE header/certificate and the disc's movie folder differ, so one recompiled code
+// image, hook set and config serve both. The XBE SHA-1 identifies the dump; the certificate game region, title id and
+// section digest are cross-checked when it is selected (game_files.cpp). The profile then picks the console values
+// the title runs under (PAL-I 50 Hz vs NTSC-M 60 Hz, AV/EEPROM regions) and keeps per-region runtime files apart.
+struct Region {
+    const char* id;                // "eur" | "usa": --region argument and logs
+    const char* label;             // "EUR" | "USA": logs and messages
+    const char* xbe_sha1;          // lower-case SHA-1 of the accepted default.xbe
+    uint32_t cert_game_region;     // XBE certificate game region (0x4 rest of world, 0x1 North America)
+    const char* code_sha1;         // SHA-1 over every section's raw bytes: the shared-code equivalence guard
+    uint32_t title_id;             // XBE certificate title id the recompiled code was made for
+    uint32_t guest_refresh_hz;     // guest VBlank / clock rate and default fps_cap: 50 PAL (EUR), 60 NTSC (USA)
+    uint32_t av_standard;          // XC_FACTORY_AV_REGION: 0x00400300 PAL-I, 0x00400100 NTSC-M (each with component pack)
+    uint32_t factory_game_region;  // XC_FACTORY_GAME_REGION: 4 Europe, 1 North America
+    uint32_t dvd_region;           // XC_DVD_REGION: 2 Europe, 1 North America
+    const wchar_t* settings;       // settings file beside the exe
+    const wchar_t* hdd;            // save/profile folder beside the exe (--instance N above 1 appends N)
+    const wchar_t* quick_slot;     // F5/F6 quick slot, relative to the exe dir
+    const char* log;               // log file prefix in logs/
+    const wchar_t* work;           // compiler/work subfolder for this region's local DLL build
+};
+
+// Dump regions (region.cpp). The primary region (index 0, EUR) is active until FindGame selects one; a runtime
+// linked without the game's region table (tests, headless harness) sees a PAL 50 Hz default profile.
+int RegionCount();
+const Region& RegionAt(int index);
+int FindRegionBySha1(const std::string& sha1);  // -1 when unknown; case-insensitive
+int FindRegionById(const std::string& id);      // -1 when unknown; matches id or label, case-insensitive
+int ActiveRegionIndex();
+void SelectRegion(int index);                   // out of range selects the primary region (0)
+void SetActiveDump(int region_index, std::string xbe_sha1);  // FindGame: region + SHA-1 of the XBE actually loaded
+const Region& ActiveRegion();
+std::string ActiveXbeSha1();                    // SHA-1 of the loaded dump (the region's own before FindGame)
+// Selection policy shared by FindGame and PeekRegion: an accepted extracted default.xbe wins before any disc
+// image; otherwise among disc images the lowest region index wins, then the first one in scan (sorted path) order.
+// forced_region (index, -1 for none) accepts only that region. Returns the winning candidate index or -1.
+struct RegionCandidate {
+    int region = -1;        // accepted region index, -1 for another release
+    bool extracted = false; // assets/default.xbe rather than a disc image
+};
+int ChooseRegionCandidate(const std::vector<RegionCandidate>& candidates, int forced_region);
+
 // what the game repo defines once
 struct Option {  // a setting in the settings file, flag or value
     const char* key;
@@ -208,6 +259,7 @@ struct GameInfo {
     const wchar_t* splash;       // .bmp or .png beside the exe
     const wchar_t* missing;      // message when neither the game files nor a disc image are found
     std::vector<std::pair<const char*, const char*>> images;  // xbe file name, executable name
+    std::vector<Region> regions;  // accepted dumps, primary (EUR) first; empty in partial test harnesses
     std::vector<Option> options;
     // the settings file's toml::table, for what options cannot hold
     void (*load)(const void* table);
@@ -223,7 +275,7 @@ struct GameInfo {
 };
 extern const GameInfo kGame;
 
-// waits out the rest of the display frame (same epoch as guest VBlank while locked to 50)
+// waits out the rest of the display frame (same epoch as the guest VBlank while locked to the guest rate)
 void Pace();
 
 }  // namespace app

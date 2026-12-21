@@ -558,7 +558,7 @@ bool Snapshot::Validate(const Identity& expected_identity, const AbiFingerprint&
         return false;
     }
     if (!(identity == expected_identity)) {
-        SetError(error, "snapshot XBE identity mismatch");
+        SetError(error, "snapshot XBE identity mismatch (saved for a different region or dump)");
         return false;
     }
     if (!(abi == expected_abi)) {

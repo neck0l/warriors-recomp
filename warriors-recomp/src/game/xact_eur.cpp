@@ -1,4 +1,4 @@
-// EUR XACT SoundBank/SoundSource Stop wrappers.
+// XACT SoundBank/SoundSource Stop wrappers (EUR and USA share the same DSOUND bytes and addresses).
 // Title Stop runs for cue bookkeeping; then retire mixin feeders left looping
 // (ambient beds hard-stop; music without a mix-in output is untouched).
 

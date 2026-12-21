@@ -319,14 +319,15 @@ constexpr bool kVBlank = XDK_CDevice_VBlankCount != xdk::kUnknown && XDK_CDevice
 std::atomic<bool> g_vblank_started{false};
 
 // what the library's vertical blank interrupt leaves for the title: count, event, callback.
-// EUR PAL-I: 50 Hz, phase-locked to Pace via FrameClockWaitGuest (same epoch).
+// Guest VBlank runs at the region's rate (EUR PAL-I 50 Hz, USA NTSC-M 60 Hz), phase-locked to Pace via
+// FrameClockWaitGuest (same epoch).
 void VerticalBlank(X86Context& ctx) {
     struct ClearOnExit {
         ~ClearOnExit() { g_vblank_started.store(false, std::memory_order_release); }
     } clear;
     uint32_t info = mem::AllocSystem(12), shown = 0;
-    LOGR("d3d: VBlank display=%u Hz (PAL sim %u, scale=%.3f), epoch locked with Pace", app::TargetDisplayHz(),
-         app::kGuestRefreshHz, app::FrameTimeScale());
+    LOGR("d3d: VBlank display=%u Hz (%s sim %u, scale=%.3f), epoch locked with Pace", app::TargetDisplayHz(),
+         app::ActiveRegion().label, app::GuestRefreshHz(), app::FrameTimeScale());
     for (;;) {
         state::HostPausePoint(ctx);
         app::FrameClockWaitGuest();
@@ -420,7 +421,9 @@ HLE_STDCALL(Direct3D_CreateDevice, 6) {
     gpu::MarkAllSimple();
     gpu::g_simple_tracked = true;
     SetFrameBuffers("CreateDevice", a[4]);
-    // PAL 50 Hz path + widescreen when the desktop is wide
+    // DisplayFlags as the library's mode query reads them: 0x400000 makes D3DDevice_GetDisplayMode report 60 Hz
+    // (clear reports 50), 0x10000 is widescreen when the desktop is wide. The guest selects its movie path from the
+    // AV standard (xboxkrnl.cpp), not from this word, so both regions keep the same value.
     if (XDK_CDevice_DisplayFlags != xdk::kUnknown) SetDev(XDK_CDevice_DisplayFlags, 0x400000 | (app::Widescreen() ? 0x10000 : 0));
     // the miniport's hardware init leaves an identity ramp in slot 0, which GetGammaRamp reads until one is set
     if (XDK_CDevice_GammaRamps != xdk::kUnknown) {
@@ -543,8 +546,9 @@ HLE_STDCALL(D3D_MakeRequestedSpace, 2) {
 }
 
 HLE_STDCALL(D3DDevice_BlockUntilVerticalBlank, 0) {
-    // Wait for the next blank (display-timed; dt hooks keep PAL game speed above 50 Hz). The wait is recorded as an
-    // explicit replayable HLE host wait so a snapshot taken while a thread rests here can resume after load.
+    // Wait for the next blank (display-timed; dt hooks keep the guest speed above the guest rate). The wait is
+    // recorded as an explicit replayable HLE host wait so a snapshot taken while a thread rests here can resume after
+    // load.
     return BlockUntilVerticalBlankWait(ctx, int64_t(app::DisplayFrameUs()) * 1000, true);
 }
 // (status): D3DRASTER_STATUS {InVBlank, ScanLine} on the display frame clock.

@@ -1,4 +1,5 @@
-// Decouple sim from display FPS: scale PAL fixed-step floats (~0.02 = 1/50) when presenting faster.
+// Decouple sim from display FPS: scale the title's fixed-step floats (PAL ~0.02 = 1/50, NTSC ~0.0167 = 1/60) when
+// presenting faster than the active region's guest rate.
 // Getters/setters live next to the Swap wrapper @ 0xB7AC0 (object fields +0xDC..+0xE8).
 
 #include <algorithm>
@@ -12,7 +13,7 @@
 
 namespace {
 
-// PAL 50 Hz step and nearby fixed rates the title may store (25–120 Hz).
+// Fixed steps the title may store (25-120 Hz): 1/50 PAL, 1/60 NTSC and 1/30 world ticks are all inside this range.
 constexpr float kDtLo = 1.f / 120.f;  // ~0.0083
 constexpr float kDtHi = 1.f / 25.f;   // 0.04
 
@@ -25,7 +26,7 @@ float ScaleDt(float v) {
     if (s >= 0.999f || !LooksLikeFrameDt(v)) return v;
     // Always scale the title's authored step. Using measured present-dt here made fog/brightness
     // hitch every time Pace skipped a period (especially with fps_cap >> guest Hz).
-    float guest = 1.f / float(app::kGuestRefreshHz);
+    float guest = 1.f / float(app::GuestRefreshHz());
     return std::min(v * s, guest * 1.25f);
 }
 

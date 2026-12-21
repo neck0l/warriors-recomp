@@ -74,8 +74,12 @@ void LogSystem() {
     std::time_t now = std::time(nullptr);
     char date[32] = {};
     std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", std::localtime(&now));
-    LOGR("%ls (%s), %s", kGame.title, IMAGE_XBE, date);
+    const Region& region = ActiveRegion();
+    LOGR("%ls (%s, %s), %s", kGame.title, IMAGE_XBE, region.label, date);
     LOGR("Path: %ls", ExeDir().c_str());
+    LOGR("Region: %s (%s), XBE sha1 %s, cert game region %u, AV %08X, game region %u, DVD region %u, guest %u Hz",
+         region.label, region.id, ActiveXbeSha1().c_str(), region.cert_game_region, region.av_standard,
+         region.factory_game_region, region.dvd_region, GuestRefreshHz());
     LOGR("OS: %s", OsVersion().c_str());
     SYSTEM_INFO si{};
     GetNativeSystemInfo(&si);

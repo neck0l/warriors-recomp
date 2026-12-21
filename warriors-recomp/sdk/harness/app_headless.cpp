@@ -48,7 +48,14 @@ std::recursive_mutex& UiLock() {
 }
 
 void Pace() {}
-uint32_t TargetDisplayHz() { return kGuestRefreshHz; }
+// runtime/app/region.cpp is not part of the headless harness: PAL defaults stand in for the active region
+const Region& ActiveRegion() {
+    static const Region pal = {"eur",  "EUR",          "",   4, "", 0, 50, 0x00400300, 4, 2,
+                               L"settings.toml", L"hdd", L"savestate/quick.wrs", "warriors", L"Warriors"};
+    return pal;
+}
+uint32_t GuestRefreshHz() { return ActiveRegion().guest_refresh_hz; }
+uint32_t TargetDisplayHz() { return GuestRefreshHz(); }
 float FrameTimeScale() { return 1.f; }
 float MeasuredFrameDt() { return 0.f; }
 uint32_t DisplayFrameUs() { return GuestVBlankUs(); }

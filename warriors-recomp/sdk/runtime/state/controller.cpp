@@ -286,7 +286,9 @@ void WorkerLoop() {
 }  // namespace
 
 std::filesystem::path QuickSlotPath() {
-    return app::ExeDir() / "savestate" / "quick.wrs";
+    // per-region slot: EUR savestate/quick.wrs (unchanged), USA savestate/quick_usa.wrs
+    const wchar_t* slot = app::ActiveRegion().quick_slot;
+    return app::ExeDir() / (slot ? slot : L"savestate/quick.wrs");
 }
 
 void Init() {

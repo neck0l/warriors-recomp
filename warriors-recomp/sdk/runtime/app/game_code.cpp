@@ -37,11 +37,15 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// an executable and the xbe recompiled into it, from GameInfo::images, with the config that names that xbe
+// an executable and the xbe recompiled into it, from GameInfo::images, with the config that names that xbe, the
+// active region's work folder and the local code DLL beside the executable. The host delay-loads <exe>.dll, so both
+// regions use that one file name; their builds and cached copies live in separate work folders and are swapped in
+// when the dump of the other region is started.
 struct Image {
     std::wstring exe;
     std::string xbe;
     fs::path config;
+    std::wstring work;  // compiler/work subfolder from the region profile (EUR Warriors, USA Warriors_usa)
 };
 
 // as CMakePresets.json and CMakeLists.txt compile it for build.bat
@@ -103,16 +107,22 @@ fs::path ConfigFor(const std::string& xbe) {
 
 std::vector<Image> Images() {
     std::vector<Image> images;
+    const Region& region = ActiveRegion();
     for (auto& [xbe, exe] : kGame.images) {
         std::string name = exe;
-        images.push_back({std::wstring(name.begin(), name.end()), xbe, ConfigFor(xbe)});
+        std::wstring work = region.work ? region.work : std::wstring(name.begin(), name.end());
+        images.push_back({std::wstring(name.begin(), name.end()), xbe, ConfigFor(xbe), work});
     }
     return images;
 }
 
-fs::path WorkDir(const Image& image) { return CompilerDir() / "work" / image.exe; }
+fs::path WorkDir(const Image& image) { return CompilerDir() / "work" / image.work; }
 fs::path CodeDll(const Image& image) { return ExeDir() / (image.exe + L".dll"); }
 fs::path StampFile(const Image& image) { return WorkDir(image) / "built.txt"; }
+// the linked DLL kept in the region's work folder, so switching back to a region built before needs only a copy
+fs::path CachedDll(const Image& image) { return WorkDir(image) / (image.exe + L".dll"); }
+// which stamp the DLL beside the executable currently carries (written by Link and by a cache restore)
+fs::path ActiveStampFile() { return CompilerDir() / "work" / "active.txt"; }
 std::wstring Quote(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
 fs::path CompileLog() { return ExeDir() / "logs" / "compile.log"; }
 
@@ -141,15 +151,46 @@ bool StampFor(const Image& image, const std::vector<uint8_t>& xbe, std::string& 
     return true;
 }
 
-// build.bat's DLL has no stamp: it is current when newer than the executable it was linked against
+bool ReadLine(const fs::path& path, std::string& line) {
+    std::ifstream f(path);
+    return bool(f) && bool(std::getline(f, line));
+}
+
+void WriteLine(const fs::path& path, const std::string& line) { std::ofstream(path) << line << "\n"; }
+
+// A first-run build or a cache restore records the stamp of the DLL it put beside the executable (active.txt). Without
+// that record the DLL is build.bat's development DLL (the post-build step removes active.txt) or the compiler folder
+// was deleted after a first run: it is current when newer than the executable it was linked against.
 bool Current(const Target& target) {
+    const Image& image = *target.image;
     std::error_code ec;
-    fs::file_time_type built = fs::last_write_time(CodeDll(*target.image), ec);
+    fs::file_time_type built = fs::last_write_time(CodeDll(image), ec);
     if (ec) return false;
-    std::ifstream f(StampFile(*target.image));
-    if (!f) return built > fs::last_write_time(ExeDir() / (target.image->exe + L".exe"), ec);
     std::string line;
-    return std::getline(f, line) && line == target.stamp;
+    if (ReadLine(ActiveStampFile(), line)) return line == target.stamp;
+    return built > fs::last_write_time(ExeDir() / (image.exe + L".exe"), ec);
+}
+
+// When this region was built before (its work folder holds built.txt with this stamp and the DLL it linked), switching
+// back only puts that DLL beside the executable again: no compiler run. The DLL file name is shared by both regions
+// because the executable delay-loads <exe>.dll, so another running copy of the game can hold it locked.
+enum class CacheRestore { Restored, NotCached, Failed };
+
+CacheRestore RestoreCached(const Target& target) {
+    const Image& image = *target.image;
+    std::string stamped;
+    std::error_code ec;
+    if (!ReadLine(StampFile(image), stamped) || stamped != target.stamp || !fs::is_regular_file(CachedDll(image), ec))
+        return CacheRestore::NotCached;
+    if (!CopyFileW(CachedDll(image).c_str(), CodeDll(image).c_str(), FALSE)) {
+        g_failure = L"Replacing " + CodeDll(image).filename().wstring() +
+                    L" failed. If the game is already running, close it, then start it again.";
+        LOGE("Game code: could not restore %ls (error %lu)", CodeDll(image).filename().c_str(), GetLastError());
+        return CacheRestore::Failed;
+    }
+    WriteLine(ActiveStampFile(), target.stamp);
+    LOGR("Game code: restored %ls (%s) from the local cache", CodeDll(image).filename().c_str(), ActiveRegion().label);
+    return CacheRestore::Restored;
 }
 
 // an image's xbe from the game in assets: the extracted file, else the mounted disc image
@@ -396,7 +437,11 @@ bool Link(const Target& target, Processes& run) {
         std::wstring hint = L" If the game is already running, close it, then start it again.";
         return RecordFailure(L"Linking " + dll + L" failed." + hint);
     }
-    std::ofstream(StampFile(image)) << target.stamp << "\n";
+    WriteLine(StampFile(image), target.stamp);
+    // keep a copy in the region's work folder for instant switching and record which stamp the DLL beside the exe has
+    if (!CopyFileW(CodeDll(image).c_str(), CachedDll(image).c_str(), FALSE))
+        LOGW("Game code: could not cache %ls (error %lu)", CachedDll(image).filename().c_str(), GetLastError());
+    WriteLine(ActiveStampFile(), target.stamp);
     return true;
 }
 
@@ -740,11 +785,28 @@ bool PrepareGameCode(const GameFiles& game) {
     WaitForSingleObject(lock, INFINITE);
     std::vector<Image> images = Images();
     std::vector<Target> stale = StaleTargets(game, images);
-    for (const Target& target : stale) LOGR("Game code: building %ls.dll", target.image->exe.c_str());
-    bool built = stale.empty() || BuildWithWindow(stale);
+    std::vector<Target> build;
+    bool ok = true;
+    bool failed_restore = false;
+    for (const Target& target : stale) {
+        CacheRestore restored = RestoreCached(target);
+        if (restored == CacheRestore::NotCached) build.push_back(target);
+        else if (restored == CacheRestore::Failed) {
+            ok = false;
+            failed_restore = true;
+        }
+    }
+    if (ok && !build.empty()) {
+        for (const Target& target : build)
+            LOGR("Game code: building %ls.dll (%s)", target.image->exe.c_str(), ActiveRegion().label);
+        ok = BuildWithWindow(build);
+    }
     ReleaseMutex(lock);
     CloseHandle(lock);
-    if (!built) return false;
+    if (!ok) {
+        if (failed_restore) MessageBoxW(nullptr, (L"Preparing the game failed. " + g_failure).c_str(), kGame.title, MB_ICONERROR);
+        return false;
+    }
     for (const Image& image : images)
         if (image.xbe == IMAGE_XBE && dispatch::Load(CodeDll(image))) return true;
     MessageBoxW(nullptr, L"The game's code could not be loaded, see the log in the logs folder.", kGame.title,

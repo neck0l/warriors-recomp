@@ -1410,19 +1410,22 @@ KERNEL_EXPORT(29, ExSaveNonVolatileSetting, 4) {
 // settings and hardware
 
 // widescreen (a 4:3 output plays the console's 4:3), 480p, and 720p when the desktop is wide so the title
-// picks its HDTV path (anamorphic 480p alone stretches coronas / logos on 16:9). EUR movies still follow PAL-I.
+// picks its HDTV path (anamorphic 480p alone stretches coronas / logos on 16:9). Neither region's movie folder is
+// chosen from these flags: that follows the AV standard below (EUR PAL-I -> bik_pal, USA NTSC-M -> bik).
 static uint32_t VideoFlags() {
     uint32_t f = 0x00080000;  // HDTV 480p
     if (app::Widescreen()) f |= 0x00010000 | 0x00020000;  // widescreen + HDTV 720p
     return f;
 }
 
-// AV_STANDARD_PAL_I | component pack — EUR Warriors stores movies as D:\bik_pal\%s_pal.bik when bit1 of the
-// video object is set from this standard; NTSC-M made it look for D:\bik\logo.bik and quit after a black boot.
-static constexpr uint32_t kAvRegionPalI = 0x00400300;
+// XC_FACTORY_AV_REGION (AV_STANDARD | component pack) comes from the dump's region profile: EUR is PAL-I
+// (0x00400300), whose bit 0x02 makes the title build D:\bik_pal\%s_pal.bik movie paths; USA is NTSC-M (0x00400100),
+// which builds D:\bik\%s.bik paths (with _w / _hd suffixes the USA disc carries). Feeding the wrong standard to a disc
+// sends the title after movies that are not on it and it stops at a black boot.
 
 // XC_LANGUAGE from launcher env (XBE_LANGUAGE / XC_LANGUAGE) or language.cfg beside the exe.
-// 1=En 2=Ja 3=De 4=Fr 5=Es 6=It — EUR Warriors uses the dashboard language to pick UI/audio.
+// 1=En 2=Ja 3=De 4=Fr 5=Es 6=It — EUR uses the dashboard language to pick UI/audio; the shared WADs carry the same
+// languages for USA, where English (1) is the default.
 static uint32_t GuestLanguage() {
     auto parse = [](const char* s) -> uint32_t {
         if (!s || !*s) return 0;
@@ -1472,14 +1475,15 @@ static uint32_t GuestLanguage() {
 
 KERNEL_EXPORT(24, ExQueryNonVolatileSetting, 5) {
     uint32_t index = a[0], type_out = a[1], value = a[2], len = a[3], result_len = a[4];
+    const app::Region& region = app::ActiveRegion();
     uint32_t v = 0;
     switch (index) {
         case 7: v = GuestLanguage(); break;        // XC_LANGUAGE
         case 8: v = VideoFlags(); break;          // XC_VIDEO_FLAGS
         case 9: v = 0; break;                      // XC_AUDIO_FLAGS stereo
-        case 0x103: v = kAvRegionPalI; break;      // XC_FACTORY_AV_REGION PAL-I (EUR)
-        case 0x104: v = 4; break;                  // XC_FACTORY_GAME_REGION europe (EUR build)
-        case 0x12: v = 2; break;                   // XC_DVD_REGION europe
+        case 0x103: v = region.av_standard; break;  // XC_FACTORY_AV_REGION: PAL-I (EUR) / NTSC-M (USA)
+        case 0x104: v = region.factory_game_region; break;  // XC_FACTORY_GAME_REGION: 4 Europe / 1 North America
+        case 0x12: v = region.dvd_region; break;            // XC_DVD_REGION: 2 Europe / 1 North America
         default: break;
     }
     if (value && len) std::memset(HostPtr(value), 0, len);
@@ -1490,8 +1494,8 @@ KERNEL_EXPORT(24, ExQueryNonVolatileSetting, 5) {
             W32(value + 0xE8, GuestLanguage());     // language
             W32(value + 0xEC, VideoFlags());          // video flags
             W32(value + 0xF0, 0);                     // audio flags, stereo
-            W32(value + 0x58, kAvRegionPalI);         // factory video standard PAL-I
-            W32(value + 0x2C, 4);                     // factory game region europe
+            W32(value + 0x58, region.av_standard);    // factory video standard: PAL-I / NTSC-M
+            W32(value + 0x2C, region.factory_game_region);  // factory game region: Europe / North America
         }
         if (result_len) W32(result_len, 0x100);
         return kSuccess;
@@ -1510,9 +1514,10 @@ KERNEL_EXPORT(4, AvSetSavedDataAddress, 1) {
 }
 KERNEL_EXPORT(3, AvSetDisplayMode, 6) { return 0; }
 KERNEL_EXPORT(2, AvSendTVEncoderOption, 4) {
-    // AV_QUERY_AV_CAPABILITIES: component (HDTV) pack, PAL-I and the user video flags, which D3D filters its
-    // mode list by; titles read the same flags through XGetVideoFlags and ask for a matching mode
-    if (a[3]) W32(a[3], a[1] == 6 ? (kAvRegionPalI | 0x4) | VideoFlags() : 0);
+    // AV_QUERY_AV_CAPABILITIES: component (HDTV) pack, the region's video standard (PAL-I EUR / NTSC-M USA) and the
+    // user video flags, which D3D filters its mode list by; titles read the same flags through XGetVideoFlags and ask
+    // for a matching mode
+    if (a[3]) W32(a[3], a[1] == 6 ? (app::ActiveRegion().av_standard | 0x4) | VideoFlags() : 0);
     return 0;
 }
 KERNEL_EXPORT(46, HalReadWritePCISpace, 6) {

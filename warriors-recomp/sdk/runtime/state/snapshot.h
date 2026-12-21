@@ -51,7 +51,7 @@ struct SnapshotLimits {
 };
 
 struct Identity {
-    std::string xbe_sha1;   // lower-case hex sha1 of the XBE (app::kImageSha1 by default)
+    std::string xbe_sha1;   // lower-case hex sha1 of the loaded XBE (EUR and USA differ; app::SnapshotIdentity)
     std::string xbe_name;   // file name, e.g. "default.xbe"
     uint32_t title_id = 0;  // optional title id; 0 when not known by the caller
     bool operator==(const Identity&) const = default;

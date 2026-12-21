@@ -8,6 +8,10 @@
 /warriors-recomp/compiler/work/
 /warriors-recomp/logs/
 /warriors-recomp/hdd/
+/warriors-recomp/hdd_usa*/
+/warriors-recomp/savestate/
+/warriors-recomp/settings_usa.toml
+/savestate/
 /warriors-recomp/shader_cache/
 /CrashDumps/
 /logs/

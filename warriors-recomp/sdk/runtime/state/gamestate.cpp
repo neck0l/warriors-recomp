@@ -632,7 +632,8 @@ GameStateResult CaptureGameState(Snapshot& out, const Identity& identity, const 
 
 GameStateResult ValidateGameState(const Snapshot& in, const Identity& identity, const AbiFingerprint& abi) {
     if (in.version != kSnapshotVersion) return Result(GameStateError::InvalidSnapshot, "snapshot format version mismatch");
-    if (!(in.identity == identity)) return Result(GameStateError::IdentityMismatch, "snapshot XBE identity mismatch");
+    if (!(in.identity == identity))
+        return Result(GameStateError::IdentityMismatch, "snapshot XBE identity mismatch (saved for a different region or dump)");
     if (!(in.abi == abi)) return Result(GameStateError::AbiMismatch, "snapshot generated-code ABI fingerprint mismatch");
     std::string err;
     if (!in.Validate(identity, abi, &err)) return Result(GameStateError::InvalidSnapshot, err);
