@@ -10,18 +10,16 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "011692b30d60d9d6dcef0abe90d93f4b4a7ceff8",
-    "short_sha": "011692b",
-    "date": "2026-12-21T14:42:45+01:00",
+    "sha": "a4a7a6965834618f5371dcb67fed037a9f6844ce",
+    "short_sha": "a4a7a69",
+    "date": "2026-12-21T21:02:57+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/011692b30d60d9d6dcef0abe90d93f4b4a7ceff8"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/a4a7a6965834618f5371dcb67fed037a9f6844ce"
   },
   "tags": {
     "latest": "v0.4.0",
-    "at_head": [
-      "v0.4.0"
-    ],
+    "at_head": [],
     "all": [
       "v0.1.1",
       "v0.1.2",
@@ -103,10 +101,10 @@
   },
   "tracked": {
     "source": "git ls-files",
-    "file_count": 192,
-    "text_file_count": 180,
+    "file_count": 193,
+    "text_file_count": 181,
     "binary_file_count": 12,
-    "line_count": 57422,
+    "line_count": 57474,
     "modules": [
       {
         "id": "recompiler",
@@ -352,7 +350,7 @@
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
-        "line_count": 4240,
+        "line_count": 4259,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -362,10 +360,10 @@
         "description": "README, roadmap, contributing, changelog, build and provenance docs, screenshots, licenses, and repo metadata.",
         "coverage_scope": "non_runtime",
         "scope_note": "Not applicable to LLVM C++ line coverage: group is Markdown docs, screenshots/banners/media, licenses, and repository metadata.",
-        "file_count": 34,
-        "text_file_count": 22,
+        "file_count": 35,
+        "text_file_count": 23,
         "binary_file_count": 12,
-        "line_count": 1674,
+        "line_count": 1707,
         "coverage_status": "not_applicable",
         "coverage": null
       }
