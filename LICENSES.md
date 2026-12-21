@@ -14,18 +14,18 @@ The host, recompiler SDK, and PC-layer additions use the **MIT License**. See [L
 
 This repository does not license any game content. Game content includes the disc image, `default.xbe`, WAD files, Bink movies, audio banks (XWB/XSB), textures, fonts, and extracted game files. **No such files are in this repository or in the release archive.**
 
-You must supply your own legally obtained Xbox copy of *The Warriors*. The European multi-language (`En,Fr,De,Es,It`) `default.xbe` has SHA-1 `1126266f440762d00303760c23990c3278025797`; the North American (USA) `default.xbe` accepted by the single executable on unreleased post-v0.3.0 `main` (merged at `3444f89`) has SHA-1 `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`. The published v0.3.0 host archive (`Warriors-v0.3.0-host.zip`) runs only the EUR dump; the unreleased post-v0.3.0 main work does not replace that archive.
+You must supply your own legally obtained Xbox copy of *The Warriors*. The European multi-language (`En,Fr,De,Es,It`) `default.xbe` has SHA-1 `1126266f440762d00303760c23990c3278025797`; the North American (USA) `default.xbe` has SHA-1 `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`. The v0.4.0 host archive (`Warriors-v0.4.0-host.zip`) runs either dump from one `Warriors.exe` (EUR is the default when both dumps are present; `--region usa` selects the USA dump). The earlier v0.3.0 host archive (`Warriors-v0.3.0-host.zip`) remains unchanged and runs only the EUR dump.
 
 ## Host-only release archive
 
-The GitHub Release ships **`Warriors-v0.3.0-host.zip`** only, marked alpha/experimental. It contains:
+The GitHub Release ships **`Warriors-v0.4.0-host.zip`** only, marked alpha/experimental. It contains:
 
-- `Warriors.exe`, built from the MIT-licensed source in this repository.
+- `Warriors.exe`, built from the MIT-licensed source in this repository; one executable for the EUR and USA retail dumps.
 - the compiler bundle (`compiler/` without `work/`) that translates the player's own XBE on first launch.
-- FSR 1.0 shaders (`fsr/`, including the updated `fsr/rcas.hlsl`) and Visual C++ runtime DLLs needed by the host and compiler.
-- documentation, notices, and an empty `assets/` folder.
+- FSR 1.0 shaders (`fsr/`, including the centered-viewport `fsr/rcas.hlsl`) and Visual C++ runtime DLLs needed by the host and compiler.
+- `settings.toml` (v0.4.0 EUR defaults, including the `movie_hd` / `movie_hd_source` keys and the texture-pack budget/dump-manifest keys), `HOW_TO_RUN.md` (EUR and USA dumps, HD movies, controls, limits), documentation, notices, and an empty `assets/` folder.
 
-The archive does not contain `Warriors.dll`, generated C++, object files, the XBE, the ISO, or extracted game data. The player's machine generates `Warriors.dll` locally from their own disc.
+The archive does not contain `Warriors.dll`, generated C++, object files, the XBE, the ISO, movie files, or extracted game data. The player's machine generates `Warriors.dll` locally from their own disc. The optional EUR HD movie redirect reads the player's own local USA dump or HD movie folder read-only at runtime; no movie data is shipped or copied.
 
 Upstream's `LICENSES.md` allows release binaries for the host and tooling under the MIT-licensed project. This release uses a locally built host executable, not an upstream prebuilt binary.
 

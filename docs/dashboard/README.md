@@ -47,22 +47,21 @@ lines). This is a fresh v0.3.0 measurement (it replaces the stale v0.2.0
 measurement at `3739494`, 65.4% over 8 groups) and includes the v0.3.0 graphics
 changes (`gpu/present.h`, `gpu/d3d12.cpp`, `gpu/fsr_con.h`) and
 `app/settings.cpp`/`app/app.h` changes. All 11 measured modules are `partial`;
-none is `complete`. The baseline commit `5232b2c` predates the post-v0.3.0
+none is `complete`. The baseline commit `5232b2c` predates the
 Phase 2 texture-pipeline changes merged later (`texturepack.h`,
-`texturedumper.cpp`, `d3d12.cpp`) and the post-v0.3.0 single-executable
-EUR+USA dump support merged to `main` at `3444f89` (`region.cpp`, dump
-detection/selection in `game_files.cpp`, region work folders/DLL cache in
-`game_code.cpp`, and the follow-up HD movie changes: new
-`kernel/movie_hd.{h,cpp}`, the `kernel/files.cpp` movie redirect and snapshot
-File extra format 3, `xdk/d3d8.cpp` quad refit, `HalBootSMCVideoMode` in
-`kernel/xboxkrnl.cpp`, `movie_hd`/`movie_hd_source` settings, and related
-clock/identity/kernel edits); those newer lines are not included in these
-totals and need a future re-measurement. The post-v0.3.0 main work adds one
-tracked runtime/game `.cpp` (`kernel/movie_hd.cpp`), so the live host would link
-56 such files; the 70.1% baseline remains the 55-file v0.3.0 measurement. USA
-720p `_hd` movie selection and the EUR HD movie redirect are implemented,
-merged to `main` (`3444f89`, unreleased) and independently live-verified (GO;
-see README/ROADMAP/docs/BUILDING.md), while their new lines are not yet in the
+`texturedumper.cpp`, `d3d12.cpp`) and the single-executable EUR+USA dump
+support released in v0.4.0 (`region.cpp`, dump detection/selection in
+`game_files.cpp`, region work folders/DLL cache in `game_code.cpp`, and the
+HD movie changes: new `kernel/movie_hd.{h,cpp}`, the `kernel/files.cpp` movie
+redirect and snapshot File extra format 3, `xdk/d3d8.cpp` quad refit,
+`HalBootSMCVideoMode` in `kernel/xboxkrnl.cpp`, `movie_hd`/`movie_hd_source`
+settings, and related clock/identity/kernel edits); those newer lines are not
+included in these totals and need a future re-measurement. The post-v0.3.0
+work adds one tracked runtime/game `.cpp` (`kernel/movie_hd.cpp`), so the live
+host would link 56 such files; the 70.1% baseline remains the 55-file v0.3.0
+measurement. USA 720p `_hd` movie selection and the EUR HD movie redirect are
+implemented, independently live-verified (GO; see README/ROADMAP/docs/BUILDING.md)
+and released as alpha in v0.4.0, while their new lines are not yet in the
 coverage totals:
 
 | Module id | Covered / total mapped executable lines | Percent |
@@ -123,17 +122,17 @@ and rare resize/present paths were not live-exercised in this coverage run; the
 CPU present/FSR helpers and settings were exercised by the targeted
 `PRESENT_HELPERS` and `SETTINGS_TEST` tests. Live-run line hits can vary slightly
 with interaction, resize, and focus path. These results are a baseline, not 100%
-coverage or completion. The baseline commit `5232b2c` precedes the post-v0.3.0
+coverage or completion. The baseline commit `5232b2c` precedes the
 Phase 2 texture-pipeline merge and the single-executable EUR+USA dump support
-(merged to `main` at `3444f89`) with its region-profile and HD movie
-redirect/quad-refit code; the newer texture-pack, region-profile and HD movie
-code is not included in the 70.1% figure yet. That HD movie behavior (USA 720p
-`_hd` selection, EUR redirect with `movie_hd` / `movie_hd_source`, quad refit
-for wide/4:3 output, snapshot format 3) was independently live-verified after
-the merge (GO: USA 1280×720 `_hd` movies and 4:3 base path, EUR redirect
-auto/explicit/invalid/disabled/4:3 letterbox with visual checks, cross-region
-snapshots, region switching, USA-only auto-detect, `--region` errors); the
-remaining live limits are listed in README/ROADMAP/docs/BUILDING.md.
+shipped in v0.4.0 with its region-profile and HD movie redirect/quad-refit
+code; the newer texture-pack, region-profile and HD movie code is not included
+in the 70.1% figure yet. That HD movie behavior (USA 720p `_hd` selection, EUR
+redirect with `movie_hd` / `movie_hd_source`, quad refit for wide/4:3 output,
+snapshot format 3) was independently live-verified (GO: USA 1280×720 `_hd`
+movies and 4:3 base path, EUR redirect auto/explicit/invalid/disabled/4:3
+letterbox with visual checks, cross-region snapshots, region switching, USA-only
+auto-detect, `--region` errors) and re-checked on the clean extracted v0.4.0
+archive; the remaining live limits are listed in README/ROADMAP/docs/BUILDING.md.
 
 The remaining 4 of 15 groups are **not counted** in the percentage:
 
@@ -158,24 +157,35 @@ never rendered as 0% or 100%, no module is marked complete without
 
 `coverage.json` includes a `recompilation` section copied from
 `docs/recompilation-manifest.json`. It is a verified build-stats snapshot from
-the v0.3.0 clean build (counts unchanged from v0.2.0), not a coverage percentage:
+the v0.4.0 clean Release build (counts unchanged from v0.3.0/v0.2.0), not a
+coverage percentage:
 
 - Target: EUR Xbox, Title ID `5454009B`, EUR XBE SHA-1
   `1126266F440762D00303760C23990C3278025797`, entry `00347897`, kernel thunk
   `0040FB20`. The accepted USA retail `default.xbe` (SHA-1
   `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`) has byte-identical sections and
   the same title id, entry, kernel thunk and XDK libraries, so the single
-  recompiled code image and these statistics serve both dumps (one
-  `Warriors.exe`; merged to `main` at `3444f89`, unreleased, and independently
-  live-verified, which also adds USA 720p `_hd` movie selection and an optional
-  read-only EUR HD movie redirect from the player's own local USA dump/folder as
-  host-side changes with no new recompiled code).
+  recompiled code image and these statistics serve both dumps in the v0.4.0
+  single executable (`Warriors.exe`, which also adds USA 720p `_hd` movie
+  selection on wide output and an optional read-only EUR HD movie redirect from
+  the player's own local USA dump/folder as host-side changes with no new
+  recompiled code).
 - Stats: 27,262 mapped functions, 128 partitions, 191 SEH functions, 3 EH
   continuations, 621 unimplemented-instruction trap sites, 0 traps in `.text`,
   and 621 traps in library sections.
-- Provenance: `v0.3.0 clean build`; sources `README.md`, `docs/BUILDING.md`,
+- Provenance: `v0.4.0 clean build`; sources `README.md`, `docs/BUILDING.md`,
   `docs/PROVENANCE.md`, and `CHANGELOG.md`. The manifest stores counts,
   addresses, and hashes only.
+
+Milestones on the dashboard come from git tags and the roadmap: released
+milestones (including Quick Save / Quick Load via `v0.2.0`, the graphics
+present chain via `v0.3.0`, and EUR + USA / HD movies via `v0.4.0`) come from
+git tags only, while Graphics & Rendering, Audio Fixes, 100% Code Coverage and
+Native Playability remain not-complete roadmap items. Because the `v0.4.0` tag
+is created when the release is published, a pre-tag snapshot lists `v0.3.0` as
+the latest tag; the Pages workflow regenerates and validates the data from the
+tagged commit on deploy, so the published dashboard picks up `v0.4.0` as the
+latest released tag after the release tag exists.
 
 The dashboard shows this snapshot in a separate **Recompilation snapshot**
 panel, and the overall headline reads

@@ -253,7 +253,7 @@
     var list = $("recompilation-stats");
     clear(list);
     var items = [
-      ["Target", target.region + " Xbox \u00b7 Title ID " + target.title_id + " (same code serves the accepted USA dump; USA 720p movie selection and the EUR HD movie redirect are host-side changes, merged to main and live-verified on unreleased main)", false],
+      ["Target", target.region + " Xbox \u00b7 Title ID " + target.title_id + " (same code serves the accepted USA dump in v0.4.0; USA 720p movie selection and the EUR HD movie redirect are host-side changes with no new recompiled code)", false],
       ["EUR XBE SHA-1 (USA shares every section)", target.xbe_sha1, true],
       ["Entry", target.entry, false],
       ["Kernel thunk", target.kernel_thunk, false],
@@ -631,7 +631,7 @@
         : "No coverage manifest is tracked at " + coverage.manifest_path + "; every module is reported as untracked or not applicable.",
       "Overall coverage: " + data.overall.headline + ". " + data.overall.detail + ". " + data.overall.note,
       "Recompilation snapshot: " + data.recompilation.headline + ". " + data.recompilation.not_coverage,
-      "Unreleased post-v0.3.0 main work (merged at 3444f89; v0.4.0 in progress, pending a release tag): one host executable for EUR + USA dumps, USA 720p _hd movie selection, and an optional read-only EUR HD movie redirect from your own local USA dump or movie folder (settings movie_hd / movie_hd_source; quad refit; snapshot format 3). Build, unit and regression tests pass, and the EUR+USA, HD movie and region paths were independently live-verified (GO, no blockers or majors). The 70.1% coverage baseline predates these lines, and the v0.3.0 archive remains EUR-only.",
+      "v0.4.0 (EUR + USA in one executable): the host executable runs both retail dumps with region profiles, USA 720p _hd movie selection on 3:2-or-wider output, and an optional read-only EUR HD movie redirect from your own local USA dump or movie folder (settings movie_hd / movie_hd_source; quad refit; snapshot format 3). Build, unit and regression tests pass, and the EUR+USA, HD movie and region paths were independently live-verified (GO, no blockers or majors). The 70.1% coverage baseline was measured at commit 5232b2c and predates these lines (no re-measurement yet).",
       data.releases.source === "github-api"
         ? "Release metadata was read from the GitHub Releases API; git tags remain the source for released tags."
         : "GitHub release metadata is untracked for this snapshot (optional lookup unavailable or offline); released tags still come from git.",

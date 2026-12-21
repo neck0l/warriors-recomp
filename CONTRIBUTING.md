@@ -1,6 +1,6 @@
 # Contributing
 
-This repository holds the Windows host, the PC input/prompt/overlay layer, and the bundled XboxXBERecomp SDK for *The Warriors Recomp* (EUR + USA retail targets, Title ID `5454009B`, one `Warriors.exe` on unreleased post-v0.3.0 `main`, merged at `3444f89`). Changes are accepted when they are scoped, verified, and fit the existing layers.
+This repository holds the Windows host, the PC input/prompt/overlay layer, and the bundled XboxXBERecomp SDK for *The Warriors Recomp* (EUR + USA retail targets, Title ID `5454009B`, one `Warriors.exe` since v0.4.0; EUR + USA support merged at `3444f89`). Changes are accepted when they are scoped, verified, and fit the existing layers.
 
 ## Scope and pull requests
 
