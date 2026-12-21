@@ -253,7 +253,7 @@
     var list = $("recompilation-stats");
     clear(list);
     var items = [
-      ["Target", target.region + " Xbox \u00b7 Title ID " + target.title_id + " (same code serves the accepted USA dump)", false],
+      ["Target", target.region + " Xbox \u00b7 Title ID " + target.title_id + " (same code serves the accepted USA dump; USA 720p movie selection and the EUR HD movie redirect are host-side changes covered by non-GUI tests, live playback deferred)", false],
       ["EUR XBE SHA-1 (USA shares every section)", target.xbe_sha1, true],
       ["Entry", target.entry, false],
       ["Kernel thunk", target.kernel_thunk, false],
@@ -631,6 +631,7 @@
         : "No coverage manifest is tracked at " + coverage.manifest_path + "; every module is reported as untracked or not applicable.",
       "Overall coverage: " + data.overall.headline + ". " + data.overall.detail + ". " + data.overall.note,
       "Recompilation snapshot: " + data.recompilation.headline + ". " + data.recompilation.not_coverage,
+      "Unreleased branch work: one host executable for EUR + USA dumps, USA 720p _hd movie selection, and an optional read-only EUR HD movie redirect from your own local USA dump or movie folder (settings movie_hd / movie_hd_source; quad refit; snapshot format 3). These are verified by non-GUI builds and tests only; live movie playback checks are deferred.",
       data.releases.source === "github-api"
         ? "Release metadata was read from the GitHub Releases API; git tags remain the source for released tags."
         : "GitHub release metadata is untracked for this snapshot (optional lookup unavailable or offline); released tags still come from git.",

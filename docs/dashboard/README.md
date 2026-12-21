@@ -51,9 +51,17 @@ none is `complete`. The baseline commit `5232b2c` predates the post-v0.3.0
 Phase 2 texture-pipeline changes merged later (`texturepack.h`,
 `texturedumper.cpp`, `d3d12.cpp`) and the post-v0.3.0 single-executable
 EUR+USA dump-support branch (`region.cpp`, dump detection/selection in
-`game_files.cpp`, region work folders/DLL cache in `game_code.cpp`, and related
-settings/clock/identity/kernel edits); those newer lines are not included in
-these totals and need a future re-measurement:
+`game_files.cpp`, region work folders/DLL cache in `game_code.cpp`, and the
+follow-up HD movie changes: new `kernel/movie_hd.{h,cpp}`, the `kernel/files.cpp`
+movie redirect and snapshot File extra format 3, `xdk/d3d8.cpp` quad refit,
+`HalBootSMCVideoMode` in `kernel/xboxkrnl.cpp`, `movie_hd`/`movie_hd_source`
+settings, and related clock/identity/kernel edits); those newer lines are not
+included in these totals and need a future re-measurement. The branch adds one
+tracked runtime/game `.cpp` (`kernel/movie_hd.cpp`), so the live host would link
+56 such files on the branch; the 70.1% baseline remains the 55-file v0.3.0
+measurement. USA 720p `_hd` movie selection and the EUR HD movie redirect are
+verified by non-GUI builds and tests only (`MOVIE_HD_TEST`, extended
+`SETTINGS_TEST`, regressions); live movie playback checks are deferred:
 
 | Module id | Covered / total mapped executable lines | Percent |
 | --- | ---: | ---: |
@@ -114,8 +122,12 @@ CPU present/FSR helpers and settings were exercised by the targeted
 `PRESENT_HELPERS` and `SETTINGS_TEST` tests. Live-run line hits can vary slightly
 with interaction, resize, and focus path. These results are a baseline, not 100%
 coverage or completion. The baseline commit `5232b2c` precedes the post-v0.3.0
-Phase 2 texture-pipeline merge; the newer texture-pack code is not included in
-the 70.1% figure yet.
+Phase 2 texture-pipeline merge and the single-executable EUR+USA dump-support
+branch with its HD movie redirect/quad-refit code; the newer texture-pack and
+branch code is not included in the 70.1% figure yet. The branch's HD movie
+behavior (USA 720p `_hd` selection, EUR redirect with `movie_hd` /
+`movie_hd_source`, quad refit for wide/4:3 output, snapshot format 3) is
+verified by non-GUI tests only; live movie playback checks are deferred.
 
 The remaining 4 of 15 groups are **not counted** in the percentage:
 
@@ -148,7 +160,11 @@ the v0.3.0 clean build (counts unchanged from v0.2.0), not a coverage percentage
   `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`) has byte-identical sections and
   the same title id, entry, kernel thunk and XDK libraries, so the single
   recompiled code image and these statistics serve both dumps (one
-  `Warriors.exe`; implemented on `exp/usa-support`).
+  `Warriors.exe`; implemented on `exp/usa-support`, which also adds USA 720p
+  `_hd` movie selection and an optional read-only EUR HD movie redirect from the
+  player's own local USA dump/folder as host-side changes with no new recompiled
+  code; those HD movie paths are verified non-GUI only, with live playback
+  checks deferred).
 - Stats: 27,262 mapped functions, 128 partitions, 191 SEH functions, 3 EH
   continuations, 621 unimplemented-instruction trap sites, 0 traps in `.text`,
   and 621 traps in library sections.

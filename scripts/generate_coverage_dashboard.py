@@ -258,7 +258,7 @@ ROADMAP_MILESTONES: list[dict[str, str]] = [
         "label": "USA game dump support",
         "status": "in_progress",
         "needle": "USA game dump support",
-        "note": "Implemented on branch exp/usa-support in one host executable (EUR + USA); not yet merged or released, full live smoke deferred.",
+        "note": "Implemented on branch exp/usa-support in one host executable (EUR + USA), including USA 720p HD movie selection and an optional EUR HD movie redirect from your own local USA dump or movie folder (quad refit, snapshot format 3); non-GUI verified only, not yet merged or released, full live smoke deferred.",
     },
 ]
 
