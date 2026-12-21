@@ -1,6 +1,6 @@
 # The Warriors Recomp
 
-![The Warriors Recomp roadmap: v0.3.0 released with FSR1/RCAS and present look modes, planned USA game dump support, with milestone tiles for Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability](docs/assets/roadmap-banner-v030.png)
+![The Warriors Recomp roadmap, Coney Island After Dark: v0.3.0 released with FSR1/RCAS and present look modes, v0.4.0 in progress with single-exe USA dump support and HD movies, with milestone tiles for Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability](docs/assets/roadmap-banner-v040.png)
 
 **Roadmap:** [ROADMAP.md](ROADMAP.md) — v0.3.0 is released with graphics present-chain quick wins (FSR 1.0 EASU + RCAS, `present_look` modes, per-axis box downscaling) on top of v0.2.0's Quick Save / Quick Load (F5/F6), and the remaining milestones are tracked there.
 
