@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "a4a7a6965834618f5371dcb67fed037a9f6844ce",
-    "short_sha": "a4a7a69",
-    "date": "2026-12-21T21:02:57+01:00",
+    "sha": "372806633477e579f10f5935001f1fc33b3ec825",
+    "short_sha": "3728066",
+    "date": "2026-12-21T21:09:21+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/a4a7a6965834618f5371dcb67fed037a9f6844ce"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/372806633477e579f10f5935001f1fc33b3ec825"
   },
   "tags": {
     "latest": "v0.4.0",
