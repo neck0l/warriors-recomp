@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "372806633477e579f10f5935001f1fc33b3ec825",
-    "short_sha": "3728066",
-    "date": "2026-12-21T21:09:21+01:00",
-    "ref": "main",
+    "sha": "a7bb51e0fca9057dcf0901f3d93834bccffceb50",
+    "short_sha": "a7bb51e",
+    "date": "2026-12-22T18:08:07+01:00",
+    "ref": "exp/linux-wine",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/372806633477e579f10f5935001f1fc33b3ec825"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/a7bb51e0fca9057dcf0901f3d93834bccffceb50"
   },
   "tags": {
     "latest": "v0.4.0",
@@ -101,10 +101,10 @@
   },
   "tracked": {
     "source": "git ls-files",
-    "file_count": 193,
-    "text_file_count": 181,
+    "file_count": 197,
+    "text_file_count": 185,
     "binary_file_count": 12,
-    "line_count": 57474,
+    "line_count": 60146,
     "modules": [
       {
         "id": "recompiler",
@@ -344,26 +344,26 @@
       {
         "id": "coverage-ci",
         "label": "Coverage dashboard / CI",
-        "description": "Static coverage dashboard, deterministic generator, and GitHub Pages workflow.",
+        "description": "Static coverage dashboard, deterministic generator, GitHub Pages and Linux launcher workflows, and the launcher mock-runtime test script.",
         "coverage_scope": "non_runtime",
-        "scope_note": "Not applicable to LLVM C++ line coverage: group is the static dashboard (HTML/CSS/JS/data), Python generator, and GitHub Pages YAML workflow.",
-        "file_count": 8,
-        "text_file_count": 8,
+        "scope_note": "Not applicable to LLVM C++ line coverage: group is the static dashboard (HTML/CSS/JS/data), Python generator, GitHub Pages and Linux launcher YAML workflows, and the bash mock-runtime test script (no game data or Wine run in CI).",
+        "file_count": 10,
+        "text_file_count": 10,
         "binary_file_count": 0,
-        "line_count": 4259,
+        "line_count": 5152,
         "coverage_status": "not_applicable",
         "coverage": null
       },
       {
         "id": "docs",
         "label": "Docs / repo metadata",
-        "description": "README, roadmap, contributing, changelog, build and provenance docs, screenshots, licenses, and repo metadata.",
+        "description": "README, roadmap, contributing, changelog, build and provenance docs, Linux launcher docs, screenshots, licenses, and repo metadata.",
         "coverage_scope": "non_runtime",
         "scope_note": "Not applicable to LLVM C++ line coverage: group is Markdown docs, screenshots/banners/media, licenses, and repository metadata.",
-        "file_count": 35,
-        "text_file_count": 23,
+        "file_count": 37,
+        "text_file_count": 25,
         "binary_file_count": 12,
-        "line_count": 1707,
+        "line_count": 3486,
         "coverage_status": "not_applicable",
         "coverage": null
       }
