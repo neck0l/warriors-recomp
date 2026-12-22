@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "a7bb51e0fca9057dcf0901f3d93834bccffceb50",
-    "short_sha": "a7bb51e",
-    "date": "2026-12-22T18:08:07+01:00",
-    "ref": "exp/linux-wine",
+    "sha": "baafa2aedbfac2e359562ef84762f346d8032569",
+    "short_sha": "baafa2a",
+    "date": "2026-12-22T19:07:48+01:00",
+    "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/a7bb51e0fca9057dcf0901f3d93834bccffceb50"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/baafa2aedbfac2e359562ef84762f346d8032569"
   },
   "tags": {
     "latest": "v0.4.0",
@@ -104,7 +104,7 @@
     "file_count": 197,
     "text_file_count": 185,
     "binary_file_count": 12,
-    "line_count": 60146,
+    "line_count": 60264,
     "modules": [
       {
         "id": "recompiler",
@@ -350,7 +350,7 @@
         "file_count": 10,
         "text_file_count": 10,
         "binary_file_count": 0,
-        "line_count": 5152,
+        "line_count": 5160,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -363,7 +363,7 @@
         "file_count": 37,
         "text_file_count": 25,
         "binary_file_count": 12,
-        "line_count": 3486,
+        "line_count": 3596,
         "coverage_status": "not_applicable",
         "coverage": null
       }
@@ -401,14 +401,14 @@
       "traps_in_library_sections": 621
     },
     "provenance": {
-      "snapshot": "v0.4.0 clean build (EUR target; the same recompiled code and stats serve the accepted USA dump)",
+      "snapshot": "v0.4.1 clean build (EUR target; Windows host code unchanged from v0.4.0, the same recompiled code and stats serve the accepted USA dump)",
       "sources": [
         "README.md",
         "docs/BUILDING.md",
         "docs/PROVENANCE.md",
         "CHANGELOG.md"
       ],
-      "notes": "Verified build-stats snapshot from the v0.4.0 clean Release build and recompiler output of the release tree (commit 5c28e9b; counts unchanged from v0.3.0/v0.2.0). The USA retail executable (SHA-1 fe246a74501cd10d2ce89ca5dbda5080d2b2edcc) has byte-identical sections (raw section digest 84b36964928866c489f152d1351a050557ac3066) and the same title id, entry, kernel thunk and XDK libraries, so the single code image and these statistics describe both dumps in the v0.4.0 single executable. The EUR+USA region profiles, USA 720p HD movie selection (HalBootSMCVideoMode = 1) and the optional EUR HD movie redirect from the user's own local USA dump or movie folder are host-side changes that add no new recompiled code, so the counts are unchanged. Counts, addresses, and hashes only; no game code, disc image, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
+      "notes": "Verified build-stats snapshot from the v0.4.1 clean Release build and recompiler output of the release tree (release/v0.4.1, based on exp/linux-wine ebd4973 on top of fef8094; Windows host source identical to v0.4.0 5c28e9b/65355c0; counts unchanged from v0.4.0/v0.3.0/v0.2.0). The USA retail executable (SHA-1 fe246a74501cd10d2ce89ca5dbda5080d2b2edcc) has byte-identical sections (raw section digest 84b36964928866c489f152d1351a050557ac3066) and the same title id, entry, kernel thunk and XDK libraries, so the single code image and these statistics describe both dumps. The v0.4.0 EUR+USA region profiles, USA 720p HD movie selection (HalBootSMCVideoMode = 1) and optional EUR HD movie redirect were host-side changes with no new recompiled code; v0.4.1 adds no C++ or recompiler changes either (its experimental Linux Wine/Proton launch layer runs the same Windows host, and docs/dashboard/CI changes add no recompiled code), so the counts are unchanged. Counts, addresses, and hashes only; no game code, disc image, extracted data, or binaries are stored here. These are recompilation build statistics, not a coverage percentage."
     },
     "headline": "Recompiled: 27,262 functions mapped",
     "not_coverage": "Recompilation build statistics, not a coverage percentage."
