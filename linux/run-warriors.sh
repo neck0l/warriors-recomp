@@ -89,6 +89,12 @@ What gets provisioned (one-time, idempotent):
     HLSL compiler rejects the game's shaders (E5000 on 1.#INF), so this is
     required for movies and 3D. Installed with winetricks when available, or
     copied from --d3dcompiler47 PATH / WARRIORS_D3DCOMPILER47.
+    umu: with only umu-run and no discoverable Steam Proton or --proton PATH
+    there is no Proton wine binary to prepare the prefix; the wrapper warns,
+    prints the manual steps, --setup-only exits 1, and a launch continues
+    without the native compiler (shaders fail). Pass --proton PATH, or install
+    native d3dcompiler_47 in that prefix manually (Protontricks / winetricks /
+    --d3dcompiler47 PATH).
   - Plain Wine only: vkd3d-proton d3d12.dll + d3d12core.dll and DXVK dxgi.dll
     copied into system32 from the drop-in directories. Proton and umu bundle
     both, so they do not need the drop-ins.

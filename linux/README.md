@@ -95,7 +95,18 @@ The wrapper auto-detects a runtime in this order:
 1. **`umu-run`** (umu-launcher) if it is on `PATH`. It uses the discovered
    Steam Proton (or `--proton` / `PROTONPATH`) as `PROTONPATH`; without one,
    umu-run falls back to its own default Proton. Prefix:
-   `<prefix>/umu-prefix`.
+   `<prefix>/umu-prefix`. **umu caveat:** automatic prefix preparation
+   (`wineboot` and the native `d3dcompiler_47` install) needs a discoverable
+   Steam Proton or `--proton PATH` because the wrapper uses that Proton's
+   `wine` binary. With only `umu-run` and no Proton found, the wrapper warns,
+   prints the manual install steps, `--setup-only` exits 1, and a launch
+   continues with Wine's builtin compiler (shaders fail). In that case pass
+   `--proton PATH` so the wrapper can prepare the prefix, or install native
+   `d3dcompiler_47.dll` into `umu-prefix/drive_c/windows/system32/` yourself
+   (Protontricks, or `--d3dcompiler47 PATH` which copies the DLL into the
+   prefix even without a Proton binary; a not-yet-created prefix is then
+   initialized by `umu-run` on first launch). This no-Proton umu path is
+   covered by mock tests and `--dry-run` only; real `umu-run` was not tested.
 2. **Steam Proton**: the `proton` script under `~/.steam/steam`,
    `~/.local/share/Steam`, `~/.steam/root`, Flatpak Steam
    (`~/.var/app/com.valvesoftware.Steam/.local/share/Steam`), `/usr/share/steam`,
@@ -152,7 +163,7 @@ absent. Passing `--region usa` (or `--region=usa`) as an extra argument after
 
 | Runtime | Prefix | Components the wrapper checks / installs | `WINEDLLOVERRIDES` |
 |---|---|---|---|
-| `umu` | `<prefix>/umu-prefix` | native `d3dcompiler_47.dll` (Proton bundles vkd3d-proton, DXVK `dxgi.dll`, FAudio) | `d3dcompiler_47=n` |
+| `umu` | `<prefix>/umu-prefix` | native `d3dcompiler_47.dll` (Proton bundles vkd3d-proton, DXVK `dxgi.dll`, FAudio); automatic setup requires a discoverable Steam Proton or `--proton PATH` — with only `umu-run` and no Proton, the wrapper warns, prints the manual steps, `--setup-only` exits 1, and a launch continues without native `d3dcompiler_47` unless you install it manually | `d3dcompiler_47=n` |
 | `proton` | `<prefix>/compatdata/pfx` | native `d3dcompiler_47.dll` (Proton bundles the rest) | `d3dcompiler_47=n` |
 | `wine` | `<prefix>/wine` | vkd3d-proton `d3d12.dll` + `d3d12core.dll`, DXVK `dxgi.dll`, native `d3dcompiler_47.dll` | `d3d12,d3d12core,dxgi,d3dcompiler_47=n` |
 
@@ -198,8 +209,10 @@ compiler, and the missing shaders are logged as `d3d12: ... compile failed`
 - **Warnings:** `--doctor`, `--setup-only` and launches report the Vulkan
   device (warning on `llvmpipe`/`lavapipe` software rendering or missing
   Vulkan), the audio server (warning when no PulseAudio/PipeWire socket or
-  reachable `pactl` server exists), free disk space below 2 GB on first build,
-  and missing/mismatched dumps.
+  reachable `pactl` server exists; if `PULSE_SERVER` is set in the environment
+  the wrapper trusts it without probing reachability, so unset a stale value
+  if audio is silent), free disk space below 2 GB on first build, and
+  missing/mismatched dumps.
 
 ### Plain Wine example
 
@@ -232,7 +245,7 @@ also read-only.
 | Game boots, but movies are black/missing and `logs/warriors.log` shows `d3d12: vs_5_0 compile failed: ... E5000: syntax error, unexpected invalid token` (or similar `compile failed` lines) | Native `d3dcompiler_47.dll` is not installed in the prefix (Wine/Proton's builtin compiler rejects the game's shaders). Run `bash linux/run-warriors.sh --setup-only` (uses winetricks or `--d3dcompiler47`), or on Steam Deck install the `d3dcompiler_47` component with Protontricks into that shortcut's prefix. |
 | Plain Wine crashes right after `d3d: CreateDevice ...` (page fault; `+dxgi` shows `QueryInterface ... E_NOINTERFACE` / `Ignoring swap effect`) | DXVK's `dxgi.dll` is missing from a plain-Wine prefix. Put `dxgi.dll` in `linux/dxvk/x64/` or set `WARRIORS_DXVK_DIR`, then rerun `--runtime wine --setup-only`. Proton/umu bundle it. |
 | Crash or no sound around `XAudio2`, or `xaudio2_9` page fault | No audio server/device. Start PipeWire or PulseAudio for your user session; headless containers need a PulseAudio null sink. Check `--doctor` → Audio. |
-| Texture dump (`dump_textures = true`) writes `manifest.json` but logs `texture dump: ...png not written (0x80004001)` and no PNG files appear | Wine's WIC PNG **encoder** is not implemented (E_NOTIMPL); this is a Wine `windowscodecs` limitation, not a game bug. Set `texture_dump_format = 1` in `settings.toml` to dump DDS instead (the DDS writer is portable and verified under Wine; `manifest.json` still lists every texture). PNG/DDS replacement packs still load fine because WIC's PNG **decoder** works. |
+| Texture dump (`dump_textures = true`) writes `manifest.json` but logs `texture dump: ...png not written (0x80004001)` and leaves zero-byte `.png` placeholder files in `textures/dumps/` | Wine's WIC PNG **encoder** returns E_NOTIMPL (`0x80004001`); this is a Wine `windowscodecs` limitation, not a game bug. Set `texture_dump_format = 1` in `settings.toml` to dump DDS instead (the DDS dump works under Wine; `manifest.json` is still written and lists every texture). PNG/DDS replacement packs still load fine because WIC's PNG **decoder** works. |
 | Black screen, `vulkaninfo` fails, or very low FPS | Vulkan 1.3 GPU driver missing, or software `llvmpipe`/`lavapipe` in use. Install Mesa RADV/ANV or your GPU vendor's Vulkan driver; check `--doctor` → Vulkan. |
 | `Linking Warriors.dll failed. If the game is already running, close it, then start it again.` | Another copy of `Warriors.exe` is still running in the same prefix and holds `Warriors.dll` (close it, or run the same `wineboot`/`wineserver -k` with the same `WINEPREFIX`), or the game folder is not writable. |
 | First launch seems stuck | It is compiling `Warriors.dll` locally (progress window, then *The game is ready* → Enter/Start). Under Wine/Proton this takes about 1–3 minutes on a desktop and up to 5–15 minutes on a Steam Deck; check `logs/compile.log` and free disk space. |
@@ -247,13 +260,15 @@ Logs are written beside `Warriors.exe`: `logs/warriors.log` (EUR),
 
 ## Tested and not tested
 
-**Verified in a clean Linux container** (Ubuntu 24.04.5, WineHQ 11.0, DXVK
+**Verified in clean Linux containers** (Ubuntu 24.04.5, WineHQ 11.0, DXVK
 3.2.1 `x64/dxgi.dll`, vkd3d-proton 3.2 `x64`, native `d3dcompiler_47.dll`
 installed by the wrapper through `winetricks -q d3dcompiler_47` (fxc2, 4.25 MB),
 Mesa 25.2.8 **lavapipe software Vulkan** / Vulkan 1.4.318, Xvfb 1280×720,
-PulseAudio null sink, both ISOs bind-mounted read-only, a clean extraction of
-the exact `Warriors-v0.4.0-host.zip` with this `linux/` folder overlaid,
-launched through `bash linux/run-warriors.sh --runtime wine`):
+PulseAudio null sink, both ISOs bind-mounted read-only, launched through
+`bash linux/run-warriors.sh --runtime wine`; implementer evidence used the
+exact `Warriors-v0.4.0-host.zip` with the `linux/` folder overlaid, and the
+v0.4.1 release was re-verified on clean extractions of the exact
+`Warriors-v0.4.1-host.zip` and `Warriors-v0.4.1-host.tar.gz`):
 
 - **Static/mock checks:** `bash -n`, `sh -n` (dash), `shellcheck -s sh` clean,
   LF endings, workflow YAML parse, and `scripts/test_linux_launcher.sh` (mock
@@ -318,6 +333,33 @@ launched through `bash linux/run-warriors.sh --runtime wine`):
   cached DLL (no rebuild), 1280×720 + `_hd` movies, F6 at the title restored
   `quick_usa.wrs` at 60 Hz, clean exit (`Exit (0)`, rc 0). All wrapper-launched
   sessions logged no shader compile failures with native `d3dcompiler_47`.
+- **Independent verification (GO — no blockers or majors; 5 non-blocking
+  doc/edge-case notes folded into the v0.4.1 docs):** a separate clean
+  `ubuntu:24.04` container (WineHQ stable 11.0, Mesa 25.2.8 llvmpipe, Xvfb
+  1280x720, PulseAudio null sink, both ISOs read-only) ran the wrapper from
+  exact git blobs: static checks clean (`bash -n`, `sh -n`, `dash -n`,
+  ShellCheck 0.9.0, LF, workflow YAML), mock suite **245 passed / 0 failed**;
+  `--help`/`--doctor`/`--dry-run` read-only, `--setup-only` fresh/idempotent/
+  reuse/`--d3dcompiler47` (path with spaces), real Wine 11 builtin
+  `d3dcompiler_47.dll` rejected via `--d3dcompiler47`, missing-native launch
+  warned and booted with the builtin compiler (`E5000`); EUR first run
+  (`Warriors.dll` built in about 97 s, 268 files, `compile.log` 41 lines /
+  0 errors), `CreateDevice 640x480`, 50 Hz, HD redirect + quad fit,
+  title/tutorial, overlay, F5 `quick.wrs` (165,309,001 bytes, `WRSSNAP1` v3,
+  10 chunks) + F6 same session and relaunch with cached DLL; FSR EASU+RCAS
+  compiled with `present_look` `vivid`/`off`; PNG dump: 161 x
+  `not written (0x80004001)`, 161 zero-byte `.png` placeholders, 0 non-empty
+  PNGs, `manifest.json` written (114 entries); DDS dump: 235 `.dds` files with
+  valid `DDS ` magic + `manifest.json` (235 entries); 3-file synthetic PNG
+  replacement pack accepted, decoded/uploaded via WIC; USA `--region usa`
+  built `compiler/work/Warriors_usa`, `CreateDevice 1280x720`, 60 Hz, native
+  `_hd` movies, tutorial, overlay, F5 `quick_usa.wrs` (162,646,990 bytes) +
+  F6, `settings_usa.toml` (`fps_cap = 60`); USA-only auto-detect + F6 at
+  title; EUR default with both ISOs after the USA build restored the cached
+  EUR DLL; every wrapper-launched session with native `d3dcompiler_47` exited
+  cleanly (`Exit (0)`, wrapper rc 0) with 0 shader compile failures; ISO
+  SHA-1s unchanged. A benign vkd3d-proton swapchain-recreate message at
+  shutdown leaves exit code 0.
 
 **Not verified (needs the maintainer's Linux hardware):** real GPU Vulkan
 drivers (RADV/NVK/Intel), actual performance and frame pacing, Proton itself
@@ -334,7 +376,8 @@ prove performance or Steam Deck behavior.
 `asfloat(0x7f800000)` / `asfloat(0xff800000)` was evaluated in a compile probe:
 Wine 11's builtin `d3dcompiler_47` rejects the literal (`E5000` at
 `probe.hlsl:1:51`) and accepts the `asfloat` form, and the native fxc2 compiler
-accepts both. The change is **not** part of this branch: it needs a rebuilt
+accepts both. The change is **not** included in v0.4.1 (the Windows host code
+and binary behavior are unchanged from v0.4.0): it needs a rebuilt
 `Warriors.exe` (new host zip) and full Windows clean-build/regression/live
 re-verification plus proof that every runtime-generated shader variant (not
 just this helper) compiles under the builtin compiler. The wrapper therefore

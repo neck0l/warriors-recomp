@@ -14,28 +14,29 @@ The host, recompiler SDK, and PC-layer additions use the **MIT License**. See [L
 
 This repository does not license any game content. Game content includes the disc image, `default.xbe`, WAD files, Bink movies, audio banks (XWB/XSB), textures, fonts, and extracted game files. **No such files are in this repository or in the release archive.**
 
-You must supply your own legally obtained Xbox copy of *The Warriors*. The European multi-language (`En,Fr,De,Es,It`) `default.xbe` has SHA-1 `1126266f440762d00303760c23990c3278025797`; the North American (USA) `default.xbe` has SHA-1 `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`. The v0.4.0 host archive (`Warriors-v0.4.0-host.zip`) runs either dump from one `Warriors.exe` (EUR is the default when both dumps are present; `--region usa` selects the USA dump). The earlier v0.3.0 host archive (`Warriors-v0.3.0-host.zip`) remains unchanged and runs only the EUR dump.
+You must supply your own legally obtained Xbox copy of *The Warriors*. The European multi-language (`En,Fr,De,Es,It`) `default.xbe` has SHA-1 `1126266f440762d00303760c23990c3278025797`; the North American (USA) `default.xbe` has SHA-1 `fe246a74501cd10d2ce89ca5dbda5080d2b2edcc`. The v0.4.1 host archive (`Warriors-v0.4.1-host.zip`, with a `Warriors-v0.4.1-host.tar.gz` mirror) runs either dump from one `Warriors.exe` (EUR is the default when both dumps are present; `--region usa` selects the USA dump); its Windows host code is unchanged from the v0.4.0 host archive (`Warriors-v0.4.0-host.zip`), which remains unchanged too. The earlier v0.3.0 host archive (`Warriors-v0.3.0-host.zip`) remains unchanged and runs only the EUR dump.
 
 ## Host-only release archive
 
-The GitHub Release ships **`Warriors-v0.4.0-host.zip`** only, marked alpha/experimental. It contains:
+The v0.4.1 GitHub Release ships **`Warriors-v0.4.1-host.zip`** and its **`Warriors-v0.4.1-host.tar.gz`** mirror, marked alpha/experimental, plus `SHA256SUMS.txt`. They contain:
 
-- `Warriors.exe`, built from the MIT-licensed source in this repository; one executable for the EUR and USA retail dumps.
+- `Warriors.exe`, built from the MIT-licensed source in this repository; one executable for the EUR and USA retail dumps (fresh rebuild of the unchanged v0.4.0 Windows host code).
 - the compiler bundle (`compiler/` without `work/`) that translates the player's own XBE on first launch.
 - FSR 1.0 shaders (`fsr/`, including the centered-viewport `fsr/rcas.hlsl`) and Visual C++ runtime DLLs needed by the host and compiler.
-- `settings.toml` (v0.4.0 EUR defaults, including the `movie_hd` / `movie_hd_source` keys and the texture-pack budget/dump-manifest keys), `HOW_TO_RUN.md` (EUR and USA dumps, HD movies, controls, limits), documentation, notices, and an empty `assets/` folder.
+- `linux/run-warriors.sh` and `linux/README.md` (MIT-licensed experimental Wine/Proton launch layer; no native Linux executable, no third-party binaries or drop-in DLLs).
+- `settings.toml` (v0.4.0/v0.4.1 EUR defaults, including the `movie_hd` / `movie_hd_source` keys and the texture-pack budget/dump-manifest keys), `HOW_TO_RUN.md` (EUR and USA dumps, HD movies, Linux quick start and limits, controls, limits), documentation, notices, and an empty `assets/` folder.
 
-The archive does not contain `Warriors.dll`, generated C++, object files, the XBE, the ISO, movie files, or extracted game data. The player's machine generates `Warriors.dll` locally from their own disc. The optional EUR HD movie redirect reads the player's own local USA dump or HD movie folder read-only at runtime; no movie data is shipped or copied.
+The archives do not contain `Warriors.dll`, generated C++, object files, the XBE, the ISO, movie files, extracted game data, drop-in DLLs (vkd3d-proton, DXVK), Wine/Proton/umu-launcher, or `winetricks`. The player's machine generates `Warriors.dll` locally from their own disc. The optional EUR HD movie redirect reads the player's own local USA dump or HD movie folder read-only at runtime; no movie data is shipped or copied. The earlier v0.4.0 archive (`Warriors-v0.4.0-host.zip`) shipped the same host-only layout without `linux/` and remains unchanged.
 
 Upstream's `LICENSES.md` allows release binaries for the host and tooling under the MIT-licensed project. This release uses a locally built host executable, not an upstream prebuilt binary.
 
-## Linux launch layer (post-v0.4.0, unreleased)
+## Linux launch layer (released in v0.4.1)
 
-`linux/run-warriors.sh`, `linux/README.md`, `scripts/test_linux_launcher.sh` and `.github/workflows/linux-launcher.yml` are MIT-licensed work of this repository, like the rest of the host and PC layer. They are a **Wine/Proton launch layer, not a native Linux build**, and they ship no game data and no third-party binaries.
+`linux/run-warriors.sh`, `linux/README.md`, `scripts/test_linux_launcher.sh` and `.github/workflows/linux-launcher.yml` are MIT-licensed work of this repository, like the rest of the host and PC layer. They are a **Wine/Proton launch layer, not a native Linux build**, and they ship no game data and no third-party binaries. The scripts and `linux/README.md` are included in the v0.4.1 host archives (`Warriors-v0.4.1-host.zip` and `.tar.gz`, with `linux/run-warriors.sh` mode 0755 in the tar.gz); the mock tests and CI workflow are in the repository only.
 
 - The wrapper only orchestrates runtimes the user installs separately: umu-launcher, Steam Proton (Valve/Proton or GE-Proton), Wine, `winetricks` (which downloads the native 64-bit fxc2 `d3dcompiler_47.dll` and Microsoft's 32-bit DLL for the user's own prefix), and on Steam Deck Protontricks. Each remains under its own licence and is not redistributed here or in the release archive.
 - Optional plain-Wine drop-ins (vkd3d-proton `d3d12.dll` + `d3d12core.dll`, DXVK `dxgi.dll`) are LGPL-2.1 projects. They are **not bundled**: the user downloads them from their official releases into `linux/vkd3d-proton/x64/` and `linux/dxvk/x64/` (or points `WARRIORS_VKD3D_PROTON_DIR` / `WARRIORS_DXVK_DIR` at extracted releases). Those folders are git-ignored and must never be committed.
-- Whatever host archive includes `linux/` stays host/tooling-only: no `Warriors.dll`, generated C++, ISO, XBE, movie, texture, save or third-party DLL is added to the archive.
+- The v0.4.1 host archives stay host/tooling-only: no `Warriors.dll`, generated C++, ISO, XBE, movie, texture, save or third-party DLL is added to the archive.
 
 ## Third-party components
 
