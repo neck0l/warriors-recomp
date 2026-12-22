@@ -10,16 +10,18 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "baafa2aedbfac2e359562ef84762f346d8032569",
-    "short_sha": "baafa2a",
-    "date": "2026-12-22T19:07:48+01:00",
+    "sha": "2870f835f13d842557812db57cd1dae87ec63c75",
+    "short_sha": "2870f83",
+    "date": "2026-12-22T19:07:57+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/baafa2aedbfac2e359562ef84762f346d8032569"
+    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/2870f835f13d842557812db57cd1dae87ec63c75"
   },
   "tags": {
-    "latest": "v0.4.0",
-    "at_head": [],
+    "latest": "v0.4.1",
+    "at_head": [
+      "v0.4.1"
+    ],
     "all": [
       "v0.1.1",
       "v0.1.2",
@@ -27,20 +29,29 @@
       "v0.1.4",
       "v0.2.0",
       "v0.3.0",
-      "v0.4.0"
+      "v0.4.0",
+      "v0.4.1"
     ]
   },
   "releases": {
     "source": "github-api",
     "latest": {
-      "tag_name": "v0.4.0",
-      "name": "v0.4.0 — Alpha / Experimental: single-exe EUR + USA support, HD movies, and texture-pack hardening",
-      "published_at": "2026-12-21T13:43:04Z",
-      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.0",
+      "tag_name": "v0.4.1",
+      "name": "v0.4.1 — Alpha / Experimental: experimental Linux Wine/Proton launch layer",
+      "published_at": "2026-12-22T18:38:46Z",
+      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.1",
       "prerelease": false,
       "draft": false
     },
     "items": [
+      {
+        "tag_name": "v0.4.1",
+        "name": "v0.4.1 — Alpha / Experimental: experimental Linux Wine/Proton launch layer",
+        "published_at": "2026-12-22T18:38:46Z",
+        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.1",
+        "prerelease": false,
+        "draft": false
+      },
       {
         "tag_name": "v0.4.0",
         "name": "v0.4.0 — Alpha / Experimental: single-exe EUR + USA support, HD movies, and texture-pack hardening",
@@ -493,6 +504,15 @@
       "date": "2026-12-21T14:42:45+01:00",
       "source": "git-tag",
       "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.0",
+      "note": "Released tag."
+    },
+    {
+      "id": "tag-v0.4.1",
+      "label": "v0.4.1",
+      "status": "released",
+      "date": "2026-12-22T19:07:57+01:00",
+      "source": "git-tag",
+      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.1",
       "note": "Latest release tag."
     },
     {
