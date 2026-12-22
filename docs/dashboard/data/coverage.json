@@ -3,25 +3,23 @@
   "generated_by": "scripts/generate_coverage_dashboard.py",
   "project": {
     "name": "The Warriors Recomp",
-    "repo": "neck0l/warriors-recomp",
-    "repo_url": "https://github.com/neck0l/warriors-recomp",
-    "pages_url": "https://neck0l.github.io/warriors-recomp/",
+    "repo": "nekiklokan/warriors-recomp",
+    "repo_url": "https://github.com/nekiklokan/warriors-recomp",
+    "pages_url": "https://nekiklokan.github.io/warriors-recomp/coverage/",
     "target": "EUR + USA Xbox (Title ID 5454009B)",
     "license": "MIT"
   },
   "commit": {
-    "sha": "2870f835f13d842557812db57cd1dae87ec63c75",
-    "short_sha": "2870f83",
-    "date": "2026-12-22T19:07:57+01:00",
+    "sha": "ff4690a1150b5d1275f1193ac4699d71a66a2c0e",
+    "short_sha": "ff4690a",
+    "date": "2026-12-22T23:58:44+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/neck0l/warriors-recomp/commit/2870f835f13d842557812db57cd1dae87ec63c75"
+    "commit_url": "https://github.com/nekiklokan/warriors-recomp/commit/ff4690a1150b5d1275f1193ac4699d71a66a2c0e"
   },
   "tags": {
     "latest": "v0.4.1",
-    "at_head": [
-      "v0.4.1"
-    ],
+    "at_head": [],
     "all": [
       "v0.1.1",
       "v0.1.2",
@@ -39,7 +37,7 @@
       "tag_name": "v0.4.1",
       "name": "v0.4.1 — Alpha / Experimental: experimental Linux Wine/Proton launch layer",
       "published_at": "2026-12-22T18:38:46Z",
-      "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.1",
+      "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.1",
       "prerelease": false,
       "draft": false
     },
@@ -48,7 +46,7 @@
         "tag_name": "v0.4.1",
         "name": "v0.4.1 — Alpha / Experimental: experimental Linux Wine/Proton launch layer",
         "published_at": "2026-12-22T18:38:46Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.1",
+        "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.1",
         "prerelease": false,
         "draft": false
       },
@@ -56,7 +54,7 @@
         "tag_name": "v0.4.0",
         "name": "v0.4.0 — Alpha / Experimental: single-exe EUR + USA support, HD movies, and texture-pack hardening",
         "published_at": "2026-12-21T13:43:04Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.0",
+        "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.0",
         "prerelease": false,
         "draft": false
       },
@@ -64,7 +62,7 @@
         "tag_name": "v0.3.0",
         "name": "v0.3.0 — Alpha / Experimental: FSR1/RCAS upscaling, present look modes, and box downscaling",
         "published_at": "2026-12-20T14:06:35Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.3.0",
+        "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.3.0",
         "prerelease": false,
         "draft": false
       },
@@ -72,7 +70,7 @@
         "tag_name": "v0.2.0",
         "name": "v0.2.0 — Alpha / Experimental: Quick Save / Quick Load (F5/F6)",
         "published_at": "2026-12-19T11:23:11Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.2.0",
+        "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.2.0",
         "prerelease": false,
         "draft": false
       },
@@ -80,7 +78,7 @@
         "tag_name": "v0.1.4",
         "name": "v0.1.4 — Alpha / Experimental: Esc pause menu in 3D gameplay, Enter reserved for menus",
         "published_at": "2026-12-19T10:35:45Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.4",
+        "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.4",
         "prerelease": false,
         "draft": false
       },
@@ -88,7 +86,7 @@
         "tag_name": "v0.1.3",
         "name": "v0.1.3 — Alpha / Experimental: context E, Flash prompt fixes, and auto-capture",
         "published_at": "2026-12-18T18:03:14Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
+        "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.3",
         "prerelease": false,
         "draft": false
       },
@@ -96,7 +94,7 @@
         "tag_name": "v0.1.2",
         "name": "v0.1.2 — Alpha / Experimental: PC prompts, HUD localization, and overlay auto-hide",
         "published_at": "2026-12-18T17:10:56Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.2",
+        "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.2",
         "prerelease": false,
         "draft": false
       },
@@ -104,7 +102,7 @@
         "tag_name": "v0.1.1",
         "name": "v0.1.1 — PC controls, overlay, and from-source host",
         "published_at": "2026-12-18T15:31:15Z",
-        "html_url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.1",
+        "html_url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.1",
         "prerelease": false,
         "draft": false
       }
@@ -112,10 +110,10 @@
   },
   "tracked": {
     "source": "git ls-files",
-    "file_count": 197,
-    "text_file_count": 185,
-    "binary_file_count": 12,
-    "line_count": 60264,
+    "file_count": 210,
+    "text_file_count": 192,
+    "binary_file_count": 18,
+    "line_count": 66303,
     "modules": [
       {
         "id": "recompiler",
@@ -361,7 +359,7 @@
         "file_count": 10,
         "text_file_count": 10,
         "binary_file_count": 0,
-        "line_count": 5160,
+        "line_count": 5209,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -371,10 +369,10 @@
         "description": "README, roadmap, contributing, changelog, build and provenance docs, Linux launcher docs, screenshots, licenses, and repo metadata.",
         "coverage_scope": "non_runtime",
         "scope_note": "Not applicable to LLVM C++ line coverage: group is Markdown docs, screenshots/banners/media, licenses, and repository metadata.",
-        "file_count": 37,
-        "text_file_count": 25,
-        "binary_file_count": 12,
-        "line_count": 3596,
+        "file_count": 50,
+        "text_file_count": 32,
+        "binary_file_count": 18,
+        "line_count": 9586,
         "coverage_status": "not_applicable",
         "coverage": null
       }
@@ -449,7 +447,7 @@
       "status": "released",
       "date": "2026-12-18T16:29:52+01:00",
       "source": "git-tag",
-      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.1",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.1",
       "note": "Released tag."
     },
     {
@@ -458,7 +456,7 @@
       "status": "released",
       "date": "2026-12-18T18:10:27+01:00",
       "source": "git-tag",
-      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.2",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.2",
       "note": "Released tag."
     },
     {
@@ -467,7 +465,7 @@
       "status": "released",
       "date": "2026-12-18T19:02:58+01:00",
       "source": "git-tag",
-      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.3",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.3",
       "note": "Released tag."
     },
     {
@@ -476,7 +474,7 @@
       "status": "released",
       "date": "2026-12-19T11:35:14+01:00",
       "source": "git-tag",
-      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.1.4",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.4",
       "note": "Released tag."
     },
     {
@@ -485,7 +483,7 @@
       "status": "released",
       "date": "2026-12-19T12:22:50+01:00",
       "source": "git-tag",
-      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.2.0",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.2.0",
       "note": "Released tag."
     },
     {
@@ -494,7 +492,7 @@
       "status": "released",
       "date": "2026-12-20T14:28:30+01:00",
       "source": "git-tag",
-      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.3.0",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.3.0",
       "note": "Released tag."
     },
     {
@@ -503,7 +501,7 @@
       "status": "released",
       "date": "2026-12-21T14:42:45+01:00",
       "source": "git-tag",
-      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.0",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.0",
       "note": "Released tag."
     },
     {
@@ -512,7 +510,7 @@
       "status": "released",
       "date": "2026-12-22T19:07:57+01:00",
       "source": "git-tag",
-      "url": "https://github.com/neck0l/warriors-recomp/releases/tag/v0.4.1",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.1",
       "note": "Latest release tag."
     },
     {
@@ -521,7 +519,7 @@
       "status": "not_complete",
       "date": null,
       "source": "ROADMAP.md",
-      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "url": "https://github.com/nekiklokan/warriors-recomp/blob/main/ROADMAP.md",
       "note": "Not complete."
     },
     {
@@ -530,7 +528,7 @@
       "status": "not_complete",
       "date": null,
       "source": "ROADMAP.md",
-      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "url": "https://github.com/nekiklokan/warriors-recomp/blob/main/ROADMAP.md",
       "note": "Not complete."
     },
     {
@@ -539,7 +537,7 @@
       "status": "not_complete",
       "date": null,
       "source": "ROADMAP.md",
-      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "url": "https://github.com/nekiklokan/warriors-recomp/blob/main/ROADMAP.md",
       "note": "Not complete."
     },
     {
@@ -548,7 +546,7 @@
       "status": "not_complete",
       "date": null,
       "source": "ROADMAP.md",
-      "url": "https://github.com/neck0l/warriors-recomp/blob/main/ROADMAP.md",
+      "url": "https://github.com/nekiklokan/warriors-recomp/blob/main/ROADMAP.md",
       "note": "Not complete."
     }
   ],
