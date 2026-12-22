@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * sync_fallback.mjs - refresh the inline fallback blocks in docs/site/index.html
- * from docs/site/data/tracker.json using the exact renderers in docs/site/app.js.
+ * from docs/site/data/tracker.json using the exact renderers in docs/site/site.js.
  *
  * This is optional: over HTTP (GitHub Pages, python -m http.server) the page
  * fetches data/tracker.json at load time. The inline fallback is what file://
@@ -25,7 +25,7 @@ if (!existsSync(indexPath)) {
 }
 
 const require = createRequire(import.meta.url);
-const tracker = require(resolve(siteDir, "app.js"));
+const tracker = require(resolve(siteDir, "site.js"));
 const data = tracker.validate(JSON.parse(readFileSync(dataPath, "utf8")));
 
 // Work in LF so Windows checkouts (core.autocrlf) only rewrite real content changes.

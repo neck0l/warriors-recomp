@@ -21,11 +21,11 @@ is original inline CSS/SVG — no copyrighted game logos or characters, no gener
 | Path | What it is |
 |---|---|
 | `index.html` | Single-page site: hero, What is this?, The Plan, The Tracker, Screenshots, Download, Links, footer. Contains a baked-in fallback snapshot of the tracker. |
-| `styles.css` | All styling, responsive layout (360 px → 1440 px+), textures and motion rules. |
-| `app.js` | Fetches `data/tracker.json` and re-renders every tracker block; handles copy buttons, the screenshot lightbox and nav scroll-spy. Falls back to the inline snapshot when `fetch` fails (e.g. `file://`). UI code is dependency-free; it also exports its renderers for Node. |
+| `site.css` | All styling, responsive layout (360 px → 1440 px+), textures and motion rules. |
+| `site.js` | Fetches `data/tracker.json` and re-renders every tracker block; handles copy buttons, the screenshot lightbox and nav scroll-spy. Falls back to the inline snapshot when `fetch` fails (e.g. `file://`). UI code is dependency-free; it also exports its renderers for Node. |
 | `data/tracker.json` | **Single source of truth** for tracker numbers, labels, workstreams, milestones, evidence rows, releases, limits, checksums and hero facts. |
 | `assets/favicon.svg` | Original Wonder Wheel favicon (SVG). |
-| `tools/sync_fallback.mjs` | Refreshes the inline fallback blocks in `index.html` from `data/tracker.json` using the renderers in `app.js`; validates the data first. |
+| `tools/sync_fallback.mjs` | Refreshes the inline fallback blocks in `index.html` from `data/tracker.json` using the renderers in `site.js`; validates the data first. |
 | `media/*.webp` | Six real captures (1280×720 WebP, ~300 KB total). Three from the v0.4.1 verification runs, three earlier maintainer `docs/media` captures. Do not replace with mockups. |
 
 ## Preview locally
@@ -78,7 +78,7 @@ on reload. Refresh the `file://` fallback baked into `index.html` before committ
 
 ```powershell
 node docs/site/tools/sync_fallback.mjs
-node --check docs/site/app.js
+node --check docs/site/site.js
 node --check docs/site/tools/sync_fallback.mjs
 ```
 
@@ -98,6 +98,7 @@ The sync helper validates the tracker (required lists, weights sum to 100, numer
   are labelled as such in their captions. Game captures remain the property of their
   respective rights holders; the project is an unofficial fan project.
 - No external requests are made by the page: no fonts, CDNs, analytics, cookies or trackers.
+- The root CSS and JS are named `site.css` and `site.js`, not `styles.css`/`app.js`: the old coverage dashboard previously served `/styles.css` and `/app.js` from the same root, so returning visitors could combine the new HTML with stale cached copies of those files (unstyled page). If the stylesheet or script is ever served from a previously used URL again, rename it or add a content hash instead of reusing the path.
   The only network request on load is `data/tracker.json` from the same origin.
 - The tracker percentage (workstreams) is deliberately separate from the LLVM line-coverage
   baseline (`70.1%` at commit `5232b2c`, 11 of 15 module groups); see the methodology cards

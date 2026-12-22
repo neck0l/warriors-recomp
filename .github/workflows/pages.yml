@@ -46,10 +46,12 @@ jobs:
           cp -R docs/site/. _site/
           cp -R docs/dashboard/. _site/coverage/
           test -f _site/index.html
+          test -f _site/site.css
+          test -f _site/site.js
           test -f _site/data/tracker.json
           test -f _site/coverage/index.html
           test -f _site/coverage/data/coverage.json
-          node --check _site/app.js
+          node --check _site/site.js
           node --check _site/tools/sync_fallback.mjs
           echo "Staged _site: $(find _site -type f | wc -l) files, $(du -sh _site | cut -f1)"
 
