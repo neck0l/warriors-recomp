@@ -1,0 +1,57 @@
+name: Linux launcher
+
+# Static and mock-runtime checks for the Linux Wine/Proton launch layer.
+# No game data, disc image, XBE, or Windows binary is used or produced here.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "linux/**"
+      - "scripts/test_linux_launcher.sh"
+      - ".github/workflows/linux-launcher.yml"
+  pull_request:
+    paths:
+      - "linux/**"
+      - "scripts/test_linux_launcher.sh"
+      - ".github/workflows/linux-launcher.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  launcher-checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install shellcheck and PyYAML
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends shellcheck python3-yaml
+
+      - name: Shell syntax, shellcheck, and LF line endings
+        run: |
+          bash -n linux/run-warriors.sh
+          sh -n linux/run-warriors.sh
+          shellcheck -s sh linux/run-warriors.sh
+          shellcheck -s bash scripts/test_linux_launcher.sh
+          if grep -n "$(printf '\r')" linux/run-warriors.sh linux/README.md scripts/test_linux_launcher.sh; then
+            echo "CR byte found; shell scripts and Linux docs must use LF line endings" >&2
+            exit 1
+          fi
+
+      - name: Validate workflow YAML
+        run: |
+          python3 - <<'PY'
+          import yaml
+          with open(".github/workflows/linux-launcher.yml", encoding="utf-8") as f:
+              data = yaml.safe_load(f)
+          assert isinstance(data, dict) and "jobs" in data, "workflow YAML did not parse to a mapping with jobs"
+          print("workflow yaml ok:", ", ".join(sorted(data["jobs"])))
+          PY
+
+      - name: Mock-runtime launcher tests
+        run: bash scripts/test_linux_launcher.sh

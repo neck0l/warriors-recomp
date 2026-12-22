@@ -6,9 +6,9 @@
   "type": "recomp",
   "project": "The Warriors Recomp",
   "status": "in-progress",
-  "targets": ["Windows"],
+  "targets": ["Windows", "Linux"],
   "toolchain": "Xboxxberecomp",
-  "approach": "Static recompilation of the original Xbox XBE to C++ with a D3D12 runtime, keyboard/mouse controls, PC prompts and FSR 1.0 present chain",
+  "approach": "Static recompilation of the original Xbox XBE to C++ with a D3D12 runtime, keyboard/mouse controls, PC prompts and FSR 1.0 present chain; on Linux the Windows host runs through an experimental Wine/Proton launch layer (linux/run-warriors.sh), not a native Linux build",
   "original": [
     {
       "region": "Europe",
@@ -29,5 +29,5 @@
   "links": [
     { "label": "Coverage dashboard", "url": "https://neck0l.github.io/warriors-recomp/" }
   ],
-  "notes": "Public v0.4.0 alpha/experimental. One Warriors.exe runs European (PAL 50 Hz) and North American (USA/NTSC 60 Hz) Xbox retail dumps; both share Title ID 5454009B. Includes keyboard/mouse controls, rewritten PC prompts, F5/F6 quick save/load, FSR 1.0 present chain, hardened texture-pack pipeline, and USA 1280x720 _hd movies (optional EUR redirect from your own local USA dump/folder). Bring your own disc; no game data is included. Still alpha: full missions, minigames, cutscenes, long sessions and audio-by-ear testing remain unverified."
+  "notes": "Public v0.4.0 alpha/experimental. One Warriors.exe runs European (PAL 50 Hz) and North American (USA/NTSC 60 Hz) Xbox retail dumps; both share Title ID 5454009B. Includes keyboard/mouse controls, rewritten PC prompts, F5/F6 quick save/load, FSR 1.0 present chain, hardened texture-pack pipeline, and USA 1280x720 _hd movies (optional EUR redirect from your own local USA dump/folder). Bring your own disc; no game data is included. Still alpha: full missions, minigames, cutscenes, long sessions and audio-by-ear testing remain unverified. Post-v0.4.0 unreleased work adds an experimental Linux Wine/Proton launch layer (linux/run-warriors.sh and linux/README.md): it runs the same Windows host through umu-launcher, Steam Proton or plain Wine with vkd3d-proton and DXVK dxgi; it is not a native Linux build, ships no game data, and still needs real Linux hardware verification (Proton/umu, Steam Deck, real GPU, audio by ear)."
 }

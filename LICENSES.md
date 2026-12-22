@@ -29,6 +29,14 @@ The archive does not contain `Warriors.dll`, generated C++, object files, the XB
 
 Upstream's `LICENSES.md` allows release binaries for the host and tooling under the MIT-licensed project. This release uses a locally built host executable, not an upstream prebuilt binary.
 
+## Linux launch layer (post-v0.4.0, unreleased)
+
+`linux/run-warriors.sh`, `linux/README.md`, `scripts/test_linux_launcher.sh` and `.github/workflows/linux-launcher.yml` are MIT-licensed work of this repository, like the rest of the host and PC layer. They are a **Wine/Proton launch layer, not a native Linux build**, and they ship no game data and no third-party binaries.
+
+- The wrapper only orchestrates runtimes the user installs separately: umu-launcher, Steam Proton (Valve/Proton or GE-Proton), Wine, `winetricks` (which downloads the native 64-bit fxc2 `d3dcompiler_47.dll` and Microsoft's 32-bit DLL for the user's own prefix), and on Steam Deck Protontricks. Each remains under its own licence and is not redistributed here or in the release archive.
+- Optional plain-Wine drop-ins (vkd3d-proton `d3d12.dll` + `d3d12core.dll`, DXVK `dxgi.dll`) are LGPL-2.1 projects. They are **not bundled**: the user downloads them from their official releases into `linux/vkd3d-proton/x64/` and `linux/dxvk/x64/` (or points `WARRIORS_VKD3D_PROTON_DIR` / `WARRIORS_DXVK_DIR` at extracted releases). Those folders are git-ignored and must never be committed.
+- Whatever host archive includes `linux/` stays host/tooling-only: no `Warriors.dll`, generated C++, ISO, XBE, movie, texture, save or third-party DLL is added to the archive.
+
 ## Third-party components
 
 | Component | License | Notice |

@@ -34,6 +34,9 @@
 # texture dumps and replacement packs beside a dev build are derived game assets: keep them local
 /textures/
 /warriors-recomp/textures/
+# optional user-supplied plain-Wine drop-ins (vkd3d-proton, DXVK): never committed or shipped
+/linux/vkd3d-proton/
+/linux/dxvk/
 /private/
 /vendor/
 *.iso

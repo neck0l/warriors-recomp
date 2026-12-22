@@ -33,6 +33,14 @@
 
 No installer, launcher, account, or .NET runtime is needed. The archive has no `Warriors.dll`, no generated C++, no movie files, and no game data. Keep roughly 1 GB free for the local build.
 
+### Linux (experimental: Wine/Proton launch layer, not native)
+
+Post-v0.4.0 (unreleased) work adds a launch layer under [`linux/`](linux/README.md) that runs the same Windows `Warriors.exe` on Linux through umu-launcher, Steam Proton, or plain Wine with vkd3d-proton and DXVK's `dxgi.dll`. It is a **Wine/Proton compatibility layer, not a native Linux build**; no game data or third-party binaries are bundled, and a release archive that includes `linux/` is prepared separately from the unchanged v0.4.0 archive.
+
+- **Steam Deck / Steam desktop:** add `Warriors.exe` as a non-Steam game, force Proton 11.0 / Experimental / GE-Proton, and install native `d3dcompiler_47` into that shortcut's prefix once with Protontricks (`winetricks -q d3dcompiler_47`) — without it Wine/Proton's builtin HLSL compiler rejects the game's shaders. Step-by-step instructions are in [linux/README.md](linux/README.md).
+- **Desktop Linux:** `bash linux/run-warriors.sh --doctor`, `--setup-only`, then `bash linux/run-warriors.sh [--region eur|usa]`. Plain Wine additionally needs the optional vkd3d-proton and DXVK drop-ins; Proton and umu bundle them.
+- **Verified so far:** clean Ubuntu 24.04 container with Wine 11, DXVK 3.2.1 dxgi, vkd3d-proton 3.2, native `d3dcompiler_47`, Mesa lavapipe software Vulkan and a PulseAudio null sink: first-run local DLL build, title/tutorial, HD movies (EUR redirect and USA `_hd`), overlay, 50/60 Hz, F5/F6 (same session and relaunch), FSR + `present_look` variants, DDS texture dump + `manifest.json` and a PNG replacement pack (Wine's WIC PNG encoder is unsupported, so PNG dumps need `texture_dump_format = 1`), clean exits. **Untested:** Proton/umu-launcher themselves, Steam Deck/gamescope, real GPUs, audio by ear, gamepad and mouse-look feel. See [linux/README.md](linux/README.md#tested-and-not-tested).
+
 **Per-region files (v0.4.0).** EUR keeps every original name: `settings.toml`, `hdd\`, `savestate\quick.wrs`, `logs\warriors.log`, `compiler\work\Warriors`. USA uses its own so neither region inherits the other's 50/60 Hz settings, profiles or quick saves: `settings_usa.toml`, `hdd_usa\`, `savestate\quick_usa.wrs`, `logs\warriors-usa.log`, `compiler\work\Warriors_usa`. Both build the one local `Warriors.dll` beside the exe; each region's work folder keeps a cached copy of the DLL it linked, so switching dumps swaps the cached copy in without a compiler run (close a running copy of the game first).
 
 The PC overlay appears for **10 seconds** at startup, then hides automatically. Press **F4** to show or hide it at any time.

@@ -37,6 +37,7 @@ Keep reference trees, disc dumps, and other local inputs read-only; do not edit 
 
 - Build with `warriors-recomp\build.bat` or the CMake/Ninja route in `docs/BUILDING.md`, then test the behavior you changed.
 - State what you ran: build result, test steps, and observed outcome. For release assets, record exact SHA-256 hashes of the shipped files.
+- Linux launch-layer changes (`linux/`, `scripts/test_linux_launcher.sh`, `.github/workflows/linux-launcher.yml`): keep `linux/run-warriors.sh` POSIX `sh` with LF endings, run `shellcheck -s sh linux/run-warriors.sh`, `shellcheck -s bash scripts/test_linux_launcher.sh` and `bash scripts/test_linux_launcher.sh` (mock runtimes only; no Wine, ISO or game data). Never add game data, ISOs, XBEs, `Warriors.dll`, or third-party DLL drop-ins under `linux/`; describe it as an experimental Wine/Proton launch layer, not a native Linux build.
 - Call out what you did not test: unverified edge cases, input states, missions, or hardware.
 - Do not fabricate test results or reuse logs and hashes from an older binary for a new build. A compile-only change is acceptable if it is labeled compile-only.
 

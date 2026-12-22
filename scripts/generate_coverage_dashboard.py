@@ -185,19 +185,21 @@ MODULE_DEFS: list[dict[str, Any]] = [
     {
         "id": "coverage-ci",
         "label": "Coverage dashboard / CI",
-        "description": "Static coverage dashboard, deterministic generator, and GitHub Pages workflow.",
+        "description": "Static coverage dashboard, deterministic generator, GitHub Pages and Linux launcher workflows, and the launcher mock-runtime test script.",
         "match": [
             "docs/dashboard/",
             "scripts/generate_coverage_dashboard.py",
             ".github/workflows/pages.yml",
+            "scripts/test_linux_launcher.sh",
+            ".github/workflows/linux-launcher.yml",
         ],
         "coverage_scope": "non_runtime",
-        "scope_note": "Not applicable to LLVM C++ line coverage: group is the static dashboard (HTML/CSS/JS/data), Python generator, and GitHub Pages YAML workflow.",
+        "scope_note": "Not applicable to LLVM C++ line coverage: group is the static dashboard (HTML/CSS/JS/data), Python generator, GitHub Pages and Linux launcher YAML workflows, and the bash mock-runtime test script (no game data or Wine run in CI).",
     },
     {
         "id": "docs",
         "label": "Docs / repo metadata",
-        "description": "README, roadmap, contributing, changelog, build and provenance docs, screenshots, licenses, and repo metadata.",
+        "description": "README, roadmap, contributing, changelog, build and provenance docs, Linux launcher docs, screenshots, licenses, and repo metadata.",
         "match": [
             "README.md",
             "ROADMAP.md",
@@ -207,6 +209,7 @@ MODULE_DEFS: list[dict[str, Any]] = [
             "LICENSES.md",
             ".recomp.json",
             "docs/",
+            "linux/",
             ".gitattributes",
             ".gitignore",
             "warriors-recomp/README.md",
