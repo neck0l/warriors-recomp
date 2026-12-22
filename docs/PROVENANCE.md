@@ -87,12 +87,20 @@ Post-v0.3.0 work was developed on `exp/coverage-phaseA` (`3735615`, `4a2b679`, `
 
 Why this is acceptable under the upstream terms: upstream's `LICENSES.md` explicitly separates MIT-licensed project work from the game and states that public Windows zips ship the host, launcher, and VC runtime without ISO/XBE/assets. This release ships a host executable compiled from that MIT-licensed source and omits the launcher. It does not redistribute any upstream prebuilt host binary or any game-derived DLL.
 
+## Static site and progress tracker (`docs/site/`)
+
+- `docs/site/` is a hand-written static site (HTML, CSS, vanilla JS, JSON, SVG and WebP; no build step, no external fonts, CDNs, analytics, cookies or trackers) published by GitHub Pages at `https://nekiklokan.github.io/warriors-recomp/`. The existing `docs/dashboard/` coverage dashboard is staged alongside it under `/coverage/` by `.github/workflows/pages.yml`. The site's `README.md` documents files, preview, staging and tracker updates.
+- `docs/site/data/tracker.json` is the single source for the tracker numbers and labels (hero facts, weighted workstreams, snapshot cards, recompilation snapshot, milestones, test evidence, releases, known limits and checksums). `docs/site/tools/sync_fallback.mjs` refreshes the inline fallback in `docs/site/index.html` from that file so the page also works from `file://`.
+- Claims come only from the builds, harnesses, container runs and focused live verifications documented in `README.md`, `CHANGELOG.md`, `docs/BUILDING.md` and the committed coverage/recompilation manifests. The weighted workstream tracker (76%: 7 of 10 workstreams verified, 3 untested; verified workstreams count their full weight, untested ones count 0%) is deliberately separate from the 70.1% LLVM line-coverage baseline at commit `5232b2c`.
+- Branding is original CSS/SVG art made for the project (Wonder Wheel, Parachute Jump, boardwalk railing, subway tiles, spray can, icons and favicon) with system font stacks; no copyrighted game logos, characters, stock art or generated game imagery are used.
+- `docs/site/media/*.webp` are optimized 1280×720 WebP conversions of real captures: three from the earlier maintainer `docs/media/` captures and three from the v0.4.1 Windows archive verification (EUR Coney Island tutorial, USA overlay, EUR F5 quick-save toast). They are documentation captures, not mockups. No game data, ISO, XBE, generated C++ or `Warriors.dll` is added. Like `docs/media/`, the site is non-runtime documentation and maps to the `docs` group in the coverage dashboard.
+
 ## License and takedown posture
 
 - *The Warriors* and all game content remain © Rockstar Games / Take-Two Interactive and related rights holders. This project is unofficial and unaffiliated.
 - The repository is source-only (plus documentation captures and diagrams). There is no game data in Git.
 - The release archive is host/tooling only and is useless without a legally obtained Xbox disc: the v0.4.1 and v0.4.0 archives accept the European or North American retail disc from one executable (the earlier v0.3.0 archive required the European disc), and the optional EUR HD movie redirect and USA 720p `_hd` movies read only the player's own local disc or movie files (no movie data is shipped or copied). The v0.4.1 archive adds only the MIT-licensed Linux launch scripts and docs; it bundles no third-party binaries, drop-in DLLs, Proton/Wine, or game data.
-- If a rights holder objects to documentation captures under `docs/media/`, those images can be removed without affecting the source or the host-only archive.
+- If a rights holder objects to documentation captures under `docs/media/` or `docs/site/media/`, those images can be removed without affecting the source or the host-only archive.
 
 ## Rollback
 

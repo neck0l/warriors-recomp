@@ -30,7 +30,7 @@ from typing import Any
 from xml.sax.saxutils import escape as xml_escape
 
 SCHEMA_VERSION = 2
-DEFAULT_REPO_SLUG = "neck0l/warriors-recomp"
+DEFAULT_REPO_SLUG = "nekiklokan/warriors-recomp"
 MANIFEST_PATH = "docs/coverage-manifest.json"
 ROADMAP_PATH = "ROADMAP.md"
 OVERALL_SVG_PATH = "docs/dashboard/data/overall-progress.svg"
@@ -430,8 +430,9 @@ def repo_slug(root: Path) -> str:
 
 
 def pages_url_for(slug: str) -> str:
+    """Public URL of the coverage dashboard (staged under /coverage/ by the Pages workflow)."""
     owner, repo = slug.split("/", 1)
-    return f"https://{owner.lower()}.github.io/{repo.lower()}/"
+    return f"https://{owner.lower()}.github.io/{repo.lower()}/coverage/"
 
 
 def collect_git_metadata(root: Path, slug: str) -> dict[str, Any]:

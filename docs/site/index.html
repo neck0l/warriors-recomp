@@ -1,0 +1,839 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Warriors Recomp — Original Xbox static recompilation (EUR + USA, Title ID 5454009B)</title>
+  <meta name="description" content="Unofficial fan recompilation of The Warriors (original Xbox, EUR + USA) to a native Windows host with an experimental Linux Wine/Proton launch layer. Real captures, downloads and an honest weighted progress tracker: 76% of workstreams verified, 70.1% LLVM coverage baseline at commit 5232b2c.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0c11">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="The Warriors Recomp — Original Xbox static recompilation">
+  <meta property="og:description" content="Coney Island after dark: one Warriors.exe for EUR + USA, F5/F6 quick save, FSR 1.0 present chain, HD movies and a real-capture progress tracker at 76% (tracker) / 70.1% (LLVM coverage baseline).">
+  <meta property="og:image" content="https://nekiklokan.github.io/warriors-recomp/media/title-wheel.webp">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" as="image" href="media/title-wheel.webp" type="image/webp">
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <svg xmlns="http://www.w3.org/2000/svg" class="svg-sprite" aria-hidden="true" focusable="false" width="0" height="0">
+    <symbol id="i-wheel" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <circle cx="12" cy="12" r="5.2" fill="none" stroke="currentColor" stroke-width="1.1"/>
+      <path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.1"/>
+      <circle cx="12" cy="12" r="1.7" fill="currentColor"/>
+      <g fill="currentColor">
+        <circle cx="12" cy="2.6" r="1.05"/><circle cx="12" cy="21.4" r="1.05"/><circle cx="2.6" cy="12" r="1.05"/><circle cx="21.4" cy="12" r="1.05"/>
+        <circle cx="5.4" cy="5.4" r="0.95"/><circle cx="18.6" cy="5.4" r="0.95"/><circle cx="5.4" cy="18.6" r="0.95"/><circle cx="18.6" cy="18.6" r="0.95"/>
+      </g>
+    </symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/>
+        <circle cx="12" cy="12" r="2.5"/>
+        <path d="M12 3a9 9 0 0 1 8.2 5.3M9.6 12a2.4 2.4 0 0 0 2.4 2.4"/>
+      </g>
+    </symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="4" width="19" height="12.5" rx="1.6"/>
+        <path d="M9 20.5h6M12 16.5v4M7 10.6l3-2.6 2.5 3 4.5-4"/>
+      </g>
+    </symbol>
+    <symbol id="i-floppy" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 3.5h12l4 4V20.5H4z"/>
+        <path d="M8 3.5v5h7v-5M7.5 20.5v-6h9v6"/>
+      </g>
+    </symbol>
+    <symbol id="i-film" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="5" width="18" height="14" rx="1.5"/>
+        <path d="M7.5 5v14M16.5 5v14M3 9.5h4.5M3 14.5h4.5M16.5 9.5H21M16.5 14.5H21"/>
+      </g>
+    </symbol>
+    <symbol id="i-spray" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6.5 9.5h8v11h-8zM8.5 9.5V7h4v2.5M9.8 7V4.4h1.6V7"/>
+        <path d="M9.3 12.6h3.4" stroke-width="1.4"/>
+        <path d="M17.3 5.2h1M19.3 5.2l2.1-1.6M19.3 5.2l2.1 1.5M17.3 8.8h1M19.3 8.8l1.8 1.3" stroke-width="1.5"/>
+      </g>
+    </symbol>
+    <symbol id="i-keys" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="6" width="20" height="12" rx="2"/>
+        <path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M8 14h8" stroke-width="2.1"/>
+      </g>
+    </symbol>
+    <symbol id="i-wine" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 3h10c0 4.4-1.8 7.4-5 7.4S7 7.4 7 3zM7.4 6.2h9.2M12 10.6v9.4M8 20.5h8"/>
+      </g>
+    </symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M11 3l1.7 5L18 9.7l-5.3 1.7L11 16.5l-1.7-5.1L4 9.7 9.3 8z"/>
+        <path d="M18.2 15.2l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z"/>
+      </g>
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3.5v11M7.5 10.5L12 15l4.5-4.5M4 17.5h16v3H4z"/>
+      </g>
+    </symbol>
+    <symbol id="i-repo" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8.5 7L4 12l4.5 5M15.5 7L20 12l-4.5 5M13.5 5.5l-3 13"/>
+      </g>
+    </symbol>
+    <symbol id="i-external" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 5h6v6M19 5l-8 8M11 6H5.5v12.5H18V13"/>
+      </g>
+    </symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12h14M13 6l6 6-6 6"/>
+      </g>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="M4.5 12.5l5 5.5L19.5 6.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3.5l9.5 16.5h-19zM12 9.5v4.5M12 17.2h.01"/>
+      </g>
+    </symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="6.2"/>
+        <path d="M15.6 15.6L20.5 20.5M11 8.3v5.4M8.3 11h5.4"/>
+      </g>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24">
+      <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-next" viewBox="0 0 24 24">
+      <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 8.5h4l1.5-2.5h7L17 8.5h4v10H3z"/>
+        <circle cx="12" cy="13.5" r="3.2"/>
+      </g>
+    </symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 7.5h17v3a1.8 1.8 0 0 0 0 3.6v2.4h-17v-2.4a1.8 1.8 0 0 0 0-3.6z"/>
+        <path d="M14.5 7.5v9" stroke-dasharray="2 2.2"/>
+      </g>
+    </symbol>
+    <symbol id="i-alert-note" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 3.5h11l3 3v14H5zM8.5 9h7M8.5 12.5h7M8.5 16h4.5"/>
+      </g>
+    </symbol>
+  </svg>
+
+  <header class="topbar" id="top">
+    <div class="topbar-inner">
+      <a class="brand" href="#home" aria-label="The Warriors Recomp — back to top">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-wheel"></use></svg></span>
+        <span class="brand-text">THE WARRIORS <em>RECOMP</em></span>
+      </a>
+      <nav class="main-nav" aria-label="Primary">
+        <ul>
+          <li><a href="#about">What is this?</a></li>
+          <li><a href="#plan">The Plan</a></li>
+          <li><a href="#tracker">Tracker</a></li>
+          <li><a href="#shots">Screenshots</a></li>
+          <li><a href="#download">Download</a></li>
+          <li><a href="#links">Links</a></li>
+        </ul>
+      </nav>
+      <a class="topbar-cta" href="coverage/"><svg class="icon" aria-hidden="true"><use href="#i-ticket"></use></svg> Coverage dashboard</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============================== HERO ============================== -->
+    <section class="hero" id="home" aria-labelledby="hero-title">
+      <svg class="hero-wheel" viewBox="0 0 520 520" aria-hidden="true" focusable="false">
+        <g fill="none" stroke-linecap="round">
+          <path d="M260 272 L118 516 M260 272 L402 516 M260 272 L260 516 M164 402 H356 M200 340 H320" stroke="#8a5326" stroke-opacity=".5" stroke-width="9"/>
+          <circle cx="260" cy="260" r="196" stroke="#6a3a9a" stroke-width="3" stroke-dasharray="10 14"/>
+          <circle cx="260" cy="260" r="150" stroke="#6a3a9a" stroke-width="2" stroke-opacity=".6"/>
+          <g stroke="#b45cff" stroke-width="5" stroke-opacity=".72">
+            <path d="M260 260 L488 260 M260 260 L470.6 347.2 M260 260 L421.2 421.2 M260 260 L347.2 470.6 M260 260 L260 488 M260 260 L172.8 470.6 M260 260 L98.8 421.2 M260 260 L49.4 347.2 M260 260 L32 260 M260 260 L49.4 172.8 M260 260 L98.8 98.8 M260 260 L172.8 49.4 M260 260 L260 32 M260 260 L347.2 49.4 M260 260 L421.2 98.8 M260 260 L470.6 172.8"/>
+          </g>
+          <circle cx="260" cy="260" r="232" stroke="#ff56d8" stroke-width="7" stroke-dasharray="40 15"/>
+          <g fill="#ff9ee8" fill-opacity=".85">
+            <circle cx="487.5" cy="305.3" r="6.5"/><circle cx="452.9" cy="388.9" r="6.5"/><circle cx="388.9" cy="452.9" r="6.5"/><circle cx="305.3" cy="487.5" r="6.5"/>
+            <circle cx="214.7" cy="487.5" r="6.5"/><circle cx="131.1" cy="452.9" r="6.5"/><circle cx="67.1" cy="388.9" r="6.5"/><circle cx="32.5" cy="305.3" r="6.5"/>
+            <circle cx="32.5" cy="214.7" r="6.5"/><circle cx="67.1" cy="131.1" r="6.5"/><circle cx="131.1" cy="67.1" r="6.5"/><circle cx="214.7" cy="32.5" r="6.5"/>
+            <circle cx="305.3" cy="32.5" r="6.5"/><circle cx="388.9" cy="67.1" r="6.5"/><circle cx="452.9" cy="131.1" r="6.5"/><circle cx="487.5" cy="214.7" r="6.5"/>
+          </g>
+          <circle cx="260" cy="260" r="31" fill="#0d0f17" stroke="#ff56d8" stroke-width="5"/>
+          <circle cx="260" cy="260" r="8" fill="#ffd48a"/>
+        </g>
+      </svg>
+
+      <div class="wrap">
+        <div class="hero-inner">
+          <div class="hero-copy">
+            <p class="hero-kicker">Unofficial fan recompilation · Original Xbox · EUR + USA</p>
+            <h1 class="hero-title" id="hero-title">
+              <span class="h1-the">The</span>
+              <span class="h1-warriors">Warriors</span>
+              <span class="h1-recomp">Recomp</span>
+            </h1>
+            <p class="hero-lede">
+              <strong>The Warriors</strong> (1979, original Xbox) statically recompiled into a native C++ Windows host — <strong>one <code>Warriors.exe</code> for the European and North American retail dumps</strong>, with D3D12 + FSR 1.0 presentation, F5/F6 in-process quick saves, 720p HD movies, texture packs and a PC input layer. On first launch it builds <code>Warriors.dll</code> locally from <em>your own disc</em>. Nothing generated ships.
+            </p>
+            <ul class="badge-row" aria-label="Release facts">
+              <li class="badge badge-live">v0.4.1 alpha</li>
+              <li class="badge"><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg> Original Xbox</li>
+              <li class="badge">Title ID 5454009B</li>
+              <li class="badge badge-teal">Windows x64</li>
+              <li class="badge badge-magenta">Linux Wine/Proton · experimental</li>
+            </ul>
+            <div class="cta-row">
+              <a class="btn btn-primary" href="https://github.com/nekiklokan/warriors-recomp" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-repo"></use></svg> GitHub repo</a>
+              <a class="btn btn-amber" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.1" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Release v0.4.1</a>
+              <a class="btn btn-ghost" href="#tracker"><svg class="icon" aria-hidden="true"><use href="#i-ticket"></use></svg> Open tracker</a>
+            </div>
+          </div>
+
+          <div class="hero-visual">
+            <figure class="tv-frame">
+              <div class="tv-bezel">
+                <span class="tv-sticker">Real capture · not a mockup</span>
+                <div class="tv-screen">
+                  <img src="media/title-wheel.webp" width="1280" height="720" alt="The Warriors title screen: red The Warriors logo at left, the Wonder Wheel traced in neon magenta at right and PRESS ENTER below." fetchpriority="high" decoding="async">
+                </div>
+                <div class="tv-bottom" aria-hidden="true">
+                  <span><span class="led led-warn"></span> Coney Island after dark</span>
+                  <span>CH 79 · title capture</span>
+                </div>
+              </div>
+              <figcaption class="tv-caption">
+                <span class="led led-warn" aria-hidden="true"></span>
+                <span>Title screen on the Windows build — real maintainer capture from the docs/media set (earlier UI capture; the Wonder Wheel and PRESS ENTER are the original disc art).</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <ul id="hero-facts" class="hero-facts" aria-label="Release at a glance">
+          <!-- fallback:hero-facts:start -->
+<li class="fact"><strong class="fact-value">27,262</strong><span class="fact-label">functions mapped</span><span class="fact-sub">128 partitions · 190,720 owner entries</span></li><li class="fact"><strong class="fact-value">70.1%</strong><span class="fact-label">LLVM coverage baseline</span><span class="fact-sub">20,887 / 29,796 lines · 11 of 15 groups · 5232b2c</span></li><li class="fact"><strong class="fact-value">1 exe</strong><span class="fact-label">runs EUR + USA dumps</span><span class="fact-sub">auto-detect · --region eur|usa · per-region saves</span></li><li class="fact"><strong class="fact-value">v0.4.1</strong><span class="fact-label">alpha · 2026-12-22</span><span class="fact-sub">Windows x64 + experimental Linux Wine/Proton layer</span></li>
+<!-- fallback:hero-facts:end -->
+        </ul>
+      </div>
+      <div class="hero-plank" aria-hidden="true"></div>
+    </section>
+
+    <div class="ticker-wrap" aria-hidden="true">
+    <div class="ticker">
+      <div class="ticker-track">
+        <div class="ticker-group">
+          <span>Coney Island after dark</span>
+          <span>One exe · EUR + USA</span>
+          <span>F5 / F6 quick save</span>
+          <span>FSR 1.0 EASU + RCAS</span>
+          <span>USA 720p HD movies</span>
+          <span>Texture packs · 1,024 MB LRU budget</span>
+          <span>Linux Wine/Proton · experimental · not native</span>
+          <span>Bring your own disc</span>
+        </div>
+        <div class="ticker-group">
+          <span>Coney Island after dark</span>
+          <span>One exe · EUR + USA</span>
+          <span>F5 / F6 quick save</span>
+          <span>FSR 1.0 EASU + RCAS</span>
+          <span>USA 720p HD movies</span>
+          <span>Texture packs · 1,024 MB LRU budget</span>
+          <span>Linux Wine/Proton · experimental · not native</span>
+          <span>Bring your own disc</span>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <!-- ============================== ABOUT ============================== -->
+    <section class="section section-about" id="about" aria-labelledby="about-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker">The short version</p>
+          <h2 class="section-title" id="about-title">What <span class="t-red">is</span> this?</h2>
+          <p class="section-lede">Not an emulator. The original Xbox program is translated ahead of time into C++ and compiled into a Windows host — then wrapped in a 1979 Coney Island coat of paint: PC controls, modern presentation, quick saves and texture packs.</p>
+        </header>
+
+        <div class="about-wrap">
+          <article class="poster-panel">
+            <span class="tape" aria-hidden="true"></span>
+            <h3 class="poster-title">Static recompilation, not emulation.</h3>
+            <p><strong>The Warriors Recomp</strong> takes the game's original Xbox executable and statically recompiles its x86 code into C++ ahead of time. The released archive carries a source-built <code>Warriors.exe</code> and compiler — never the game itself. On first launch, it reads <code>default.xbe</code> from <strong>your legally obtained EUR or USA dump</strong>, generates the game C++ and compiles a local <code>Warriors.dll</code> on your PC. Nothing generated is uploaded or shipped.</p>
+            <p>Both retail XBEs are the same program: Title ID <code>5454009B</code>, entry <code>00347897</code>, kernel thunk <code>0040FB20</code>, XDK 5849 and all 19 sections byte-identical. So <strong>one code image</strong> runs a 50 Hz PAL European profile and a 60 Hz NTSC USA profile, each with its own settings, saves, logs and cached DLL.</p>
+            <p>Around the core sits the PC layer: D3D12 presentation with FSR 1.0 and selectable looks, <strong>F5/F6 in-process quick saves</strong>, keyboard/mouse play with rewritten PC prompts and an ImGui overlay, a hardened texture-pack pipeline, USA 720p <code>_hd</code> movies with an optional EUR redirect, and — new in v0.4.1 — an <strong>experimental Linux Wine/Proton launch layer</strong>. That is a compatibility wrapper for the same Windows host, not a native Linux port.</p>
+            <span class="poster-stamp">Bring your own disc</span>
+          </article>
+
+          <aside class="pipe-panel" aria-label="What ships and what is built locally">
+            <h3 class="pipe-panel-title">How the build fits together</h3>
+            <div class="pipe-zone pipe-zone-local">
+              <p class="pipe-label">On your PC only · generated locally, never published</p>
+              <div class="pipe-flow">
+                <div class="pipe-node"><b>Your disc</b><span>EUR or USA ISO, or extracted default.xbe</span></div>
+                <span class="pipe-arrow" aria-hidden="true">→</span>
+                <div class="pipe-node"><b>xbe_recomp</b><span>x86 → C++ · 27,262 functions</span></div>
+                <span class="pipe-arrow" aria-hidden="true">→</span>
+                <div class="pipe-node"><b>clang + lld</b><span>bundled toolchain · local compile</span></div>
+                <span class="pipe-arrow" aria-hidden="true">→</span>
+                <div class="pipe-node is-final"><b>Warriors.dll</b><span>cached per region beside the exe</span></div>
+              </div>
+              <p class="pipe-zone-note">Output lands beside the exe; C++ and object files stay under <code>compiler\work\</code>. Keep about 1 GB free. Switching dumps restores the other region's cached DLL without a compiler run.</p>
+            </div>
+            <div class="pipe-zone pipe-zone-ship">
+              <p class="pipe-label">Ships in the v0.4.1 archive · no game data</p>
+              <ul class="ship-chips">
+                <li>Warriors.exe</li>
+                <li>compiler\</li>
+                <li>fsr\ shaders</li>
+                <li>linux\ launcher + README</li>
+                <li>LICENSES + docs</li>
+                <li class="is-no">Warriors.dll</li>
+                <li class="is-no">generated C++</li>
+                <li class="is-no">ISO / XBE / WAD / BIK</li>
+              </ul>
+            </div>
+            <p class="pipe-boundary">BOUNDARY — no game data, no DLL, no generated C++ and no drop-in DLLs ship in the repo or the archives. Bring your own legally obtained disc.</p>
+          </aside>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card" data-num="01">
+            <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-disc"></use></svg></span>
+            <h3>Static recompilation</h3>
+            <p>The Xbox XBE is translated to C++ ahead of time by <code>xbe_recomp</code>. One code image covers both regions: <strong>27,262 mapped functions</strong>, 128 partitions, 175,643 resume points and 621 traps — none in <code>.text</code>.</p>
+          </article>
+          <article class="feature-card" data-num="02">
+            <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-monitor"></use></svg></span>
+            <h3>One exe, EUR + USA</h3>
+            <p>Auto-detect, EUR default when both dumps are present, <code>--region eur|usa</code> to force. EUR runs 50 Hz PAL, USA 60 Hz NTSC, with separate settings, saves, logs and cached DLLs. XBE hashes are cross-checked before a dump is accepted.</p>
+          </article>
+          <article class="feature-card" data-num="03">
+            <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-spark"></use></svg></span>
+            <h3>Present chain</h3>
+            <p>D3D12 output with <strong>FSR 1.0 EASU + RCAS</strong> and <code>sharpness</code>, <code>present_look</code> modes auto / off / vivid / filmic, per-axis box downscaling for supersampled frames and centered 16:9 / 4:3 viewports with letterboxing.</p>
+          </article>
+          <article class="feature-card" data-num="04">
+            <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-floppy"></use></svg></span>
+            <h3>Quick Save / Load</h3>
+            <p><strong>F5 / F6</strong> in-process savestates: WRSSNAP1 v3, 10 chunks, full CRC and SHA-1 validation, bound to the loaded dump. Restore in the same session or from the title screen after relaunch. Tutorial-verified only for now.</p>
+          </article>
+          <article class="feature-card" data-num="05">
+            <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-film"></use></svg></span>
+            <h3>HD movies</h3>
+            <p>USA on 3:2-or-wider output plays its own <strong>1280×720 <code>_hd</code> movies</strong>; 4:3 stays 640×480. On EUR, an optional read-only redirect serves the same 720p movies from your own local USA dump or HD folder, with a host quad refit for wide and 4:3 output.</p>
+          </article>
+          <article class="feature-card" data-num="06">
+            <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-spray"></use></svg></span>
+            <h3>Texture packs</h3>
+            <p>PNG and DDS replacements with sRGB-linearised, alpha-premultiplied mips, strict DDS validation including <strong>BC5_UNORM</strong>, duplicate and reject diagnostics, a dump manifest and a <strong>1,024 MB default pack budget</strong> with LRU eviction.</p>
+          </article>
+          <article class="feature-card" data-num="07">
+            <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-keys"></use></svg></span>
+            <h3>PC controls &amp; overlay</h3>
+            <p>Mouse look with automatic capture, WASD, LMB attack, RMB lock-on, rewritten English PC prompts, Enter/Backspace menus and an ImGui overlay (10 s at startup, <strong>F4</strong> toggles). Esc frees the cursor and opens the pause menu; F1 toggles capture.</p>
+          </article>
+          <article class="feature-card" data-num="08">
+            <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-wine"></use></svg></span>
+            <h3>Linux via Wine/Proton</h3>
+            <p>Experimental launch layer in v0.4.1: <code>linux/run-warriors.sh</code> runs the Windows host under umu-launcher, Steam Proton or plain Wine with vkd3d-proton, DXVK <code>dxgi</code> and native <code>d3dcompiler_47</code>. <strong>Not native Linux</strong>; container-verified only.</p>
+          </article>
+        </div>
+
+        <div class="boundary-strip">
+          <strong>No game data</strong>
+          <span>No ISO, XBE, WAD, BIK, audio bank, generated C++, <code>Warriors.dll</code> or drop-in DLLs ship in the repository or the host archives. Bring your own legally obtained disc — the host archive is the official download.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== THE PLAN ============================== -->
+    <section class="section section-plan" id="plan" aria-labelledby="plan-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker">The plan</p>
+          <h2 class="section-title" id="plan-title">The plan &amp; the <span class="t-amber">honest checklist</span></h2>
+          <p class="section-lede">Every milestone below is either verified by a build, harness or live run — or openly marked <strong>not yet tested</strong>. Nothing gets a checkmark because it sounds finished. This is the same list the tracker weighs.</p>
+        </header>
+
+        <div class="plan-board">
+          <div class="plan-sheet">
+            <div class="tile-band" aria-hidden="true"></div>
+            <span class="tape tape-a" aria-hidden="true"></span>
+            <span class="tape tape-b" aria-hidden="true"></span>
+            <div class="plan-top">
+              <div>
+                <p class="plan-overline">The Warriors Recomp · roadmap checklist</p>
+                <h3 class="plan-sheet-title">What is actually done</h3>
+              </div>
+              <div id="plan-stamp" class="plan-stamp-slot">
+                <!-- fallback:plan-stamp:start -->
+<div class="plan-stamp" role="img" aria-label="Tracker stamp: 76% done. 7 of 10 workstreams verified, 3 untested."><span class="plan-stamp-big">TRACKER: 76%</span><small>7 OF 10 WORKSTREAMS VERIFIED</small><span class="plan-stamp-sub">3 untested · no partial credit</span></div>
+<!-- fallback:plan-stamp:end -->
+              </div>
+            </div>
+
+            <div id="plan-checklist" class="plan-checklist">
+              <!-- fallback:plan-checklist:start -->
+<div class="plan-group"><h3 class="plan-group-title"><span class="plan-key plan-key-done" aria-hidden="true"></span>Done &amp; verified <span class="plan-count">12</span></h3><ul class="plan-list"><li class="plan-item is-done" data-milestone="disc_analysis"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>Disc analysis &amp; XBE equivalence — EUR and USA are the same program</strong><span class="plan-note">EUR default.xbe SHA-1 1126266F440762D00303760C23990C3278025797 · USA fe246a74501cd10d2ce89ca5dbda5080d2b2edcc · Title ID 5454009B · entry 00347897 · kernel thunk 0040FB20 · XDK 5849 · all 19 sections byte-identical (raw digest 84b36964928866c489f152d1351a050557ac3066) · 382 of 383 other disc files identical.</span></div></li><li class="plan-item is-done" data-milestone="clean_build"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>Clean Release build from a fresh archive</strong><span class="plan-note">504 / 504 build edges · 0 errors · 79 baseline warning lines (Dear ImGui 72, SDL3 5, dispatch.cpp 2) · 0 warnings in changed files · v0.4.1 Windows host code identical to v0.4.0 · 156 compared source/config files byte-identical · Warriors.exe 6,704,640 B SHA-256 a61c621c…4249.</span></div></li><li class="plan-item is-done" data-milestone="codegen"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>Static recompilation — one codegen and code image for both regions</strong><span class="plan-note">27,262 mapped functions · 1,160,290 instructions · 3,812,283 code bytes of 6,027,720 · 428 jump tables · 128 partitions · 191 SEH functions · 3 EH continuations · 621 traps none in .text · 175,643 resume points / 190,720 owner entries · 135/135 generated files identical for EUR and USA.</span></div></li><li class="plan-item is-done" data-milestone="single_exe"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>One Warriors.exe — EUR + USA detection, region switching, isolation</strong><span class="plan-note">Auto-detect, EUR default when both ISOs sit in assets\, --region eur|usa (bare or empty value rejected) · 5-session region switching restored cached DLLs with no compiler run · separate settings, HDD, logs, quick slot and work folder per region · cross-region snapshot loads rejected with an XBE identity mismatch before live state is touched.</span></div></li><li class="plan-item is-done" data-milestone="windows_host"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>Windows host — boot, title, menus, Coney Island tutorial and PC layer</strong><span class="plan-note">Focused live runs on EUR (50 Hz) and USA (60 Hz): keyboard/mouse with auto-capture, rewritten English PC prompts, F4 overlay, clean exits. Independent smoke on the exact v0.4.1 archive: 24/24 checks on EUR and 24/24 on USA. Full game untested.</span></div></li><li class="plan-item is-done" data-milestone="savestate"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>F5 / F6 in-process Quick Save / Quick Load</strong><span class="plan-note">WRSSNAP1 v3, 10 chunks, header/payload/chunk CRCs and payload SHA-1 valid · same-session restore and relaunch → title → F6 on EUR (quick.wrs) and USA (quick_usa.wrs) · F6 at the title loads straight into the saved tutorial · tutorial state only.</span></div></li><li class="plan-item is-done" data-milestone="present"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>FSR 1.0 EASU + RCAS, present_look modes, box scaling, 16:10 / 4:3</strong><span class="plan-note">Sharpness 0/20/100 edge-energy ordering, look off / vivid / filmic, render_percent 150 → box taps 2×2, 16:10 window viewport at 0,60, 4:3 viewport fill with F6 re-log, F4 overlay never graded. Focused live title/tutorial runs only; no performance measurement.</span></div></li><li class="plan-item is-done" data-milestone="usa_hd"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>USA 720p _hd movies on 3:2-or-wider output, 4:3 SD path</strong><span class="plan-note">CreateDevice 1280×720 at 60 Hz · native opens logo_hd.bik, plogo_hd.bik, l1_in_hd.bik, l99_in_hd.bik · 15 USA movies are 1280×720; trailer_hd.bik is 640×480 · 4:3 800×600 stayed 640×480 with base .bik movies and zero HD opens.</span></div></li><li class="plan-item is-done" data-milestone="eur_hd"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>EUR HD movie redirect + host quad refit (6/6 live cases)</strong><span class="plan-note">Auto from local USA ISO, explicit USA ISO, explicit missing source (no auto fallback), movie_hd = false, 4:3 letterbox (0,60)-(640,420), explicit EUR ISO rejected · wide 2560×1440 full-frame 16:9 with no crop or bars · read-only redirect, source path redacted in logs.</span></div></li><li class="plan-item is-done" data-milestone="texture"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>Texture-pack pipeline — sRGB mips, strict DDS + BC5, budget, manifest</strong><span class="plan-note">TEXTUREPACK 3,118/0 · TEXTUREDUMPER 155/0 · live pack loads of PNG/BC1/BC3/BC5/BC7 replacements, duplicate first-wins, legacy cube/volume/truncated rejection, 1 MB budget eviction + reload, F5/F6 with a pack active · 220/220 DDS dumps valid in the v0.4.1 container pass.</span></div></li><li class="plan-item is-done" data-milestone="linux_layer"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>Linux Wine/Proton launch layer (experimental, not native)</strong><span class="plan-note">linux/run-warriors.sh + linux/README.md · mock suite 245/0 · ShellCheck 0.9.0 clean · independent container verification GO on the exact zip and tar.gz: 9 sessions, all Exit (0), covering EUR + USA first-run builds, HD movies, F5/F6, FSR looks, DDS dump and PNG replacement pack. Real GPUs, Proton, umu and Steam Deck untested.</span></div></li><li class="plan-item is-done" data-milestone="coverage_baseline"><span class="plan-box plan-box-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><strong>LLVM line-coverage baseline measured at 5232b2c</strong><span class="plan-note">20,887 / 29,796 executable lines (70.1%) across 11 of 15 tracked groups, all partial · 3 non-runtime groups not applicable, sdk-harness untracked · single default-settings tutorial smoke plus targeted harnesses · predates v0.4.0 and v0.4.1 code lines, not re-measured.</span></div></li></ul></div><div class="plan-group"><h3 class="plan-group-title"><span class="plan-key plan-key-open" aria-hidden="true"></span>Not yet tested <span class="plan-count">9</span></h3><ul class="plan-list"><li class="plan-item is-open" data-milestone="full_missions"><span class="plan-box" aria-hidden="true"></span><div><strong>Full missions, minigames, side content and endings</strong><span class="plan-note">Untested — no route past the Coney Island tutorial has been walked.</span></div></li><li class="plan-item is-open" data-milestone="cutscenes_soak"><span class="plan-box" aria-hidden="true"></span><div><strong>Cutscenes, long sessions and multi-hour stability</strong><span class="plan-note">Untested — focused runs lasted minutes; no soak has been run.</span></div></li><li class="plan-item is-open" data-milestone="audio_ear"><span class="plan-box" aria-hidden="true"></span><div><strong>Audio by ear — music, voice, radio, cutscenes</strong><span class="plan-note">Untested — audio is checked in logs and the 1,020/0 harness only; Linux containers used a PulseAudio null sink.</span></div></li><li class="plan-item is-open" data-milestone="gamepad_link"><span class="plan-box" aria-hidden="true"></span><div><strong>Gamepad input and system link</strong><span class="plan-note">Untested — the verified PC layer is keyboard/mouse; gamepad and system link are unverified.</span></div></li><li class="plan-item is-open" data-milestone="wide_hardware"><span class="plan-box" aria-hidden="true"></span><div><strong>4K, 21:9, 5:4 live and wider hardware</strong><span class="plan-note">Untested — aspect math is unit/static-tested for other ratios; live runs covered 16:9, 16:10 and 4:3 only.</span></div></li><li class="plan-item is-open" data-milestone="linux_hardware"><span class="plan-box" aria-hidden="true"></span><div><strong>Real Linux GPU drivers, Proton, umu and Steam Deck</strong><span class="plan-note">Untested — containers used Mesa lavapipe software Vulkan and plain Wine 11; Proton/umu launch paths were dry-run or mock only. Native Linux (Stage 2) is not started.</span></div></li><li class="plan-item is-open" data-milestone="snapshot_redirect"><span class="plan-box" aria-hidden="true"></span><div><strong>F5 / F6 with an active redirected HD movie handle</strong><span class="plan-note">Untested live — snapshot format 3 round-trip and source re-resolution are covered by MOVIE_HD_TEST 245/0 only.</span></div></li><li class="plan-item is-open" data-milestone="trailer_folder"><span class="plan-box" aria-hidden="true"></span><div><strong>Native trailer_hd.bik playback and folder-backed movie_hd_source</strong><span class="plan-note">Untested live — the 640×480 trailer_hd.bik is rejected by HD header validation; folder discovery is unit-tested. Extracted default.xbe precedence is code review only.</span></div></li><li class="plan-item is-open" data-milestone="perf"><span class="plan-box" aria-hidden="true"></span><div><strong>Performance and XBE_PERF measurement</strong><span class="plan-note">Untested — no frame-time or throughput benchmark is recorded; clean builds are not bit-identical across paths.</span></div></li></ul></div>
+<!-- fallback:plan-checklist:end -->
+            </div>
+
+            <p class="plan-handnote">Checked = proven by a build, harness or live run. Empty box = not played or measured yet — not a failure, just the truth.</p>
+          </div>
+        </div>
+
+        <p class="plan-next"><a href="#tracker">See how the 10 workstreams weigh up to 76% <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg></a></p>
+      </div>
+    </section>
+
+    <!-- ============================== TRACKER ============================== -->
+    <section class="section section-tracker" id="tracker" aria-labelledby="tracker-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker">Receipts</p>
+          <h2 class="section-title" id="tracker-title">The <span class="t-teal">tracker</span></h2>
+          <p class="section-lede">Weighted workstreams, six snapshot cards, the milestone ledger, every test harness result and the known limits — all rendered from one file, <code>docs/site/data/tracker.json</code>. Check the pill: live data over HTTP, or the built-in snapshot when opened from disk.</p>
+        </header>
+
+        <div id="tracker-meta" class="tracker-meta">
+          <!-- fallback:tracker-meta:start -->
+<p class="meta-pill" title="Live tracker.json was not fetched (file:// preview or offline). Showing the inline snapshot baked into index.html."><span class="led led-warn" aria-hidden="true"></span> Built-in snapshot (inline fallback)</p><span class="meta-item"><b>Snapshot</b> 2026-12-22</span><span class="meta-item"><b>Data</b> v0.4.1 · alpha · experimental Linux layer</span><span class="meta-item"><b>Title ID</b> 5454009B</span>
+<!-- fallback:tracker-meta:end -->
+        </div>
+
+        <div class="overall-panel">
+          <div id="overall">
+            <!-- fallback:overall:start -->
+<div class="overall"><div class="overall-figure"><span class="overall-eyebrow">Weighted tracker</span><span class="overall-num" aria-hidden="true">76%</span><span class="overall-cap"><span class="led led-good" aria-hidden="true"></span> Weighted workstream tracker</span></div><div class="overall-side"><div class="overall-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="76" aria-valuetext="Weighted workstream tracker: 76% weighted (7 of 10 workstreams verified, 3 untested)"><div class="overall-fill" style="width:76%"></div></div><div class="overall-scale" aria-hidden="true"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div><p class="overall-summary"><strong>76.0% weighted completion</strong> · 7 of 10 workstreams verified · 3 untested</p><p class="overall-note">Weighted from the ten workstreams below. A verified workstream counts its full weight; an untested one counts 0% until a verification run actually covers it. No partial credit is guessed. This tracker percentage is separate from the 70.1% LLVM line-coverage baseline.</p><details class="calc"><summary>How the 76% is counted</summary><ul class="calc-list"><li><span>Disc analysis &amp; static recompilation (EUR + USA)</span><b>12 × 100% = 12.0</b></li><li><span>Windows host: boot, title, menus, tutorial + PC layer</span><b>12 × 100% = 12.0</b></li><li><span>Quick Save / Load — F5 / F6 in-process savestates</span><b>12 × 100% = 12.0</b></li><li><span>Graphics present chain: FSR 1.0, looks, box scaling</span><b>10 × 100% = 10.0</b></li><li><span>USA dump support + 720p _hd movies + EUR HD redirect</span><b>12 × 100% = 12.0</b></li><li><span>Texture-pack pipeline hardening</span><b>9 × 100% = 9.0</b></li><li><span>Linux Wine/Proton launch layer (experimental, not native)</span><b>9 × 100% = 9.0</b></li><li><span>Full-game playthrough: missions, minigames, cutscenes, long sessions <em>(untested)</em></span><b>12 × 0% = 0.0</b></li><li><span>Audio by ear &amp; gamepad / system link <em>(untested)</em></span><b>6 × 0% = 0.0</b></li><li><span>Wider hardware, resolutions, performance &amp; soak <em>(untested)</em></span><b>6 × 0% = 0.0</b></li></ul><p class="calc-total">Weighted total: 76.0 / 100 = 76.0%</p></details></div></div>
+<!-- fallback:overall:end -->
+          </div>
+        </div>
+
+        <div class="method-grid">
+          <div class="method-card">
+            <h3>How the workstream tracker counts</h3>
+            <p>Ten workstreams carry weights that sum to <strong>100</strong>. A verified workstream earns its full weight; an untested one earns <strong>0%</strong> until a verification run actually covers it — no partial credit is guessed. Seven verified workstreams carry 76 of those points, so the tracker reads <strong>76%</strong>, with three honestly untested. If <code>overall.percent</code> ever drifts from the weights, this page recomputes it and shows a warning instead of trusting the file.</p>
+          </div>
+          <div class="method-card">
+            <h3>Not the same as 70.1% LLVM coverage</h3>
+            <p>The coverage baseline is LLVM source-based line coverage measured on v0.3.0 code at commit <code>5232b2c</code>: <strong>20,887 of 29,796 executable lines (70.1%)</strong> across 11 of 15 tracked module groups, all partial. It predates the v0.4.0 texture and EUR+USA / HD lines, and v0.4.1 adds no C++ changes. It has not been re-measured and is not a completion score. The <a href="coverage/">coverage dashboard</a> breaks it down by module.</p>
+          </div>
+        </div>
+
+        <div class="block-head">
+          <h3>Snapshot cards</h3>
+          <span>Six numbers that frame the release</span>
+        </div>
+        <div id="stats" class="stats-grid">
+          <!-- fallback:stats:start -->
+<article class="stat-card" data-stat="target"><div class="stat-top"><h4 class="stat-label">Target dumps</h4><span class="chip chip-verified">VERIFIED</span></div><p class="stat-value">EUR + USA</p><p class="stat-detail">Original Xbox · Title ID 5454009B · one executable reads either retail dump. Bring your own legally obtained disc.</p></article><article class="stat-card" data-stat="recomp"><div class="stat-top"><h4 class="stat-label">Static recompilation</h4><span class="chip chip-generated">GENERATED</span></div><p class="stat-value">27,262</p><p class="stat-detail">mapped functions · 128 partitions · 175,643 resume points / 190,720 owner entries · 621 traps, none in .text</p></article><article class="stat-card" data-stat="coverage"><div class="stat-top"><h4 class="stat-label">Coverage baseline</h4><span class="chip chip-baseline">BASELINE</span></div><p class="stat-value">70.1%</p><p class="stat-detail">20,887 / 29,796 lines · 11 of 15 groups measured · baseline at 5232b2c (v0.3.0 code) predates v0.4.0 / v0.4.1 lines — not re-measured.</p></article><article class="stat-card" data-stat="release"><div class="stat-top"><h4 class="stat-label">Latest release</h4><span class="chip chip-released">RELEASED</span></div><p class="stat-value">v0.4.1</p><p class="stat-detail">2026-12-22 · alpha / experimental · adds the Linux Wine/Proton launch layer (not native) on the unchanged v0.4.0 Windows host.</p></article><article class="stat-card" data-stat="savestate"><div class="stat-top"><h4 class="stat-label">Quick Save / Load</h4><span class="chip chip-verified">VERIFIED</span></div><p class="stat-value">WRSSNAP1 v3</p><p class="stat-detail">10 chunks · header, payload and chunk CRCs + SHA-1 valid · EUR quick.wrs / USA quick_usa.wrs · cross-region loads rejected · tutorial-verified.</p></article><article class="stat-card" data-stat="linux"><div class="stat-top"><h4 class="stat-label">Linux (Wine/Proton)</h4><span class="chip chip-experimental">EXPERIMENTAL</span></div><p class="stat-value">Experimental</p><p class="stat-detail">Launch layer only, not native · container-verified on Wine 11 + software Vulkan · real GPUs, Proton, umu, Steam Deck, audio by ear and gamepad untested.</p></article>
+<!-- fallback:stats:end -->
+        </div>
+
+        <div class="block-head">
+          <h3>Weighted workstreams</h3>
+          <span>Weights sum to 100 · verified = full weight · untested = 0%</span>
+        </div>
+        <div id="tracks" class="tracks-grid">
+          <!-- fallback:tracks:start -->
+<article class="track-card is-verified" data-track="disc-recomp"><div class="track-head"><h4 class="track-name">Disc analysis &amp; static recompilation (EUR + USA)</h4><span class="track-pct" aria-hidden="true">100%</span></div><div class="track-meta"><span class="chip chip-verified">VERIFIED</span><span class="track-weight">Weight 12 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="Disc analysis &amp; static recompilation (EUR + USA): 100 percent, VERIFIED (weight 12 of 100)"><div class="track-fill" style="width:100%"></div></div><p class="track-note">EUR XBE SHA-1 1126266F…5797 and USA fe246a74…edcc share Title ID 5454009B, entry 00347897, kernel thunk 0040FB20, XDK 5849 and all 19 sections byte-identical (raw digest 84b36964…). One config and codegen serve both: 27,262 functions, 128 partitions, 175,643 resume points, 190,720 owner entries, 621 traps (none in .text); 135/135 generated files identical for EUR and USA.</p></article><article class="track-card is-verified" data-track="windows-host"><div class="track-head"><h4 class="track-name">Windows host: boot, title, menus, tutorial + PC layer</h4><span class="track-pct" aria-hidden="true">100%</span></div><div class="track-meta"><span class="chip chip-verified">VERIFIED</span><span class="track-weight">Weight 12 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="Windows host: boot, title, menus, tutorial + PC layer: 100 percent, VERIFIED (weight 12 of 100)"><div class="track-fill" style="width:100%"></div></div><p class="track-note">Focused live runs on EUR (50 Hz PAL) and USA (60 Hz NTSC): boot, title, menus and the Coney Island tutorial with keyboard/mouse, rewritten English PC prompts, F4 ImGui overlay and clean exits. Full-game validation is a separate untested workstream.</p></article><article class="track-card is-verified" data-track="savestate"><div class="track-head"><h4 class="track-name">Quick Save / Load — F5 / F6 in-process savestates</h4><span class="track-pct" aria-hidden="true">100%</span></div><div class="track-meta"><span class="chip chip-verified">VERIFIED</span><span class="track-weight">Weight 12 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="Quick Save / Load — F5 / F6 in-process savestates: 100 percent, VERIFIED (weight 12 of 100)"><div class="track-fill" style="width:100%"></div></div><p class="track-note">WRSSNAP1 v3, 10 chunks, header/payload/chunk CRCs and SHA-1 valid. Same-session restore and relaunch → title → F6 on both dumps (savestate\quick.wrs EUR, savestate\quick_usa.wrs USA); cross-region loads rejected by XBE identity. Tutorial-verified only; title-screen F5 hits a pre-existing audio bug.</p></article><article class="track-card is-verified" data-track="present-chain"><div class="track-head"><h4 class="track-name">Graphics present chain: FSR 1.0, looks, box scaling</h4><span class="track-pct" aria-hidden="true">100%</span></div><div class="track-meta"><span class="chip chip-verified">VERIFIED</span><span class="track-weight">Weight 10 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="Graphics present chain: FSR 1.0, looks, box scaling: 100 percent, VERIFIED (weight 10 of 100)"><div class="track-fill" style="width:100%"></div></div><p class="track-note">FSR 1.0 EASU + RCAS with sharpness, present_look auto / off / vivid / filmic, per-axis box downscaling for supersampled and mixed-aspect frames, centered 16:10 and 4:3 viewports with letterboxing. Verified in focused live title/tutorial runs; no performance measurement.</p></article><article class="track-card is-verified" data-track="usa-hd"><div class="track-head"><h4 class="track-name">USA dump support + 720p _hd movies + EUR HD redirect</h4><span class="track-pct" aria-hidden="true">100%</span></div><div class="track-meta"><span class="chip chip-verified">VERIFIED</span><span class="track-weight">Weight 12 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="USA dump support + 720p _hd movies + EUR HD redirect: 100 percent, VERIFIED (weight 12 of 100)"><div class="track-fill" style="width:100%"></div></div><p class="track-note">One exe auto-detects either dump or takes --region eur|usa. USA plays its own 1280×720 _hd movies on 3:2-or-wider output (4:3 stays 640×480). EUR can redirect bik_pal opens to the user&#39;s own USA dump or HD folder with a wide / 4:3 quad refit and fallback; 6/6 live cases. trailer_hd native playback, folder source and snapshot-while-redirected are untested.</p></article><article class="track-card is-verified" data-track="texture-pipeline"><div class="track-head"><h4 class="track-name">Texture-pack pipeline hardening</h4><span class="track-pct" aria-hidden="true">100%</span></div><div class="track-meta"><span class="chip chip-verified">VERIFIED</span><span class="track-weight">Weight 9 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="Texture-pack pipeline hardening: 100 percent, VERIFIED (weight 9 of 100)"><div class="track-fill" style="width:100%"></div></div><p class="track-note">sRGB-linearised, alpha-premultiplied exact-area mips; strict DDS validation with BC5_UNORM; duplicate / mip / reject diagnostics; dump manifest with histogram and P8 probe; 1,024 MB default pack budget with LRU eviction. Limits: BC mips manual, synchronous upload, cube / linear / 3D / depth excluded, P8 capture unwired.</p></article><article class="track-card is-verified" data-track="linux-launcher"><div class="track-head"><h4 class="track-name">Linux Wine/Proton launch layer (experimental, not native)</h4><span class="track-pct" aria-hidden="true">100%</span></div><div class="track-meta"><span class="chip chip-verified">VERIFIED</span><span class="track-weight">Weight 9 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" aria-valuetext="Linux Wine/Proton launch layer (experimental, not native): 100 percent, VERIFIED (weight 9 of 100)"><div class="track-fill" style="width:100%"></div></div><p class="track-note">linux/run-warriors.sh and linux/README.md run the same Windows host under umu-launcher, Steam Proton or plain Wine + vkd3d-proton + DXVK dxgi + native d3dcompiler_47. Mock 245/0 and clean Ubuntu 24.04 / Wine 11 / lavapipe container runs (EUR, USA, HD, F5/F6, FSR, DDS + PNG packs). Real GPUs, Proton/umu, Steam Deck, audio by ear and gamepad are untested; no native Linux port.</p></article><article class="track-card is-untested" data-track="full-game"><div class="track-head"><h4 class="track-name">Full-game playthrough: missions, minigames, cutscenes, long sessions</h4><span class="track-pct" aria-hidden="true">0%</span></div><div class="track-meta"><span class="chip chip-untested">UNTESTED</span><span class="track-weight">Weight 12 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Full-game playthrough: missions, minigames, cutscenes, long sessions: 0 percent, UNTESTED (weight 12 of 100)"><div class="track-fill" style="width:0%"></div></div><p class="track-note">Not yet tested. Everything verified so far ran title → menus → Coney Island tutorial plus focused present, movie and texture checks; no mission, minigame, later cutscene or multi-hour session has been walked.</p></article><article class="track-card is-untested" data-track="audio-gamepad"><div class="track-head"><h4 class="track-name">Audio by ear &amp; gamepad / system link</h4><span class="track-pct" aria-hidden="true">0%</span></div><div class="track-meta"><span class="chip chip-untested">UNTESTED</span><span class="track-weight">Weight 6 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Audio by ear &amp; gamepad / system link: 0 percent, UNTESTED (weight 6 of 100)"><div class="track-fill" style="width:0%"></div></div><p class="track-note">Not yet tested. Audio is covered by mixing logs and the 1,020/0 harness only — nobody has listened across the game yet. Input verified here is keyboard/mouse; gamepad and system link are unverified.</p></article><article class="track-card is-untested" data-track="hardware-perf"><div class="track-head"><h4 class="track-name">Wider hardware, resolutions, performance &amp; soak</h4><span class="track-pct" aria-hidden="true">0%</span></div><div class="track-meta"><span class="chip chip-untested">UNTESTED</span><span class="track-weight">Weight 6 / 100</span></div><div class="track-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Wider hardware, resolutions, performance &amp; soak: 0 percent, UNTESTED (weight 6 of 100)"><div class="track-fill" style="width:0%"></div></div><p class="track-note">Not yet tested live: 4K, 21:9 and 5:4 displays, real Linux GPU drivers (RADV / NVK / Intel), Steam Deck / gamescope, and performance or long-soak measurement (XBE_PERF).</p></article>
+<!-- fallback:tracks:end -->
+        </div>
+
+        <div class="block-head">
+          <h3>Recompilation snapshot</h3>
+          <span>Codegen counts · not coverage</span>
+        </div>
+        <div class="recomp-panel">
+          <ul id="recomp-snapshot" class="recomp-grid">
+            <!-- fallback:recomp-snapshot:start -->
+<li><span class="rs-val">27,262</span><span class="rs-label">Mapped functions</span></li><li><span class="rs-val">1,160,290</span><span class="rs-label">X86 instructions</span></li><li><span class="rs-val">3,812,283</span><span class="rs-label">Generated code bytes</span></li><li><span class="rs-val">6,027,720</span><span class="rs-label">Code bytes available</span></li><li><span class="rs-val">128</span><span class="rs-label">Partitions</span></li><li><span class="rs-val">175,643</span><span class="rs-label">Resume points</span></li><li><span class="rs-val">190,720</span><span class="rs-label">Owner entries</span></li><li><span class="rs-val">191</span><span class="rs-label">SEH functions</span></li><li><span class="rs-val">3</span><span class="rs-label">EH continuations</span></li><li><span class="rs-val">428</span><span class="rs-label">Jump tables</span></li><li><span class="rs-val">621</span><span class="rs-label">Traps (0 in .text)</span></li><li><span class="rs-val">42,852,352 B</span><span class="rs-label">Cached DLL size</span></li>
+<!-- fallback:recomp-snapshot:end -->
+          </ul>
+          <p class="recomp-note">Recompilation build statistics from the EUR target (Title ID 5454009B, entry 00347897, kernel thunk 0040FB20). The USA retail XBE shares every section, so the same code image serves both dumps. These are codegen counts, not a coverage percentage.</p>
+        </div>
+
+        <div class="block-head" id="milestones-heading">
+          <h3>Milestone ledger</h3>
+          <span>Every checked or untested item with its evidence</span>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Milestone ledger table (scrolls sideways on small screens)">
+          <table class="ledger ledger-milestones" aria-label="Milestone ledger">
+            <thead>
+              <tr>
+                <th scope="col">Check</th>
+                <th scope="col">Milestone</th>
+                <th scope="col">State</th>
+                <th scope="col">Evidence</th>
+              </tr>
+            </thead>
+            <tbody id="milestone-rows">
+              <!-- fallback:milestone-rows:start -->
+<tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">Disc analysis &amp; XBE equivalence — EUR and USA are the same program</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">EUR default.xbe SHA-1 1126266F440762D00303760C23990C3278025797 · USA fe246a74501cd10d2ce89ca5dbda5080d2b2edcc · Title ID 5454009B · entry 00347897 · kernel thunk 0040FB20 · XDK 5849 · all 19 sections byte-identical (raw digest 84b36964928866c489f152d1351a050557ac3066) · 382 of 383 other disc files identical.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">Clean Release build from a fresh archive</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">504 / 504 build edges · 0 errors · 79 baseline warning lines (Dear ImGui 72, SDL3 5, dispatch.cpp 2) · 0 warnings in changed files · v0.4.1 Windows host code identical to v0.4.0 · 156 compared source/config files byte-identical · Warriors.exe 6,704,640 B SHA-256 a61c621c…4249.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">Static recompilation — one codegen and code image for both regions</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">27,262 mapped functions · 1,160,290 instructions · 3,812,283 code bytes of 6,027,720 · 428 jump tables · 128 partitions · 191 SEH functions · 3 EH continuations · 621 traps none in .text · 175,643 resume points / 190,720 owner entries · 135/135 generated files identical for EUR and USA.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">One Warriors.exe — EUR + USA detection, region switching, isolation</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">Auto-detect, EUR default when both ISOs sit in assets\, --region eur|usa (bare or empty value rejected) · 5-session region switching restored cached DLLs with no compiler run · separate settings, HDD, logs, quick slot and work folder per region · cross-region snapshot loads rejected with an XBE identity mismatch before live state is touched.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">Windows host — boot, title, menus, Coney Island tutorial and PC layer</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">Focused live runs on EUR (50 Hz) and USA (60 Hz): keyboard/mouse with auto-capture, rewritten English PC prompts, F4 overlay, clean exits. Independent smoke on the exact v0.4.1 archive: 24/24 checks on EUR and 24/24 on USA. Full game untested.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">F5 / F6 in-process Quick Save / Quick Load</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">WRSSNAP1 v3, 10 chunks, header/payload/chunk CRCs and payload SHA-1 valid · same-session restore and relaunch → title → F6 on EUR (quick.wrs) and USA (quick_usa.wrs) · F6 at the title loads straight into the saved tutorial · tutorial state only.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">FSR 1.0 EASU + RCAS, present_look modes, box scaling, 16:10 / 4:3</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">Sharpness 0/20/100 edge-energy ordering, look off / vivid / filmic, render_percent 150 → box taps 2×2, 16:10 window viewport at 0,60, 4:3 viewport fill with F6 re-log, F4 overlay never graded. Focused live title/tutorial runs only; no performance measurement.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">USA 720p _hd movies on 3:2-or-wider output, 4:3 SD path</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">CreateDevice 1280×720 at 60 Hz · native opens logo_hd.bik, plogo_hd.bik, l1_in_hd.bik, l99_in_hd.bik · 15 USA movies are 1280×720; trailer_hd.bik is 640×480 · 4:3 800×600 stayed 640×480 with base .bik movies and zero HD opens.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">EUR HD movie redirect + host quad refit (6/6 live cases)</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">Auto from local USA ISO, explicit USA ISO, explicit missing source (no auto fallback), movie_hd = false, 4:3 letterbox (0,60)-(640,420), explicit EUR ISO rejected · wide 2560×1440 full-frame 16:9 with no crop or bars · read-only redirect, source path redacted in logs.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">Texture-pack pipeline — sRGB mips, strict DDS + BC5, budget, manifest</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">TEXTUREPACK 3,118/0 · TEXTUREDUMPER 155/0 · live pack loads of PNG/BC1/BC3/BC5/BC7 replacements, duplicate first-wins, legacy cube/volume/truncated rejection, 1 MB budget eviction + reload, F5/F6 with a pack active · 220/220 DDS dumps valid in the v0.4.1 container pass.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">Linux Wine/Proton launch layer (experimental, not native)</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">linux/run-warriors.sh + linux/README.md · mock suite 245/0 · ShellCheck 0.9.0 clean · independent container verification GO on the exact zip and tar.gz: 9 sessions, all Exit (0), covering EUR + USA first-run builds, HD movies, F5/F6, FSR looks, DDS dump and PNG replacement pack. Real GPUs, Proton, umu and Steam Deck untested.</td></tr><tr class="row-verified"><td class="cell-check"><span class="box-check" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12.6l5.2 5.6L20 5.4" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></td><td class="cell-label">LLVM line-coverage baseline measured at 5232b2c</td><td><span class="chip chip-verified">VERIFIED</span></td><td class="cell-note">20,887 / 29,796 executable lines (70.1%) across 11 of 15 tracked groups, all partial · 3 non-runtime groups not applicable, sdk-harness untracked · single default-settings tutorial smoke plus targeted harnesses · predates v0.4.0 and v0.4.1 code lines, not re-measured.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">Full missions, minigames, side content and endings</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested — no route past the Coney Island tutorial has been walked.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">Cutscenes, long sessions and multi-hour stability</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested — focused runs lasted minutes; no soak has been run.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">Audio by ear — music, voice, radio, cutscenes</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested — audio is checked in logs and the 1,020/0 harness only; Linux containers used a PulseAudio null sink.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">Gamepad input and system link</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested — the verified PC layer is keyboard/mouse; gamepad and system link are unverified.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">4K, 21:9, 5:4 live and wider hardware</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested — aspect math is unit/static-tested for other ratios; live runs covered 16:9, 16:10 and 4:3 only.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">Real Linux GPU drivers, Proton, umu and Steam Deck</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested — containers used Mesa lavapipe software Vulkan and plain Wine 11; Proton/umu launch paths were dry-run or mock only. Native Linux (Stage 2) is not started.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">F5 / F6 with an active redirected HD movie handle</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested live — snapshot format 3 round-trip and source re-resolution are covered by MOVIE_HD_TEST 245/0 only.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">Native trailer_hd.bik playback and folder-backed movie_hd_source</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested live — the 640×480 trailer_hd.bik is rejected by HD header validation; folder discovery is unit-tested. Extracted default.xbe precedence is code review only.</td></tr><tr class="row-untested"><td class="cell-check"><span class="box-empty" aria-hidden="true"></span></td><td class="cell-label">Performance and XBE_PERF measurement</td><td><span class="chip chip-untested">UNTESTED</span></td><td class="cell-note">Untested — no frame-time or throughput benchmark is recorded; clean builds are not bit-identical across paths.</td></tr>
+<!-- fallback:milestone-rows:end -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="block-head" id="evidence-heading">
+          <h3>Test evidence</h3>
+          <span>Harness and live results · v0.4.0 host is unchanged in v0.4.1</span>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Test evidence table (scrolls sideways on small screens)">
+          <table class="ledger ledger-evidence" aria-label="Test evidence">
+            <thead>
+              <tr>
+                <th scope="col">Check</th>
+                <th scope="col">Result</th>
+                <th scope="col">Evidence &amp; basis</th>
+              </tr>
+            </thead>
+            <tbody id="evidence-rows">
+              <!-- fallback:evidence-rows:start -->
+<tr data-evidence="build"><td class="cell-check-name">Clean Release build (v0.4.1)</td><td class="mono cell-result">504 / 504 edges · 0 errors · 79 baseline warning lines</td><td class="cell-evidence"><span class="chip chip-verified">V0.4.1 BUILD</span><span class="ev-note">Fresh git archive extract; 0 warnings in changed files; 156 compared source/config files byte-identical to the release tree.</span></td></tr><tr data-evidence="m0"><td class="cell-check-name">M0 · snapshot container</td><td class="mono cell-result">172 pass / 0 fail / 1 observation</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">CRCs, chunk limits, trailing bytes, identity and ABI checks. Windows host code is unchanged in v0.4.1.</span></td></tr><tr data-evidence="m1"><td class="cell-check-name">M1 · resume points, safepoints, SEH, ABI</td><td class="mono cell-result">597 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Fresh-object regression run; host code unchanged in v0.4.1.</span></td></tr><tr data-evidence="m3"><td class="cell-check-name">M3 · GPU and audio snapshot restore</td><td class="mono cell-result">2,328 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">D3D12 state DTO, target capture/restore and DirectSound / DSP restore.</span></td></tr><tr data-evidence="m4"><td class="cell-check-name">M4 · F5/F6 controller, overlay, input reset</td><td class="mono cell-result">3,282 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Quick save/load controller, toasts, chip rendering and pending-input reset.</span></td></tr><tr data-evidence="audio"><td class="cell-check-name">Audio harness (mixing logs only — not by ear)</td><td class="mono cell-result">1,020 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">DirectSound / DSP mixing checks. Nobody has listened across the game yet.</span></td></tr><tr data-evidence="present"><td class="cell-check-name">PRESENT_HELPERS</td><td class="mono cell-result">96 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Look resolution, FitViewport, box taps and slack, RCAS / EASU constants, quality presets.</span></td></tr><tr data-evidence="settings"><td class="cell-check-name">SETTINGS_TEST</td><td class="mono cell-result">180 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Per-region settings_usa.toml, fps_cap precedence, movie_hd redaction, Save/reload; grew from 113 in v0.3.0.</span></td></tr><tr data-evidence="region"><td class="cell-check-name">REGION_TEST</td><td class="mono cell-result">78 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Dump recognition, region table, --region validation, candidate selection, per-region paths.</span></td></tr><tr data-evidence="movie_hd"><td class="cell-check-name">MOVIE_HD_TEST</td><td class="mono cell-result">245 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Bink / HD header checks, quad fit, source discovery, read-only redirect, snapshot format 3.</span></td></tr><tr data-evidence="texturepack"><td class="cell-check-name">TEXTUREPACK</td><td class="mono cell-result">3,118 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Phase 2 mip generation, DDS validation, BC5, budget / LRU, manifest and diagnostics.</span></td></tr><tr data-evidence="texturedumper"><td class="cell-check-name">TEXTUREDUMPER</td><td class="mono cell-result">155 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Dump manifest, naming and histogram / P8 probe helpers.</span></td></tr><tr data-evidence="factory"><td class="cell-check-name">Factory link-order &amp; GPU recent-cursor</td><td class="mono cell-result">PASS</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">Object factory link-order independence and D3D12 recent-target cursor normalization.</span></td></tr><tr data-evidence="linux_mock"><td class="cell-check-name">Linux launcher mock suite</td><td class="mono cell-result">245 pass / 0 fail</td><td class="cell-evidence"><span class="chip chip-archive">V0.4.1 ARCHIVE</span><span class="ev-note">Fake runtimes only — no game data or Wine. Repeated by the implementer and the independent verifier on the exact archives.</span></td></tr><tr data-evidence="linux_live"><td class="cell-check-name">Linux container sessions (exact zip + tar.gz)</td><td class="mono cell-result">9 sessions · all Exit (0) · wrapper rc 0</td><td class="cell-evidence"><span class="chip chip-archive">V0.4.1 VERIFIED</span><span class="ev-note">Ubuntu 24.04 · Wine 11 · DXVK 3.2.1 dxgi · vkd3d-proton 3.2 · native d3dcompiler_47 · Mesa lavapipe software Vulkan: EUR/USA first-run builds, HD movies, F5/F6, FSR vivid/off, DDS 220/220 valid + PNG replacement pack. Independent verifier: GO.</span></td></tr><tr data-evidence="windows_smoke"><td class="cell-check-name">Windows live smoke on the exact v0.4.1 zip</td><td class="mono cell-result">24/24 checks EUR · 24/24 checks USA</td><td class="cell-evidence"><span class="chip chip-archive">V0.4.1 VERIFIED</span><span class="ev-note">First-run local DLL builds, 1280×720 USA _hd opens, F5/F6 snapshots valid (CRCs + SHA-1), clean exits. Host code is unchanged from v0.4.0.</span></td></tr><tr data-evidence="windows_live"><td class="cell-check-name">Windows live verification (v0.4.0 host)</td><td class="mono cell-result">GO — no blockers or majors</td><td class="cell-evidence"><span class="chip chip-host">V0.4.0 HOST</span><span class="ev-note">EUR regression, USA wide 16:9 and 4:3, EUR HD redirect 6/6, cross-region rejection, 5-session region switching, auto-detect, --region errors.</span></td></tr><tr data-evidence="coverage_baseline"><td class="cell-check-name">LLVM coverage baseline (commit 5232b2c)</td><td class="mono cell-result">20,887 / 29,796 lines · 70.1% · 11 of 15 groups</td><td class="cell-evidence"><span class="chip chip-baseline">BASELINE</span><span class="ev-note">Measured on v0.3.0 code: one default-settings tutorial smoke run plus targeted harnesses. Not re-measured for v0.4.0 or v0.4.1.</span></td></tr>
+<!-- fallback:evidence-rows:end -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="block-head" id="limits-heading">
+          <h3>Known limits &amp; open bugs</h3>
+          <span>What v0.4.1 does not do yet</span>
+        </div>
+        <ul id="limits" class="limits-list">
+          <!-- fallback:limits:start -->
+<li class="limit-card" data-limit="alpha"><h4 class="limit-title">Alpha scope</h4><p>v0.4.1 is an alpha / experimental release. Verified play is title → menus → Coney Island tutorial plus focused graphics, movie, savestate and texture checks — not a finished port. Visual and audio quirks remain.</p></li><li class="limit-card" data-limit="title-f5"><h4 class="limit-title">Pre-existing title-screen F5 bug</h4><p>F5 Quick Save at the title PRESS START screen fails snapshot validation with &quot;AUDIO chunk: DSP reverb input delay is out of range&quot; — uninitialized Reverb::Params in untouched sdk/runtime/xdk/dsp_image.cpp. F5 works in tutorial / gameplay on both dumps and on Wine.</p></li><li class="limit-card" data-limit="wine-png"><h4 class="limit-title">Wine PNG dump placeholder limit</h4><p>Wine 11&#39;s WIC PNG encoder returns E_NOTIMPL (0x80004001): texture dumps leave zero-byte .png placeholder files plus a valid manifest.json. Use texture_dump_format = 1 for real DDS dumps; PNG replacement packs decode and upload fine.</p></li><li class="limit-card" data-limit="native-linux"><h4 class="limit-title">No native Linux build</h4><p>Linux support is a Wine/Proton launch layer that runs the Windows host (linux/run-warriors.sh). It is not a native port; native Linux (Stage 2) is not started.</p></li><li class="limit-card" data-limit="coverage-caveat"><h4 class="limit-title">Coverage baseline caveat</h4><p>The 70.1% LLVM line-coverage baseline was measured at commit 5232b2c (v0.3.0 code) and predates the v0.4.0 texture, EUR+USA / HD movie and v0.4.1 lines. It has not been re-measured; it is not 100% coverage and not a completion score.</p></li><li class="limit-card" data-limit="milestones-open"><h4 class="limit-title">Milestones still open</h4><p>Graphics &amp; Rendering, Audio Fixes, 100% Code Coverage and Native Playability remain not complete. Quick Save / Load, the present chain and the HD movie paths are verified only in the tutorial and focused runs.</p></li><li class="limit-card" data-limit="startup"><h4 class="limit-title">Rare startup crash seen once</h4><p>One non-reproduced startup access violation was observed once during v0.4.0 archive testing. It did not recur in 5/5 targeted reruns or in 0/24 verifier launches, and the root cause is unknown — treat rare startup crashes as a possible alpha-era issue.</p></li>
+<!-- fallback:limits:end -->
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============================== SCREENSHOTS ============================== -->
+    <section class="section section-shots" id="shots" aria-labelledby="shots-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker">Contact sheet</p>
+          <h2 class="section-title" id="shots-title">Real <span class="t-amber">captures</span></h2>
+          <p class="section-lede">Every image is a real capture from the Windows build — no mockups, no generated art. Three come from the current v0.4.1 verification runs; three are earlier maintainer docs captures, labelled as such.</p>
+        </header>
+
+        <div class="gallery" id="gallery">
+          <figure class="shot">
+            <a class="shot-link" href="media/title-wheel.webp" data-lightbox data-tag="Title screen · docs capture" data-caption="The Warriors title screen: logo, the Wonder Wheel traced in neon and PRESS ENTER. Real maintainer capture from the docs/media set (earlier UI capture).">
+              <img src="media/title-wheel.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The Warriors title screen with the red game logo, the Wonder Wheel outlined in neon magenta and the PRESS ENTER prompt.">
+              <span class="shot-zoom"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg> Click to enlarge</span>
+            </a>
+            <figcaption>
+              <span class="shot-tag">Title · docs/media capture</span>
+              <span class="shot-cap">The Warriors title screen: logo, the Wonder Wheel in neon and PRESS ENTER. Real maintainer capture from the docs set (earlier UI capture; the title art is the original disc's).</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot">
+            <a class="shot-link" href="media/coney-tutorial-eur.webp" data-lightbox data-tag="EUR · v0.4.1 capture" data-caption="Coney Island tutorial on the EUR dump at 640×480 (50 Hz PAL) with the rewritten 'Use WASD to move' prompt. Real capture from the v0.4.1 archive verification on Windows.">
+              <img src="media/coney-tutorial-eur.webp" width="1280" height="720" loading="lazy" decoding="async" alt="Coney Island tutorial on the EUR dump: the player faces a yellow marker by a lit hut with four figures on the roof and the prompt 'Use WASD to move. Move into the yellow marker.'">
+              <span class="shot-zoom"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg> Click to enlarge</span>
+            </a>
+            <figcaption>
+              <span class="shot-tag">EUR · v0.4.1 capture</span>
+              <span class="shot-cap">Coney Island tutorial on the EUR dump at 640×480 (50 Hz PAL) with the rewritten “Use WASD to move” prompt. Real Windows capture from the v0.4.1 archive verification.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot">
+            <a class="shot-link" href="media/coney-overlay-usa.webp" data-lightbox data-tag="USA · v0.4.1 capture" data-caption="USA dump at 1280×720 (60 Hz NTSC) with the F4 PC overlay: keycap chips, F5 Quick Save and F6 Quick Load. Real capture from the v0.4.1 archive verification on Windows.">
+              <img src="media/coney-overlay-usa.webp" width="1280" height="720" loading="lazy" decoding="async" alt="USA tutorial at 1280×720 with the PC gameplay overlay open, listing keycap chips including F5 Quick Save and F6 Quick Load.">
+              <span class="shot-zoom"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg> Click to enlarge</span>
+            </a>
+            <figcaption>
+              <span class="shot-tag">USA · v0.4.1 capture</span>
+              <span class="shot-cap">USA dump at 1280×720 (60 Hz NTSC) with the F4 PC overlay open: keycap chips, F5 Quick Save and F6 Quick Load. Real Windows capture from the v0.4.1 archive verification.</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot">
+            <a class="shot-link" href="media/quick-save-eur.webp" data-lightbox data-tag="Quick Save · v0.4.1 capture" data-caption="F5 Quick Save toast on the EUR dump — 'Quick Save: saved' after writing savestate\quick.wrs (WRSSNAP1 v3, 10 chunks, CRCs + SHA-1 valid). Real Windows capture from the v0.4.1 archive verification.">
+              <img src="media/quick-save-eur.webp" width="1280" height="720" loading="lazy" decoding="async" alt="EUR tutorial screen with a 'Quick Save: saved' toast at the top and the PC overlay showing F5 Quick Save and F6 Quick Load chips.">
+              <span class="shot-zoom"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg> Click to enlarge</span>
+            </a>
+            <figcaption>
+              <span class="shot-tag">Quick Save · v0.4.1 capture</span>
+              <span class="shot-cap">F5 Quick Save toast on the EUR dump — “Quick Save: saved” after writing <code>savestate\quick.wrs</code> (WRSSNAP1 v3, 10 chunks, CRCs and SHA-1 valid).</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot">
+            <a class="shot-link" href="media/lock-on-docs.webp" data-lightbox data-tag="Tutorial · docs capture" data-caption="RMB held: the overlay switches to gold LOCK-ON / AIM with the target ring under the player. Real maintainer capture from the earlier v0.1.2 docs set (older overlay without F5/F6 chips).">
+              <img src="media/lock-on-docs.webp" width="1280" height="720" loading="lazy" decoding="async" alt="Coney Island tutorial with RMB held: the overlay header reads LOCK-ON / AIM in gold, RMB is highlighted and a target ring sits under the player.">
+              <span class="shot-zoom"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg> Click to enlarge</span>
+            </a>
+            <figcaption>
+              <span class="shot-tag">Tutorial · docs capture</span>
+              <span class="shot-cap">RMB held: the overlay switches to gold LOCK-ON / AIM with the target ring under the player. Real maintainer capture from the earlier v0.1.2 docs set (older overlay without F5/F6 chips).</span>
+            </figcaption>
+          </figure>
+
+          <figure class="shot">
+            <a class="shot-link" href="media/lmb-attack-docs.webp" data-lightbox data-tag="Tutorial · docs capture" data-caption="LMB light attack at the tutorial marker. Real maintainer capture from the earlier v0.1.2 docs set (older overlay without F5/F6 chips).">
+              <img src="media/lmb-attack-docs.webp" width="1280" height="720" loading="lazy" decoding="async" alt="The player mid-punch on the tutorial marker ring, with the PC gameplay overlay at bottom right.">
+              <span class="shot-zoom"><svg class="icon" aria-hidden="true"><use href="#i-expand"></use></svg> Click to enlarge</span>
+            </a>
+            <figcaption>
+              <span class="shot-tag">Tutorial · docs capture</span>
+              <span class="shot-cap">LMB light attack on the tutorial marker. Real maintainer capture from the earlier v0.1.2 docs set (older overlay without F5/F6 chips).</span>
+            </figcaption>
+          </figure>
+        </div>
+
+        <p class="gallery-note">Click any shot to open it full-size · ← / → move through the set · Esc closes. Game captures remain the property of their respective rights holders and are shown for documentation only.</p>
+      </div>
+    </section>
+
+    <!-- ============================== DOWNLOAD ============================== -->
+    <section class="section section-download" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker">Take it to the boardwalk</p>
+          <h2 class="section-title" id="download-title">Download <span class="t-amber">v0.4.1</span></h2>
+          <p class="section-lede"><strong>Alpha / experimental</strong>, released 2026-12-22. Pick the zip for Windows or the tar.gz mirror for Linux (it keeps the executable bit on <code>linux/run-warriors.sh</code>), then check the archives against <code>SHA256SUMS.txt</code>. Bring your own disc.</p>
+        </header>
+
+        <div class="dl-grid">
+          <article class="dl-card dl-card-win">
+            <span class="tape tape-c" aria-hidden="true"></span>
+            <p class="dl-os"><svg class="icon" aria-hidden="true"><use href="#i-monitor"></use></svg> Windows x64 · primary download</p>
+            <h3 class="dl-name">Warriors-v0.4.1-host.zip</h3>
+            <p class="dl-size">73,070,582 bytes · 35 entries · SHA-256 c5ad096a…80b7</p>
+            <p class="dl-desc">The host + bundled compiler + <code>fsr\</code> shaders + the new <code>linux\</code> launcher and README. No <code>Warriors.dll</code>, no generated C++, no movie files and no game data — the local DLL is built on your first launch.</p>
+            <a class="btn btn-primary btn-wide" href="https://github.com/nekiklokan/warriors-recomp/releases/download/v0.4.1/Warriors-v0.4.1-host.zip" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Download host.zip</a>
+          </article>
+
+          <article class="dl-card dl-card-linux">
+            <p class="dl-os"><svg class="icon" aria-hidden="true"><use href="#i-wine"></use></svg> Linux mirror <span class="chip chip-experimental">Wine/Proton · not native</span></p>
+            <h3 class="dl-name">Warriors-v0.4.1-host.tar.gz</h3>
+            <p class="dl-size">73,071,036 bytes · same 34 files · SHA-256 bd540bf0…97a6</p>
+            <p class="dl-desc">Deterministic tar + gzip of the exact same host layout, with <code>linux/run-warriors.sh</code> mode 0755. On Linux it runs the same Windows host through Wine/Proton — an experimental launch layer, not a native Linux build.</p>
+            <a class="btn btn-amber btn-wide" href="https://github.com/nekiklokan/warriors-recomp/releases/download/v0.4.1/Warriors-v0.4.1-host.tar.gz" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Download host.tar.gz</a>
+          </article>
+        </div>
+
+        <p class="dl-more">
+          <a href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.1" target="_blank" rel="noopener noreferrer">Release page &amp; notes</a>
+          <span class="sep" aria-hidden="true">/</span>
+          <a href="https://github.com/nekiklokan/warriors-recomp/releases/download/v0.4.1/SHA256SUMS.txt" target="_blank" rel="noopener noreferrer">SHA256SUMS.txt (187 B)</a>
+          <span class="sep" aria-hidden="true">/</span>
+          <a href="https://github.com/nekiklokan/warriors-recomp/blob/main/linux/README.md" target="_blank" rel="noopener noreferrer">linux/README.md</a>
+          <span class="sep" aria-hidden="true">/</span>
+          <a href="coverage/">Coverage dashboard</a>
+        </p>
+
+        <div class="start-grid">
+          <article class="start-card">
+            <h3 class="start-title"><span class="step-num" aria-hidden="true">1</span> Windows quick start</h3>
+            <ol class="steps">
+              <li><strong>Extract the whole zip.</strong> Keep <code>compiler\</code> beside <code>Warriors.exe</code>. No installer, launcher, account or .NET runtime is needed.</li>
+              <li><strong>Put your own disc in <code>assets\</code>.</strong> A European ISO (for example <code>assets\Warriors_EUR.iso</code>) or a North American one (<code>assets\Warriors_USA.iso</code>); extracted folders containing <code>default.xbe</code> work too. If both are present, EUR is the default — start <code>Warriors.exe --region usa</code> for USA. A USA-only <code>assets\</code> is detected automatically.</li>
+              <li><strong>Run <code>Warriors.exe</code>.</strong> First launch reads <code>default.xbe</code>, builds <code>Warriors.dll</code> locally (usually under a minute on the test machine; allow a few minutes on a slower CPU), then waits at <em>The game is ready</em> — press Enter or click Start. Keep about 1 GB free.</li>
+            </ol>
+            <p class="start-foot">In game: mouse look auto-captures in 3D gameplay · Esc frees the cursor and opens the pause menu · Enter confirms menus and the title prompt · F4 toggles the overlay · F5 quick-saves to <code>savestate\quick.wrs</code> (EUR) or <code>savestate\quick_usa.wrs</code> (USA) · F6 quick-loads. Verified play stops at the Coney Island tutorial.</p>
+          </article>
+
+          <article class="start-card start-card-linux">
+            <h3 class="start-title"><span class="step-num step-num-teal" aria-hidden="true">2</span> Linux quick start <span class="chip chip-experimental">Experimental · not native</span></h3>
+            <p class="start-warn"><strong>Read <a href="https://github.com/nekiklokan/warriors-recomp/blob/main/linux/README.md" target="_blank" rel="noopener noreferrer">linux/README.md</a> first.</strong> The wrapper runs the same Windows <code>Warriors.exe</code> through umu-launcher, Steam Proton or plain Wine. Steam Deck / Steam desktop users add <code>Warriors.exe</code> as a non-Steam game, force Proton 11 / Experimental / GE-Proton, then install native <code>d3dcompiler_47</code> once with Protontricks.</p>
+            <ol class="steps">
+              <li><strong>Prepare the prefix once.</strong> From the extracted folder: <code>bash linux/run-warriors.sh --doctor</code> (read-only report), then <code>bash linux/run-warriors.sh --setup-only</code>.</li>
+              <li><strong>Install native <code>d3dcompiler_47</code> once.</strong> The wrapper uses <code>winetricks -q d3dcompiler_47</code> (needs network) or <code>--d3dcompiler47 PATH</code>. Wine's builtin compiler rejects the game's generated shaders with E5000, so this step is required. With only <code>umu-run</code> and no discoverable Proton, <code>--setup-only</code> exits 1 with manual steps — pass <code>--proton PATH</code>.</li>
+              <li><strong>Launch.</strong> <code>bash linux/run-warriors.sh [--region eur|usa]</code>. Plain Wine also needs user-supplied drop-ins (not bundled): vkd3d-proton 3.2 <code>d3d12.dll</code> + <code>d3d12core.dll</code> in <code>linux/vkd3d-proton/x64/</code> and DXVK 3.2.1 <code>dxgi.dll</code> in <code>linux/dxvk/x64/</code>; Proton and umu bundle them.</li>
+            </ol>
+            <p class="start-foot">Verified in clean Ubuntu 24.04 containers (Wine 11, DXVK 3.2.1, vkd3d-proton 3.2, native d3dcompiler_47, Mesa lavapipe software Vulkan): EUR/USA builds, HD movies, F5/F6, FSR looks, DDS dumps and PNG replacement packs. Real GPUs, Proton/umu themselves, Steam Deck, audio by ear and gamepad are untested. Wine's WIC PNG encoder is unsupported — PNG dumps leave zero-byte placeholders, so use <code>texture_dump_format = 1</code> for DDS dumps; PNG replacements work.</p>
+          </article>
+        </div>
+
+        <div class="boundary-strip">
+          <strong>No game data</strong>
+          <span>Nothing here contains game code or game data: no ISO, XBE, WAD, BIK, audio bank, generated C++, <code>Warriors.dll</code> or drop-in DLLs. Bring your own legally obtained disc; the host-only archive on the GitHub release page is the official download.</span>
+        </div>
+
+        <div class="block-head" id="checksums-heading">
+          <h3>Checksums</h3>
+          <span>Click Copy · verify archives with sha256sum -c SHA256SUMS.txt</span>
+        </div>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Checksums table (scrolls sideways on small screens)">
+          <table class="ledger ledger-checksums" aria-label="Release and disc checksums">
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Hash</th>
+                <th scope="col">Value</th>
+              </tr>
+            </thead>
+            <tbody id="checksum-rows">
+              <!-- fallback:checksum-rows:start -->
+<tr><td class="cell-item"><span class="ck-item">Warriors-v0.4.1-host.zip</span><span class="ck-meta">73,070,582 bytes · 35 entries · Windows x64 host + compiler + fsr/ + linux/ launcher · no DLL, no game data</span></td><td class="cell-algo"><span class="algo">SHA-256</span></td><td class="cell-hash"><span class="hash">c5ad096a04aa8e06ec41a190233ee3dc37df4b03c91c8e8ada73e46b612980b7</span><button type="button" class="copy-btn" data-copy="c5ad096a04aa8e06ec41a190233ee3dc37df4b03c91c8e8ada73e46b612980b7" aria-label="Copy SHA-256 for Warriors-v0.4.1-host.zip"><span class="copy-text">Copy</span></button></td></tr><tr><td class="cell-item"><span class="ck-item">Warriors-v0.4.1-host.tar.gz</span><span class="ck-meta">73,071,036 bytes · same 34 files · linux/run-warriors.sh mode 0755</span></td><td class="cell-algo"><span class="algo">SHA-256</span></td><td class="cell-hash"><span class="hash">bd540bf040d8e4492170cb2ca0446f142ca6cc64a6f1c7eec4cd259e560c97a6</span><button type="button" class="copy-btn" data-copy="bd540bf040d8e4492170cb2ca0446f142ca6cc64a6f1c7eec4cd259e560c97a6" aria-label="Copy SHA-256 for Warriors-v0.4.1-host.tar.gz"><span class="copy-text">Copy</span></button></td></tr><tr><td class="cell-item"><span class="ck-item">SHA256SUMS.txt (release asset)</span><span class="ck-meta">Verify downloads with: sha256sum -c SHA256SUMS.txt</span></td><td class="cell-algo"><span class="algo">FILE</span></td><td class="cell-hash"><span class="hash-note">187 bytes, CRLF — lists the tar.gz line first, the zip line second; both match the hashes above</span></td></tr><tr><td class="cell-item"><span class="ck-item">Warriors.exe (inside the archive)</span><span class="ck-meta">6,704,640 bytes · fresh v0.4.1 build of the unchanged v0.4.0 host code</span></td><td class="cell-algo"><span class="algo">SHA-256</span></td><td class="cell-hash"><span class="hash">a61c621cf938fad7a7ac7c7ab7e0528cb90a6d97990c0a8550f1a1e7fe5e4249</span><button type="button" class="copy-btn" data-copy="a61c621cf938fad7a7ac7c7ab7e0528cb90a6d97990c0a8550f1a1e7fe5e4249" aria-label="Copy SHA-256 for Warriors.exe (inside the archive)"><span class="copy-text">Copy</span></button></td></tr><tr><td class="cell-item"><span class="ck-item">default.xbe — European (PAL) dump, not shipped</span><span class="ck-meta">Check your own disc · EUR profile · 50 Hz · Title ID 5454009B</span></td><td class="cell-algo"><span class="algo">SHA-1</span></td><td class="cell-hash"><span class="hash">1126266F440762D00303760C23990C3278025797</span><button type="button" class="copy-btn" data-copy="1126266F440762D00303760C23990C3278025797" aria-label="Copy SHA-1 for default.xbe — European (PAL) dump, not shipped"><span class="copy-text">Copy</span></button></td></tr><tr><td class="cell-item"><span class="ck-item">default.xbe — USA (NTSC) dump, not shipped</span><span class="ck-meta">Check your own disc · USA profile · 60 Hz · Title ID 5454009B</span></td><td class="cell-algo"><span class="algo">SHA-1</span></td><td class="cell-hash"><span class="hash">fe246a74501cd10d2ce89ca5dbda5080d2b2edcc</span><button type="button" class="copy-btn" data-copy="fe246a74501cd10d2ce89ca5dbda5080d2b2edcc" aria-label="Copy SHA-1 for default.xbe — USA (NTSC) dump, not shipped"><span class="copy-text">Copy</span></button></td></tr>
+<!-- fallback:checksum-rows:end -->
+            </tbody>
+          </table>
+        </div>
+
+        <div class="block-head" id="releases-heading">
+          <h3>Release ledger</h3>
+          <span>v0.1.1 → v0.4.1 · eight alpha releases in five days</span>
+        </div>
+        <ol id="releases" class="release-list">
+          <!-- fallback:releases:start -->
+<li class="release-item is-latest"><div class="release-head"><span class="release-ver">v0.4.1</span><span class="release-flag">LATEST</span><time class="release-date" datetime="2026-12-22">2026-12-22</time></div><p class="release-note">Experimental Linux Wine/Proton launch layer (not native) on the unchanged v0.4.0 Windows host.</p><a class="release-link" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.1" target="_blank" rel="noopener noreferrer">Release notes<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li><li class="release-item"><div class="release-head"><span class="release-ver">v0.4.0</span><time class="release-date" datetime="2026-12-21">2026-12-21</time></div><p class="release-note">One Warriors.exe for EUR + USA, USA 720p _hd movies, EUR HD redirect, Phase 2 texture pipeline and the 70.1% coverage baseline.</p><a class="release-link" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.0" target="_blank" rel="noopener noreferrer">Release notes<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li><li class="release-item"><div class="release-head"><span class="release-ver">v0.3.0</span><time class="release-date" datetime="2026-12-20">2026-12-20</time></div><p class="release-note">Graphics present chain: FSR 1.0 EASU + RCAS with sharpness, present_look modes and per-axis box downscaling.</p><a class="release-link" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.3.0" target="_blank" rel="noopener noreferrer">Release notes<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li><li class="release-item"><div class="release-head"><span class="release-ver">v0.2.0</span><time class="release-date" datetime="2026-12-19">2026-12-19</time></div><p class="release-note">F5 / F6 in-process Quick Save / Quick Load (WRSSNAP1 v3), verified in the Coney Island tutorial.</p><a class="release-link" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.2.0" target="_blank" rel="noopener noreferrer">Release notes<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li><li class="release-item"><div class="release-head"><span class="release-ver">v0.1.4</span><time class="release-date" datetime="2026-12-19">2026-12-19</time></div><p class="release-note">Esc opens the pause menu in 3D gameplay; Enter is reserved for menus and the title prompt.</p><a class="release-link" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.4" target="_blank" rel="noopener noreferrer">Release notes<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li><li class="release-item"><div class="release-head"><span class="release-ver">v0.1.3</span><time class="release-date" datetime="2026-12-18">2026-12-18</time></div><p class="release-note">Flash-prompt wording fix, context E for pickups / steal / Flash buys and automatic focus capture.</p><a class="release-link" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.3" target="_blank" rel="noopener noreferrer">Release notes<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li><li class="release-item"><div class="release-head"><span class="release-ver">v0.1.2</span><time class="release-date" datetime="2026-12-18">2026-12-18</time></div><p class="release-note">Rewritten PC prompts and HUD localization, Enter/Backspace menu mapping, overlay auto-hide and XBE_PC_TRACE.</p><a class="release-link" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.2" target="_blank" rel="noopener noreferrer">Release notes<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li><li class="release-item"><div class="release-head"><span class="release-ver">v0.1.1</span><time class="release-date" datetime="2026-12-18">2026-12-18</time></div><p class="release-note">First PC keyboard/mouse alpha on the EUR dump: F1 capture, menu mapping, ImGui overlay and settings.</p><a class="release-link" href="https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.1" target="_blank" rel="noopener noreferrer">Release notes<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></li>
+<!-- fallback:releases:end -->
+        </ol>
+      </div>
+    </section>
+
+    <!-- ============================== LINKS ============================== -->
+    <section class="section section-links" id="links" aria-labelledby="links-title">
+      <div class="wrap">
+        <header class="section-head">
+          <p class="kicker">Off the boardwalk</p>
+          <h2 class="section-title" id="links-title">Links &amp; <span class="t-teal">receipts</span></h2>
+          <p class="section-lede">Source, release notes, the full build and verification record, the module-level coverage dashboard, and the upstream projects this recompilation stands on.</p>
+        </header>
+
+        <div class="links-grid">
+          <article class="link-card">
+            <h3 class="link-group">Project</h3>
+            <ul class="link-list">
+              <li><a href="https://github.com/nekiklokan/warriors-recomp" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-repo"></use></svg><span class="l-text"><b>GitHub repository</b><small>source, issues, commit history</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/releases" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-ticket"></use></svg><span class="l-text"><b>Releases</b><small>v0.4.1 and earlier alpha builds</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/ROADMAP.md" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-alert-note"></use></svg><span class="l-text"><b>Roadmap</b><small>status, goals and open milestones</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-alert-note"></use></svg><span class="l-text"><b>Changelog</b><small>every release, v0.1.1 → v0.4.1</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+            </ul>
+          </article>
+
+          <article class="link-card">
+            <h3 class="link-group">Docs &amp; data</h3>
+            <ul class="link-list">
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/docs/BUILDING.md" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-alert-note"></use></svg><span class="l-text"><b>Build &amp; verification notes</b><small>clean builds, harnesses, live evidence, limits</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/docs/PROVENANCE.md" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-alert-note"></use></svg><span class="l-text"><b>Provenance</b><small>what is local, what is upstream, line by line</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/linux/README.md" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-wine"></use></svg><span class="l-text"><b>Linux launcher README</b><small>Wine/Proton steps, Steam Deck, tested vs untested</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/.recomp.json" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-repo"></use></svg><span class="l-text"><b>.recomp.json</b><small>project metadata for recomp.fyi</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+            </ul>
+          </article>
+
+          <article class="link-card">
+            <h3 class="link-group">Progress</h3>
+            <ul class="link-list">
+              <li><a href="coverage/"><svg class="icon" aria-hidden="true"><use href="#i-ticket"></use></svg><span class="l-text"><b>Coverage dashboard</b><small>module treemap, status grid, milestones</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-arrow"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/docs/coverage-manifest.json" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-alert-note"></use></svg><span class="l-text"><b>Coverage manifest</b><small>LLVM line-coverage baseline at 5232b2c</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/docs/recompilation-manifest.json" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-disc"></use></svg><span class="l-text"><b>Recompilation manifest</b><small>verified codegen counts, 27,262 functions</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/nekiklokan/warriors-recomp/blob/main/docs/dashboard/README.md" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-alert-note"></use></svg><span class="l-text"><b>Dashboard methodology</b><small>generator schema and validation rules</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+            </ul>
+          </article>
+
+          <article class="link-card">
+            <h3 class="link-group">Upstream &amp; credits</h3>
+            <ul class="link-list">
+              <li><a href="https://github.com/Matt-code-d/TheWarriorsRecomp" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-repo"></use></svg><span class="l-text"><b>Matt-code-d / TheWarriorsRecomp</b><small>upstream base — v0.1.5-alpha EUR, ab1d106</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/TGP482/XboxXBERecomp" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-repo"></use></svg><span class="l-text"><b>TGP482 / XboxXBERecomp</b><small>Xbox static recompilation SDK lineage</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://github.com/GPUOpen-Effects/FidelityFX-FSR" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg><span class="l-text"><b>AMD FidelityFX FSR</b><small>FSR 1.0 EASU + RCAS shader reference</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+              <li><a href="https://recomp.fyi" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg><span class="l-text"><b>recomp.fyi</b><small>project metadata schema (v1)</small></span><svg class="icon l-out" aria-hidden="true"><use href="#i-external"></use></svg></a></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================== FOOTER ============================== -->
+  <footer class="site-footer">
+    <div class="tile-band" aria-hidden="true"></div>
+    <svg class="railing-art" viewBox="0 0 1200 44" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <defs>
+        <pattern id="railpost" width="60" height="44" patternUnits="userSpaceOnUse">
+          <path d="M20 8 L23.5 1 L27 8 Z" fill="currentColor"/>
+          <rect x="20.5" y="8" width="6" height="36" fill="currentColor"/>
+        </pattern>
+      </defs>
+      <rect x="0" y="7" width="1200" height="3" fill="currentColor"/>
+      <rect x="0" y="21" width="1200" height="2.5" fill="currentColor"/>
+      <rect x="0" y="39" width="1200" height="5" fill="currentColor" opacity=".8"/>
+      <rect x="0" y="0" width="1200" height="44" fill="url(#railpost)"/>
+    </svg>
+    <div class="footer-planks">
+      <svg class="jump-art" viewBox="0 0 220 360" aria-hidden="true" focusable="false">
+        <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M70 52 Q110 4 150 52 Z"/>
+          <path d="M76 52 L98 72 M144 52 L122 72 M110 36 V52"/>
+          <rect x="92" y="52" width="36" height="20" rx="2"/>
+          <path d="M84 352 L98 72 M136 352 L122 72 M96 352 L104 72 M124 352 L116 72"/>
+          <path d="M96 110 H124 M94 150 H126 M92 190 H128 M90 230 H130 M88 270 H132 M86 310 H134" stroke-width="2"/>
+          <path d="M96 110 L126 150 M124 110 L94 150 M94 150 L128 190 M126 150 L92 190 M92 190 L130 230 M128 190 L90 230 M90 230 L132 270 M130 230 L88 270 M88 270 L134 310 M132 270 L86 310" stroke-width="1.5"/>
+          <path d="M62 352 H158"/>
+        </g>
+      </svg>
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <a class="brand brand-footer" href="#home" aria-label="The Warriors Recomp — back to top">
+            <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-wheel"></use></svg></span>
+            <span class="brand-text">THE WARRIORS <em>RECOMP</em></span>
+          </a>
+          <p class="footer-tag">A fan-made static recompilation of <em>The Warriors</em> (original Xbox) — Coney Island after dark, one exe for EUR + USA. Bring your own disc.</p>
+        </div>
+        <div class="footer-cols">
+          <div>
+            <h4>Unofficial fan project</h4>
+            <p>Not affiliated with Rockstar Games or Take-Two Interactive. <em>The Warriors</em> and its screenshots remain the property of their respective rights holders; captures are shown for documentation only.</p>
+          </div>
+          <div>
+            <h4>No tracking, no CDNs</h4>
+            <p>No cookies, analytics, trackers, CDNs or external fonts. Every asset loads from this site and the type is set in system font stacks.</p>
+          </div>
+          <div>
+            <h4>Source &amp; data</h4>
+            <p>Source is MIT licensed — see the <a href="https://github.com/nekiklokan/warriors-recomp/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">LICENSE</a>. No game data, ISOs, XBEs, generated C++ or <code>Warriors.dll</code> ship here. Site files live in <code>docs/site/</code>; tracker data in <code>data/tracker.json</code>.</p>
+          </div>
+        </div>
+      </div>
+      <div class="wrap footer-bottom">
+        <span>The Warriors Recomp · unofficial fan recompilation · v0.4.1 alpha</span>
+        <span>Coney Island after dark · <a href="#top">Back to top ↑</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="lightbox" class="lightbox" aria-labelledby="lightbox-caption">
+    <div class="lb-inner">
+      <button type="button" class="lb-btn lb-close" aria-label="Close image viewer"><svg aria-hidden="true"><use href="#i-close"></use></svg></button>
+      <button type="button" class="lb-btn lb-prev" aria-label="Previous screenshot"><svg aria-hidden="true"><use href="#i-prev"></use></svg></button>
+      <div class="lb-frame"><img id="lightbox-img" src="media/title-wheel.webp" alt="" width="1280" height="720"></div>
+      <div class="lb-caption">
+        <span id="lightbox-tag"></span>
+        <p id="lightbox-caption"></p>
+      </div>
+      <p id="lightbox-count" class="lb-count" aria-hidden="true"></p>
+      <button type="button" class="lb-btn lb-next" aria-label="Next screenshot"><svg aria-hidden="true"><use href="#i-next"></use></svg></button>
+    </div>
+  </dialog>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

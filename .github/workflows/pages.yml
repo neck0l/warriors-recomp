@@ -38,6 +38,21 @@ jobs:
       - name: Validate coverage data and overall progress SVG
         run: python scripts/generate_coverage_dashboard.py --validate docs/dashboard/data/coverage.json --svg docs/dashboard/data/overall-progress.svg --against-repo
 
+      - name: Stage Pages artifact (site root + coverage dashboard at /coverage/)
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          mkdir -p _site/coverage
+          cp -R docs/site/. _site/
+          cp -R docs/dashboard/. _site/coverage/
+          test -f _site/index.html
+          test -f _site/data/tracker.json
+          test -f _site/coverage/index.html
+          test -f _site/coverage/data/coverage.json
+          node --check _site/app.js
+          node --check _site/tools/sync_fallback.mjs
+          echo "Staged _site: $(find _site -type f | wc -l) files, $(du -sh _site | cut -f1)"
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
@@ -46,7 +61,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: docs/dashboard
+          path: _site
 
   deploy:
     needs: build

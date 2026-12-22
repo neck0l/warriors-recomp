@@ -1,0 +1,604 @@
+{
+  "schema_version": 1,
+  "meta": {
+    "project": "The Warriors Recomp",
+    "game": "The Warriors — Original Xbox (EUR + USA)",
+    "title_id": "5454009B",
+    "version": "v0.4.1",
+    "stage": "alpha · experimental Linux layer",
+    "snapshot": "2026-12-22",
+    "data_file": "docs/site/data/tracker.json",
+    "source_note": "Single source of truth for every tracker number and label on this site. Checked items are proven by builds, harnesses and focused live runs; untested items are not failures — they simply have not been played or measured yet."
+  },
+  "hero_facts": [
+    {
+      "value": "27,262",
+      "label": "functions mapped",
+      "sub": "128 partitions · 190,720 owner entries"
+    },
+    {
+      "value": "70.1%",
+      "label": "LLVM coverage baseline",
+      "sub": "20,887 / 29,796 lines · 11 of 15 groups · 5232b2c"
+    },
+    {
+      "value": "1 exe",
+      "label": "runs EUR + USA dumps",
+      "sub": "auto-detect · --region eur|usa · per-region saves"
+    },
+    {
+      "value": "v0.4.1",
+      "label": "alpha · 2026-12-22",
+      "sub": "Windows x64 + experimental Linux Wine/Proton layer"
+    }
+  ],
+  "overall": {
+    "percent": 76,
+    "label": "Weighted workstream tracker",
+    "summary": "7 of 10 workstreams verified · 3 untested",
+    "note": "Weighted from the ten workstreams below. A verified workstream counts its full weight; an untested one counts 0% until a verification run actually covers it. No partial credit is guessed. This tracker percentage is separate from the 70.1% LLVM line-coverage baseline."
+  },
+  "stats": [
+    {
+      "id": "target",
+      "label": "Target dumps",
+      "value": "EUR + USA",
+      "detail": "Original Xbox · Title ID 5454009B · one executable reads either retail dump. Bring your own legally obtained disc.",
+      "state": "verified",
+      "state_label": "VERIFIED"
+    },
+    {
+      "id": "recomp",
+      "label": "Static recompilation",
+      "value": "27,262",
+      "detail": "mapped functions · 128 partitions · 175,643 resume points / 190,720 owner entries · 621 traps, none in .text",
+      "state": "generated",
+      "state_label": "GENERATED"
+    },
+    {
+      "id": "coverage",
+      "label": "Coverage baseline",
+      "value": "70.1%",
+      "detail": "20,887 / 29,796 lines · 11 of 15 groups measured · baseline at 5232b2c (v0.3.0 code) predates v0.4.0 / v0.4.1 lines — not re-measured.",
+      "state": "baseline",
+      "state_label": "BASELINE"
+    },
+    {
+      "id": "release",
+      "label": "Latest release",
+      "value": "v0.4.1",
+      "detail": "2026-12-22 · alpha / experimental · adds the Linux Wine/Proton launch layer (not native) on the unchanged v0.4.0 Windows host.",
+      "state": "released",
+      "state_label": "RELEASED"
+    },
+    {
+      "id": "savestate",
+      "label": "Quick Save / Load",
+      "value": "WRSSNAP1 v3",
+      "detail": "10 chunks · header, payload and chunk CRCs + SHA-1 valid · EUR quick.wrs / USA quick_usa.wrs · cross-region loads rejected · tutorial-verified.",
+      "state": "verified",
+      "state_label": "VERIFIED"
+    },
+    {
+      "id": "linux",
+      "label": "Linux (Wine/Proton)",
+      "value": "Experimental",
+      "detail": "Launch layer only, not native · container-verified on Wine 11 + software Vulkan · real GPUs, Proton, umu, Steam Deck, audio by ear and gamepad untested.",
+      "state": "experimental",
+      "state_label": "EXPERIMENTAL"
+    }
+  ],
+  "tracks": [
+    {
+      "id": "disc-recomp",
+      "label": "Disc analysis & static recompilation (EUR + USA)",
+      "weight": 12,
+      "value": 100,
+      "state": "verified",
+      "state_label": "VERIFIED",
+      "note": "EUR XBE SHA-1 1126266F…5797 and USA fe246a74…edcc share Title ID 5454009B, entry 00347897, kernel thunk 0040FB20, XDK 5849 and all 19 sections byte-identical (raw digest 84b36964…). One config and codegen serve both: 27,262 functions, 128 partitions, 175,643 resume points, 190,720 owner entries, 621 traps (none in .text); 135/135 generated files identical for EUR and USA."
+    },
+    {
+      "id": "windows-host",
+      "label": "Windows host: boot, title, menus, tutorial + PC layer",
+      "weight": 12,
+      "value": 100,
+      "state": "verified",
+      "state_label": "VERIFIED",
+      "note": "Focused live runs on EUR (50 Hz PAL) and USA (60 Hz NTSC): boot, title, menus and the Coney Island tutorial with keyboard/mouse, rewritten English PC prompts, F4 ImGui overlay and clean exits. Full-game validation is a separate untested workstream."
+    },
+    {
+      "id": "savestate",
+      "label": "Quick Save / Load — F5 / F6 in-process savestates",
+      "weight": 12,
+      "value": 100,
+      "state": "verified",
+      "state_label": "VERIFIED",
+      "note": "WRSSNAP1 v3, 10 chunks, header/payload/chunk CRCs and SHA-1 valid. Same-session restore and relaunch → title → F6 on both dumps (savestate\\quick.wrs EUR, savestate\\quick_usa.wrs USA); cross-region loads rejected by XBE identity. Tutorial-verified only; title-screen F5 hits a pre-existing audio bug."
+    },
+    {
+      "id": "present-chain",
+      "label": "Graphics present chain: FSR 1.0, looks, box scaling",
+      "weight": 10,
+      "value": 100,
+      "state": "verified",
+      "state_label": "VERIFIED",
+      "note": "FSR 1.0 EASU + RCAS with sharpness, present_look auto / off / vivid / filmic, per-axis box downscaling for supersampled and mixed-aspect frames, centered 16:10 and 4:3 viewports with letterboxing. Verified in focused live title/tutorial runs; no performance measurement."
+    },
+    {
+      "id": "usa-hd",
+      "label": "USA dump support + 720p _hd movies + EUR HD redirect",
+      "weight": 12,
+      "value": 100,
+      "state": "verified",
+      "state_label": "VERIFIED",
+      "note": "One exe auto-detects either dump or takes --region eur|usa. USA plays its own 1280×720 _hd movies on 3:2-or-wider output (4:3 stays 640×480). EUR can redirect bik_pal opens to the user's own USA dump or HD folder with a wide / 4:3 quad refit and fallback; 6/6 live cases. trailer_hd native playback, folder source and snapshot-while-redirected are untested."
+    },
+    {
+      "id": "texture-pipeline",
+      "label": "Texture-pack pipeline hardening",
+      "weight": 9,
+      "value": 100,
+      "state": "verified",
+      "state_label": "VERIFIED",
+      "note": "sRGB-linearised, alpha-premultiplied exact-area mips; strict DDS validation with BC5_UNORM; duplicate / mip / reject diagnostics; dump manifest with histogram and P8 probe; 1,024 MB default pack budget with LRU eviction. Limits: BC mips manual, synchronous upload, cube / linear / 3D / depth excluded, P8 capture unwired."
+    },
+    {
+      "id": "linux-launcher",
+      "label": "Linux Wine/Proton launch layer (experimental, not native)",
+      "weight": 9,
+      "value": 100,
+      "state": "verified",
+      "state_label": "VERIFIED",
+      "note": "linux/run-warriors.sh and linux/README.md run the same Windows host under umu-launcher, Steam Proton or plain Wine + vkd3d-proton + DXVK dxgi + native d3dcompiler_47. Mock 245/0 and clean Ubuntu 24.04 / Wine 11 / lavapipe container runs (EUR, USA, HD, F5/F6, FSR, DDS + PNG packs). Real GPUs, Proton/umu, Steam Deck, audio by ear and gamepad are untested; no native Linux port."
+    },
+    {
+      "id": "full-game",
+      "label": "Full-game playthrough: missions, minigames, cutscenes, long sessions",
+      "weight": 12,
+      "value": 0,
+      "state": "untested",
+      "state_label": "UNTESTED",
+      "note": "Not yet tested. Everything verified so far ran title → menus → Coney Island tutorial plus focused present, movie and texture checks; no mission, minigame, later cutscene or multi-hour session has been walked."
+    },
+    {
+      "id": "audio-gamepad",
+      "label": "Audio by ear & gamepad / system link",
+      "weight": 6,
+      "value": 0,
+      "state": "untested",
+      "state_label": "UNTESTED",
+      "note": "Not yet tested. Audio is covered by mixing logs and the 1,020/0 harness only — nobody has listened across the game yet. Input verified here is keyboard/mouse; gamepad and system link are unverified."
+    },
+    {
+      "id": "hardware-perf",
+      "label": "Wider hardware, resolutions, performance & soak",
+      "weight": 6,
+      "value": 0,
+      "state": "untested",
+      "state_label": "UNTESTED",
+      "note": "Not yet tested live: 4K, 21:9 and 5:4 displays, real Linux GPU drivers (RADV / NVK / Intel), Steam Deck / gamescope, and performance or long-soak measurement (XBE_PERF)."
+    }
+  ],
+  "recomp_note": "Recompilation build statistics from the EUR target (Title ID 5454009B, entry 00347897, kernel thunk 0040FB20). The USA retail XBE shares every section, so the same code image serves both dumps. These are codegen counts, not a coverage percentage.",
+  "recomp_snapshot": [
+    { "label": "Mapped functions", "value": "27,262" },
+    { "label": "X86 instructions", "value": "1,160,290" },
+    { "label": "Generated code bytes", "value": "3,812,283" },
+    { "label": "Code bytes available", "value": "6,027,720" },
+    { "label": "Partitions", "value": "128" },
+    { "label": "Resume points", "value": "175,643" },
+    { "label": "Owner entries", "value": "190,720" },
+    { "label": "SEH functions", "value": "191" },
+    { "label": "EH continuations", "value": "3" },
+    { "label": "Jump tables", "value": "428" },
+    { "label": "Traps (0 in .text)", "value": "621" },
+    { "label": "Cached DLL size", "value": "42,852,352 B" }
+  ],
+  "milestones": [
+    {
+      "id": "disc_analysis",
+      "label": "Disc analysis & XBE equivalence — EUR and USA are the same program",
+      "state": "verified",
+      "note": "EUR default.xbe SHA-1 1126266F440762D00303760C23990C3278025797 · USA fe246a74501cd10d2ce89ca5dbda5080d2b2edcc · Title ID 5454009B · entry 00347897 · kernel thunk 0040FB20 · XDK 5849 · all 19 sections byte-identical (raw digest 84b36964928866c489f152d1351a050557ac3066) · 382 of 383 other disc files identical."
+    },
+    {
+      "id": "clean_build",
+      "label": "Clean Release build from a fresh archive",
+      "state": "verified",
+      "note": "504 / 504 build edges · 0 errors · 79 baseline warning lines (Dear ImGui 72, SDL3 5, dispatch.cpp 2) · 0 warnings in changed files · v0.4.1 Windows host code identical to v0.4.0 · 156 compared source/config files byte-identical · Warriors.exe 6,704,640 B SHA-256 a61c621c…4249."
+    },
+    {
+      "id": "codegen",
+      "label": "Static recompilation — one codegen and code image for both regions",
+      "state": "verified",
+      "note": "27,262 mapped functions · 1,160,290 instructions · 3,812,283 code bytes of 6,027,720 · 428 jump tables · 128 partitions · 191 SEH functions · 3 EH continuations · 621 traps none in .text · 175,643 resume points / 190,720 owner entries · 135/135 generated files identical for EUR and USA."
+    },
+    {
+      "id": "single_exe",
+      "label": "One Warriors.exe — EUR + USA detection, region switching, isolation",
+      "state": "verified",
+      "note": "Auto-detect, EUR default when both ISOs sit in assets\\, --region eur|usa (bare or empty value rejected) · 5-session region switching restored cached DLLs with no compiler run · separate settings, HDD, logs, quick slot and work folder per region · cross-region snapshot loads rejected with an XBE identity mismatch before live state is touched."
+    },
+    {
+      "id": "windows_host",
+      "label": "Windows host — boot, title, menus, Coney Island tutorial and PC layer",
+      "state": "verified",
+      "note": "Focused live runs on EUR (50 Hz) and USA (60 Hz): keyboard/mouse with auto-capture, rewritten English PC prompts, F4 overlay, clean exits. Independent smoke on the exact v0.4.1 archive: 24/24 checks on EUR and 24/24 on USA. Full game untested."
+    },
+    {
+      "id": "savestate",
+      "label": "F5 / F6 in-process Quick Save / Quick Load",
+      "state": "verified",
+      "note": "WRSSNAP1 v3, 10 chunks, header/payload/chunk CRCs and payload SHA-1 valid · same-session restore and relaunch → title → F6 on EUR (quick.wrs) and USA (quick_usa.wrs) · F6 at the title loads straight into the saved tutorial · tutorial state only."
+    },
+    {
+      "id": "present",
+      "label": "FSR 1.0 EASU + RCAS, present_look modes, box scaling, 16:10 / 4:3",
+      "state": "verified",
+      "note": "Sharpness 0/20/100 edge-energy ordering, look off / vivid / filmic, render_percent 150 → box taps 2×2, 16:10 window viewport at 0,60, 4:3 viewport fill with F6 re-log, F4 overlay never graded. Focused live title/tutorial runs only; no performance measurement."
+    },
+    {
+      "id": "usa_hd",
+      "label": "USA 720p _hd movies on 3:2-or-wider output, 4:3 SD path",
+      "state": "verified",
+      "note": "CreateDevice 1280×720 at 60 Hz · native opens logo_hd.bik, plogo_hd.bik, l1_in_hd.bik, l99_in_hd.bik · 15 USA movies are 1280×720; trailer_hd.bik is 640×480 · 4:3 800×600 stayed 640×480 with base .bik movies and zero HD opens."
+    },
+    {
+      "id": "eur_hd",
+      "label": "EUR HD movie redirect + host quad refit (6/6 live cases)",
+      "state": "verified",
+      "note": "Auto from local USA ISO, explicit USA ISO, explicit missing source (no auto fallback), movie_hd = false, 4:3 letterbox (0,60)-(640,420), explicit EUR ISO rejected · wide 2560×1440 full-frame 16:9 with no crop or bars · read-only redirect, source path redacted in logs."
+    },
+    {
+      "id": "texture",
+      "label": "Texture-pack pipeline — sRGB mips, strict DDS + BC5, budget, manifest",
+      "state": "verified",
+      "note": "TEXTUREPACK 3,118/0 · TEXTUREDUMPER 155/0 · live pack loads of PNG/BC1/BC3/BC5/BC7 replacements, duplicate first-wins, legacy cube/volume/truncated rejection, 1 MB budget eviction + reload, F5/F6 with a pack active · 220/220 DDS dumps valid in the v0.4.1 container pass."
+    },
+    {
+      "id": "linux_layer",
+      "label": "Linux Wine/Proton launch layer (experimental, not native)",
+      "state": "verified",
+      "note": "linux/run-warriors.sh + linux/README.md · mock suite 245/0 · ShellCheck 0.9.0 clean · independent container verification GO on the exact zip and tar.gz: 9 sessions, all Exit (0), covering EUR + USA first-run builds, HD movies, F5/F6, FSR looks, DDS dump and PNG replacement pack. Real GPUs, Proton, umu and Steam Deck untested."
+    },
+    {
+      "id": "coverage_baseline",
+      "label": "LLVM line-coverage baseline measured at 5232b2c",
+      "state": "verified",
+      "note": "20,887 / 29,796 executable lines (70.1%) across 11 of 15 tracked groups, all partial · 3 non-runtime groups not applicable, sdk-harness untracked · single default-settings tutorial smoke plus targeted harnesses · predates v0.4.0 and v0.4.1 code lines, not re-measured."
+    },
+    {
+      "id": "full_missions",
+      "label": "Full missions, minigames, side content and endings",
+      "state": "untested",
+      "note": "Untested — no route past the Coney Island tutorial has been walked."
+    },
+    {
+      "id": "cutscenes_soak",
+      "label": "Cutscenes, long sessions and multi-hour stability",
+      "state": "untested",
+      "note": "Untested — focused runs lasted minutes; no soak has been run."
+    },
+    {
+      "id": "audio_ear",
+      "label": "Audio by ear — music, voice, radio, cutscenes",
+      "state": "untested",
+      "note": "Untested — audio is checked in logs and the 1,020/0 harness only; Linux containers used a PulseAudio null sink."
+    },
+    {
+      "id": "gamepad_link",
+      "label": "Gamepad input and system link",
+      "state": "untested",
+      "note": "Untested — the verified PC layer is keyboard/mouse; gamepad and system link are unverified."
+    },
+    {
+      "id": "wide_hardware",
+      "label": "4K, 21:9, 5:4 live and wider hardware",
+      "state": "untested",
+      "note": "Untested — aspect math is unit/static-tested for other ratios; live runs covered 16:9, 16:10 and 4:3 only."
+    },
+    {
+      "id": "linux_hardware",
+      "label": "Real Linux GPU drivers, Proton, umu and Steam Deck",
+      "state": "untested",
+      "note": "Untested — containers used Mesa lavapipe software Vulkan and plain Wine 11; Proton/umu launch paths were dry-run or mock only. Native Linux (Stage 2) is not started."
+    },
+    {
+      "id": "snapshot_redirect",
+      "label": "F5 / F6 with an active redirected HD movie handle",
+      "state": "untested",
+      "note": "Untested live — snapshot format 3 round-trip and source re-resolution are covered by MOVIE_HD_TEST 245/0 only."
+    },
+    {
+      "id": "trailer_folder",
+      "label": "Native trailer_hd.bik playback and folder-backed movie_hd_source",
+      "state": "untested",
+      "note": "Untested live — the 640×480 trailer_hd.bik is rejected by HD header validation; folder discovery is unit-tested. Extracted default.xbe precedence is code review only."
+    },
+    {
+      "id": "perf",
+      "label": "Performance and XBE_PERF measurement",
+      "state": "untested",
+      "note": "Untested — no frame-time or throughput benchmark is recorded; clean builds are not bit-identical across paths."
+    }
+  ],
+  "evidence": [
+    {
+      "id": "build",
+      "check": "Clean Release build (v0.4.1)",
+      "result": "504 / 504 edges · 0 errors · 79 baseline warning lines",
+      "status": "verified",
+      "status_label": "V0.4.1 BUILD",
+      "note": "Fresh git archive extract; 0 warnings in changed files; 156 compared source/config files byte-identical to the release tree."
+    },
+    {
+      "id": "m0",
+      "check": "M0 · snapshot container",
+      "result": "172 pass / 0 fail / 1 observation",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "CRCs, chunk limits, trailing bytes, identity and ABI checks. Windows host code is unchanged in v0.4.1."
+    },
+    {
+      "id": "m1",
+      "check": "M1 · resume points, safepoints, SEH, ABI",
+      "result": "597 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Fresh-object regression run; host code unchanged in v0.4.1."
+    },
+    {
+      "id": "m3",
+      "check": "M3 · GPU and audio snapshot restore",
+      "result": "2,328 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "D3D12 state DTO, target capture/restore and DirectSound / DSP restore."
+    },
+    {
+      "id": "m4",
+      "check": "M4 · F5/F6 controller, overlay, input reset",
+      "result": "3,282 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Quick save/load controller, toasts, chip rendering and pending-input reset."
+    },
+    {
+      "id": "audio",
+      "check": "Audio harness (mixing logs only — not by ear)",
+      "result": "1,020 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "DirectSound / DSP mixing checks. Nobody has listened across the game yet."
+    },
+    {
+      "id": "present",
+      "check": "PRESENT_HELPERS",
+      "result": "96 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Look resolution, FitViewport, box taps and slack, RCAS / EASU constants, quality presets."
+    },
+    {
+      "id": "settings",
+      "check": "SETTINGS_TEST",
+      "result": "180 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Per-region settings_usa.toml, fps_cap precedence, movie_hd redaction, Save/reload; grew from 113 in v0.3.0."
+    },
+    {
+      "id": "region",
+      "check": "REGION_TEST",
+      "result": "78 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Dump recognition, region table, --region validation, candidate selection, per-region paths."
+    },
+    {
+      "id": "movie_hd",
+      "check": "MOVIE_HD_TEST",
+      "result": "245 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Bink / HD header checks, quad fit, source discovery, read-only redirect, snapshot format 3."
+    },
+    {
+      "id": "texturepack",
+      "check": "TEXTUREPACK",
+      "result": "3,118 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Phase 2 mip generation, DDS validation, BC5, budget / LRU, manifest and diagnostics."
+    },
+    {
+      "id": "texturedumper",
+      "check": "TEXTUREDUMPER",
+      "result": "155 pass / 0 fail",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Dump manifest, naming and histogram / P8 probe helpers."
+    },
+    {
+      "id": "factory",
+      "check": "Factory link-order & GPU recent-cursor",
+      "result": "PASS",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "Object factory link-order independence and D3D12 recent-target cursor normalization."
+    },
+    {
+      "id": "linux_mock",
+      "check": "Linux launcher mock suite",
+      "result": "245 pass / 0 fail",
+      "status": "archive",
+      "status_label": "V0.4.1 ARCHIVE",
+      "note": "Fake runtimes only — no game data or Wine. Repeated by the implementer and the independent verifier on the exact archives."
+    },
+    {
+      "id": "linux_live",
+      "check": "Linux container sessions (exact zip + tar.gz)",
+      "result": "9 sessions · all Exit (0) · wrapper rc 0",
+      "status": "archive",
+      "status_label": "V0.4.1 VERIFIED",
+      "note": "Ubuntu 24.04 · Wine 11 · DXVK 3.2.1 dxgi · vkd3d-proton 3.2 · native d3dcompiler_47 · Mesa lavapipe software Vulkan: EUR/USA first-run builds, HD movies, F5/F6, FSR vivid/off, DDS 220/220 valid + PNG replacement pack. Independent verifier: GO."
+    },
+    {
+      "id": "windows_smoke",
+      "check": "Windows live smoke on the exact v0.4.1 zip",
+      "result": "24/24 checks EUR · 24/24 checks USA",
+      "status": "archive",
+      "status_label": "V0.4.1 VERIFIED",
+      "note": "First-run local DLL builds, 1280×720 USA _hd opens, F5/F6 snapshots valid (CRCs + SHA-1), clean exits. Host code is unchanged from v0.4.0."
+    },
+    {
+      "id": "windows_live",
+      "check": "Windows live verification (v0.4.0 host)",
+      "result": "GO — no blockers or majors",
+      "status": "host",
+      "status_label": "V0.4.0 HOST",
+      "note": "EUR regression, USA wide 16:9 and 4:3, EUR HD redirect 6/6, cross-region rejection, 5-session region switching, auto-detect, --region errors."
+    },
+    {
+      "id": "coverage_baseline",
+      "check": "LLVM coverage baseline (commit 5232b2c)",
+      "result": "20,887 / 29,796 lines · 70.1% · 11 of 15 groups",
+      "status": "baseline",
+      "status_label": "BASELINE",
+      "note": "Measured on v0.3.0 code: one default-settings tutorial smoke run plus targeted harnesses. Not re-measured for v0.4.0 or v0.4.1."
+    }
+  ],
+  "releases": [
+    {
+      "tag": "v0.1.1",
+      "date": "2026-12-18",
+      "highlight": "First PC keyboard/mouse alpha on the EUR dump: F1 capture, menu mapping, ImGui overlay and settings.",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.1"
+    },
+    {
+      "tag": "v0.1.2",
+      "date": "2026-12-18",
+      "highlight": "Rewritten PC prompts and HUD localization, Enter/Backspace menu mapping, overlay auto-hide and XBE_PC_TRACE.",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.2"
+    },
+    {
+      "tag": "v0.1.3",
+      "date": "2026-12-18",
+      "highlight": "Flash-prompt wording fix, context E for pickups / steal / Flash buys and automatic focus capture.",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.3"
+    },
+    {
+      "tag": "v0.1.4",
+      "date": "2026-12-19",
+      "highlight": "Esc opens the pause menu in 3D gameplay; Enter is reserved for menus and the title prompt.",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.1.4"
+    },
+    {
+      "tag": "v0.2.0",
+      "date": "2026-12-19",
+      "highlight": "F5 / F6 in-process Quick Save / Quick Load (WRSSNAP1 v3), verified in the Coney Island tutorial.",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.2.0"
+    },
+    {
+      "tag": "v0.3.0",
+      "date": "2026-12-20",
+      "highlight": "Graphics present chain: FSR 1.0 EASU + RCAS with sharpness, present_look modes and per-axis box downscaling.",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.3.0"
+    },
+    {
+      "tag": "v0.4.0",
+      "date": "2026-12-21",
+      "highlight": "One Warriors.exe for EUR + USA, USA 720p _hd movies, EUR HD redirect, Phase 2 texture pipeline and the 70.1% coverage baseline.",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.0"
+    },
+    {
+      "tag": "v0.4.1",
+      "date": "2026-12-22",
+      "highlight": "Experimental Linux Wine/Proton launch layer (not native) on the unchanged v0.4.0 Windows host.",
+      "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.1",
+      "latest": true
+    }
+  ],
+  "limits": [
+    {
+      "id": "alpha",
+      "title": "Alpha scope",
+      "text": "v0.4.1 is an alpha / experimental release. Verified play is title → menus → Coney Island tutorial plus focused graphics, movie, savestate and texture checks — not a finished port. Visual and audio quirks remain."
+    },
+    {
+      "id": "title-f5",
+      "title": "Pre-existing title-screen F5 bug",
+      "text": "F5 Quick Save at the title PRESS START screen fails snapshot validation with \"AUDIO chunk: DSP reverb input delay is out of range\" — uninitialized Reverb::Params in untouched sdk/runtime/xdk/dsp_image.cpp. F5 works in tutorial / gameplay on both dumps and on Wine."
+    },
+    {
+      "id": "wine-png",
+      "title": "Wine PNG dump placeholder limit",
+      "text": "Wine 11's WIC PNG encoder returns E_NOTIMPL (0x80004001): texture dumps leave zero-byte .png placeholder files plus a valid manifest.json. Use texture_dump_format = 1 for real DDS dumps; PNG replacement packs decode and upload fine."
+    },
+    {
+      "id": "native-linux",
+      "title": "No native Linux build",
+      "text": "Linux support is a Wine/Proton launch layer that runs the Windows host (linux/run-warriors.sh). It is not a native port; native Linux (Stage 2) is not started."
+    },
+    {
+      "id": "coverage-caveat",
+      "title": "Coverage baseline caveat",
+      "text": "The 70.1% LLVM line-coverage baseline was measured at commit 5232b2c (v0.3.0 code) and predates the v0.4.0 texture, EUR+USA / HD movie and v0.4.1 lines. It has not been re-measured; it is not 100% coverage and not a completion score."
+    },
+    {
+      "id": "milestones-open",
+      "title": "Milestones still open",
+      "text": "Graphics & Rendering, Audio Fixes, 100% Code Coverage and Native Playability remain not complete. Quick Save / Load, the present chain and the HD movie paths are verified only in the tutorial and focused runs."
+    },
+    {
+      "id": "startup",
+      "title": "Rare startup crash seen once",
+      "text": "One non-reproduced startup access violation was observed once during v0.4.0 archive testing. It did not recur in 5/5 targeted reruns or in 0/24 verifier launches, and the root cause is unknown — treat rare startup crashes as a possible alpha-era issue."
+    }
+  ],
+  "checksums": [
+    {
+      "item": "Warriors-v0.4.1-host.zip",
+      "algo": "SHA-256",
+      "value": "c5ad096a04aa8e06ec41a190233ee3dc37df4b03c91c8e8ada73e46b612980b7",
+      "meta": "73,070,582 bytes · 35 entries · Windows x64 host + compiler + fsr/ + linux/ launcher · no DLL, no game data",
+      "copy": true
+    },
+    {
+      "item": "Warriors-v0.4.1-host.tar.gz",
+      "algo": "SHA-256",
+      "value": "bd540bf040d8e4492170cb2ca0446f142ca6cc64a6f1c7eec4cd259e560c97a6",
+      "meta": "73,071,036 bytes · same 34 files · linux/run-warriors.sh mode 0755",
+      "copy": true
+    },
+    {
+      "item": "SHA256SUMS.txt (release asset)",
+      "algo": "FILE",
+      "value": "187 bytes, CRLF — lists the tar.gz line first, the zip line second; both match the hashes above",
+      "meta": "Verify downloads with: sha256sum -c SHA256SUMS.txt",
+      "copy": false
+    },
+    {
+      "item": "Warriors.exe (inside the archive)",
+      "algo": "SHA-256",
+      "value": "a61c621cf938fad7a7ac7c7ab7e0528cb90a6d97990c0a8550f1a1e7fe5e4249",
+      "meta": "6,704,640 bytes · fresh v0.4.1 build of the unchanged v0.4.0 host code",
+      "copy": true
+    },
+    {
+      "item": "default.xbe — European (PAL) dump, not shipped",
+      "algo": "SHA-1",
+      "value": "1126266F440762D00303760C23990C3278025797",
+      "meta": "Check your own disc · EUR profile · 50 Hz · Title ID 5454009B",
+      "copy": true
+    },
+    {
+      "item": "default.xbe — USA (NTSC) dump, not shipped",
+      "algo": "SHA-1",
+      "value": "fe246a74501cd10d2ce89ca5dbda5080d2b2edcc",
+      "meta": "Check your own disc · USA profile · 60 Hz · Title ID 5454009B",
+      "copy": true
+    }
+  ]
+}

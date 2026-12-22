@@ -1,7 +1,9 @@
 # Coverage dashboard
 
 Static progress view for *The Warriors Recomp*, published with GitHub Pages at
-<https://neck0l.github.io/warriors-recomp/>.
+<https://nekiklokan.github.io/warriors-recomp/coverage/>. The dashboard lives
+under `/coverage/` of the site root (<https://nekiklokan.github.io/warriors-recomp/>),
+which is the project's landing page and weighted progress tracker (`docs/site/`).
 
 The page reads `data/coverage.json` and the overall progress bar shown in the
 README is `data/overall-progress.svg`. Both are generated at deploy time from
@@ -22,7 +24,11 @@ generator reads only tracked repository metadata:
 
 It never reads untracked files, `out/`, disc images, XBE files, extracted game
 data, `Warriors.dll`, or other build artifacts. The workflow validates the
-generated JSON before uploading the Pages artifact.
+generated JSON, then stages a `_site` Pages artifact: `docs/site/` at the root
+and this dashboard (`docs/dashboard/`) under `_site/coverage/`. Dashboard assets
+use relative paths (`./styles.css`, `./app.js`, `./data/coverage.json`), and the
+generated `project.pages_url` points at
+`https://nekiklokan.github.io/warriors-recomp/coverage/`.
 
 ## Local preview
 
@@ -37,6 +43,13 @@ python -m http.server 8000 --directory docs/dashboard
 Open <http://localhost:8000/>. Opening `index.html` directly from disk may fail
 because browsers block `file://` fetches; the page shows the local preview
 commands when data cannot be loaded.
+
+To preview the full GitHub Pages layout (site at `/`, this dashboard at
+`/coverage/`), stage `_site` the same way `.github/workflows/pages.yml` does —
+copy `docs/site/.` to `_site/` and `docs/dashboard/.` to `_site/coverage/` —
+then serve `_site` on port 8000 and open <http://localhost:8000/> and
+<http://localhost:8000/coverage/>. The header's "Site & tracker" link (`../`)
+returns to the landing page.
 
 ## Coverage status
 
