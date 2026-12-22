@@ -1,6 +1,6 @@
 # The Warriors Recomp
 
-![The Warriors Recomp roadmap, Coney Island After Dark: v0.4.1 released with an experimental Linux Wine/Proton launch layer and one executable for EUR and USA, with milestone tiles for Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability](docs/assets/roadmap-banner-v041-release.png)
+![The Warriors Recomp roadmap, Coney Island After Dark: v0.4.1 released with an experimental Linux Wine/Proton launch layer and one executable for EUR and USA, with milestone tiles for Graphics & Rendering, Audio Fixes, 100% Code Coverage, and Native Playability](docs/assets/roadmap-banner-v041-release-nekiklokan.png)
 
 **Website & tracker:** [The Warriors Recomp — site & progress tracker](https://nekiklokan.github.io/warriors-recomp/) — real captures, downloads, the weighted workstream tracker (76%: 7 of 10 workstreams verified, 3 untested), the evidence ledger and known limits.
 
