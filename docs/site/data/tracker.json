@@ -491,7 +491,7 @@
     {
       "id": "windows_live",
       "check": "Windows live verification (v0.4.0 host)",
-      "result": "Passed (no blockers or majors)",
+      "result": "Passed independent verification",
       "status": "host",
       "status_label": "V0.4.0 HOST",
       "note": "EUR regression, USA wide 16:9 and 4:3, EUR HD redirect 6/6, cross-region rejection, 5-session region switching, auto-detect, --region errors."
