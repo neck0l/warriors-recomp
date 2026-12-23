@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "5de8ce62e8f05df914aab91307c80590ff06811f",
-    "short_sha": "5de8ce6",
-    "date": "2026-12-23T01:41:01+01:00",
+    "sha": "5fe18bac71d1e1f96a268ccffce4ca3c82e28d74",
+    "short_sha": "5fe18ba",
+    "date": "2026-12-23T01:41:10+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/nekiklokan/warriors-recomp/commit/5de8ce62e8f05df914aab91307c80590ff06811f"
+    "commit_url": "https://github.com/nekiklokan/warriors-recomp/commit/5fe18bac71d1e1f96a268ccffce4ca3c82e28d74"
   },
   "tags": {
     "latest": "v0.4.1",
@@ -113,7 +113,7 @@
     "file_count": 210,
     "text_file_count": 192,
     "binary_file_count": 18,
-    "line_count": 66328,
+    "line_count": 65262,
     "modules": [
       {
         "id": "recompiler",
@@ -359,7 +359,7 @@
         "file_count": 10,
         "text_file_count": 10,
         "binary_file_count": 0,
-        "line_count": 5202,
+        "line_count": 4996,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -372,7 +372,7 @@
         "file_count": 50,
         "text_file_count": 32,
         "binary_file_count": 18,
-        "line_count": 9618,
+        "line_count": 8758,
         "coverage_status": "not_applicable",
         "coverage": null
       }
