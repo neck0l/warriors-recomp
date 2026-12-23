@@ -10,12 +10,12 @@
     "license": "MIT"
   },
   "commit": {
-    "sha": "a90dcd54b2889b567fbbe3ac798d1c5c9e0bc5ac",
-    "short_sha": "a90dcd5",
-    "date": "2026-12-23T00:00:12+01:00",
+    "sha": "5de8ce62e8f05df914aab91307c80590ff06811f",
+    "short_sha": "5de8ce6",
+    "date": "2026-12-23T01:41:01+01:00",
     "ref": "main",
     "ref_type": "branch",
-    "commit_url": "https://github.com/nekiklokan/warriors-recomp/commit/a90dcd54b2889b567fbbe3ac798d1c5c9e0bc5ac"
+    "commit_url": "https://github.com/nekiklokan/warriors-recomp/commit/5de8ce62e8f05df914aab91307c80590ff06811f"
   },
   "tags": {
     "latest": "v0.4.1",
@@ -113,25 +113,25 @@
     "file_count": 210,
     "text_file_count": 192,
     "binary_file_count": 18,
-    "line_count": 66303,
+    "line_count": 66328,
     "modules": [
       {
         "id": "recompiler",
         "label": "Recompiler / codegen",
         "description": "Static x86 recompiler analysis and C++ code generation.",
         "coverage_scope": "tool",
-        "scope_note": "LLVM line coverage covers xbe_recomp (analysis and C++ codegen) run once on the EUR XBE to generate the game code; error and rare branches are unexecuted.",
+        "scope_note": "LLVM line coverage covers xbe_recomp (analysis and C++ codegen) exercised by a baseline full EUR codegen parity run (27,262 functions, 1,160,290 instructions, 135/135 generated files byte-identical to the v0.4.0 tree) plus 33 extra CLI/error/synthetic-XBE invocations in the shared 55-case tools suite; error and rare branches remain partly unexecuted.",
         "file_count": 8,
         "text_file_count": 8,
         "binary_file_count": 0,
         "line_count": 2954,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 2241,
+          "covered_lines": 2570,
           "total_lines": 2588,
-          "percent": 86.6,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over the six tracked xbe_recomp sources and mapped headers (analysis.cpp, analysis.h, codegen.cpp, codegen.h, codegen_emit.cpp, codegen_fp.cpp, codegen_int.cpp, main.cpp) compiled with clang 22.1.0-rc3 and executed once on the EUR XBE image (SHA-1 1126266F440762D00303760C23990C3278025797) with config/game.toml and --xdk sdk/xdk, writing temp output. The full codegen run produced 27,262 functions and 135 generated files byte-identical to the v0.3.0 clean-build generated tree. Error/usage and rare branches were not executed; unmapped lines excluded."
+          "percent": 99.3,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over the six tracked xbe_recomp sources and mapped headers (analysis.cpp/h, codegen*.cpp/h, main.cpp) compiled with clang 22.1.0-rc3 and exercised by a baseline full EUR XBE codegen run (27,262 functions, 1,160,290 instructions, 428 jump tables, 7 callback entries; 135 generated files byte-identical to the v0.4.0 reference tree) against 33 extra invocations covering CLI/usage, config validation, missing/malformed temp XBE, ABI/trace/prefix/range/hook, switch/override and late-pointer-seed cases. Error/rare branches (18 mapped lines) remain uncovered; unmapped lines excluded."
         }
       },
       {
@@ -146,11 +146,11 @@
         "line_count": 1092,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 374,
+          "covered_lines": 533,
           "total_lines": 605,
-          "percent": 61.8,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over tracked cpu sources and mapped headers (cpu/dispatch.cpp and executable lines of cpu/x86_ops.h) compiled into the instrumented host runtime (the live host links all tracked cpu sources) and M1/M3/M4/audio harnesses; executed by the live tutorial smoke and M1/M3/M4/audio tests. Declaration/macro-only freestanding and x86_context headers have no mapped executable lines."
+          "percent": 88.1,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over tracked cpu sources and mapped headers (cpu/dispatch.cpp and executable lines of cpu/x86_ops.h) compiled into the instrumented live host, M1/M3/M4/audio harnesses and a temp white-box x86 ops harness (68/0; x87 stack/round/convert/load-store/examine, SSE compare/convert, rep movs/stos fast and loop paths). Executed by the 71 live sessions and the M1/M3/M4/audio tests. Rare dispatch/exception paths remain uncovered; declaration/macro-only freestanding headers have no mapped executable lines."
         }
       },
       {
@@ -165,11 +165,11 @@
         "line_count": 9554,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 4601,
-          "total_lines": 6484,
-          "percent": 71.0,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over all 11 tracked kernel .cpp files (including kernel/rtl.cpp, mapped with 0 hits) and mapped kernel/XBE headers (xbe/xbe.h is also exercised by the xbe_recomp and xbe_symbols runs) linked into the instrumented host runtime; tests link most kernel units. Executed by the live tutorial smoke and M0-M4/audio tests. Live exit uses a temp-only line-preserving profile flush hook in a copy of kernel/boot.cpp before std::_Exit. Uninstrumented module files excluded."
+          "covered_lines": 6633,
+          "total_lines": 7244,
+          "percent": 91.6,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over all 11 tracked kernel .cpp files (incl. rtl.cpp, files.cpp, movie_hd.cpp) and mapped kernel/XBE headers linked into the instrumented host runtime; executed by the 71 live sessions (EUR+USA, first-run, movies, HD redirect, error paths), M0-M4/audio, MOVIE_HD_TEST and REGION_TEST, plus a temp kernel-extra export harness (918/0) covering RTL/count-string/time/status/semaphore/timer/file/snapshot/object/thread/crypto exports. Live exit uses a temp-only line-preserving profile flush hook in kernel/boot.cpp. Defensive/error/exception branches (611 lines) remain uncovered."
         }
       },
       {
@@ -177,18 +177,18 @@
         "label": "GPU / D3D12",
         "description": "D3D12 backend, render thread, C++ shaders, textures, vertices, and FSR CPU helpers; tracked HLSL shader sources are not C++ LLVM line-covered.",
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over tracked gpu .cpp sources (including the v0.3.0 d3d12 present-path and present.h helpers) and mapped headers in the live host runtime and tests; the live host links all 6 gpu .cpp files and harnesses link the gpu units they need. Tracked HLSL shader sources under gpu/fsr (easu.hlsl, rcas.hlsl) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals; uninstantiated template-only FSR headers (ffx_a.h, ffx_fsr1.h) and other unmapped headers have no mapped lines.",
+        "scope_note": "LLVM line coverage over tracked gpu .cpp sources (including the v0.3.0 d3d12 present-path and present.h helpers and the v0.4.0 texturepack.h helpers) and mapped headers in the live host runtime and tests; the live host links all 6 gpu .cpp files and harnesses link the gpu units they need. Tracked HLSL shader sources under gpu/fsr (easu.hlsl, rcas.hlsl) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals; uninstantiated template-only FSR headers (ffx_a.h, ffx_fsr1.h) and other unmapped headers have no mapped lines.",
         "file_count": 22,
         "text_file_count": 22,
         "binary_file_count": 0,
         "line_count": 14845,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 3924,
-          "total_lines": 6727,
-          "percent": 58.3,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over all 6 tracked gpu .cpp files (including the v0.3.0 d3d12 present-path changes) and mapped headers (d3d12_state.h, backend.h, ext.h, fsr_con.h, present.h, shaders.h, simple_dirty.h) linked into the instrumented host runtime; test harnesses link the render_thread/texture/texturedumper/vertex/d3d12 units as needed (shaders.cpp is live-host only), and the targeted PRESENT_HELPERS test exercises the present.h inline helpers (all 38 mapped present.h lines hit in live and/or PRESENT_HELPERS). Executed by the live tutorial smoke and M3/M4/audio/PRESENT_HELPERS tests. Tracked HLSL shader sources under gpu/fsr/ (easu.hlsl, rcas.hlsl) and the tracked template-only FSR headers (ffx_a.h, ffx_fsr1.h) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals: the HLSL shaders are not C++ and have no mapped lines, and the uninstantiated FSR template headers have no mapped executable lines. Other unmapped lines are excluded."
+          "covered_lines": 6211,
+          "total_lines": 7531,
+          "percent": 82.5,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over all 6 tracked gpu .cpp files and mapped headers (incl. texturepack.h, present.h, fsr_con.h, d3d12_state.h) linked into the instrumented host runtime; executed by the 71 live sessions (FSR EASU/RCAS/box, present looks, render_percent, resize/fullscreen, texture pack/dump/manifest/hot-reload, captures, USA/HD video paths), M3/M4/audio, PRESENT_HELPERS, TEXTUREPACK, TEXTUREDUMPER, runtime relist, and temp white-box pure texture/vertex harnesses (texture.cpp 441/441, vertex.cpp 361/362). d3d12.cpp 73.9% and shaders.cpp 78.1% retain rare GPU/defensive paths; declaration/template-only headers and tracked HLSL shader sources (gpu/fsr/*.hlsl, ffx_*.h) are not C++ LLVM-instrumented and excluded."
         }
       },
       {
@@ -196,18 +196,18 @@
         "label": "XDK / D3D8 / HLE",
         "description": "XDK libraries and HLE: D3D8, DirectSound, XAPI, XNet, Bink, CRT math, and DSP image.",
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over all tracked xdk sources (including mapped 0-hit sources) and mapped headers in the live host runtime and unit harnesses.",
+        "scope_note": "LLVM line coverage over all tracked xdk sources (including mapped 0-hit sources such as bink.cpp, whose host override lines are unreachable in the current config) and mapped headers in the live host runtime and unit harnesses.",
         "file_count": 14,
         "text_file_count": 14,
         "binary_file_count": 0,
         "line_count": 7621,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 3860,
-          "total_lines": 5582,
-          "percent": 69.2,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over all 8 tracked xdk .cpp files (including bink.cpp mapped with 0 hits) and mapped headers (hle.h, layout.h) linked into the instrumented host runtime; tests link the XDK units. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped declaration-only or uninstrumented files excluded."
+          "covered_lines": 5285,
+          "total_lines": 5623,
+          "percent": 94.0,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over all 8 tracked xdk .cpp files and mapped headers (hle.h, layout.h) linked into the instrumented host runtime; executed by the 71 live sessions (movies, input, menus, error paths), M3/M4/audio, a temp XNet/Winsock loopback harness (411/0 in each of two runs, real UDP/TCP/overlapped/DNS/state callbacks), and a temp D3D8/DirectSound extra harness (1,595/0, 575 new assertions); cross-module tool/region hits included where mapped. xdk/bink.cpp maps 0/36 because the current config maps Bink override symbols to 0; dsp_image/xapi/dsound defensive error paths remain uncovered."
         }
       },
       {
@@ -225,8 +225,8 @@
           "covered_lines": 327,
           "total_lines": 353,
           "percent": 92.6,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over the tracked audio implementation (audio/xaudio2.cpp; audio.h has no mapped executable lines) compiled into the instrumented host runtime and M3/M4/audio harnesses; executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over tracked audio/xaudio2.cpp compiled into the instrumented host runtime and audio/M3/M4 harnesses; executed by the 71 live sessions and audio live harness (1,020/0). Rare audio paths remain uncovered; audio.h has no mapped executable lines."
         }
       },
       {
@@ -241,11 +241,11 @@
         "line_count": 3761,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 2517,
-          "total_lines": 2743,
+          "covered_lines": 2520,
+          "total_lines": 2745,
           "percent": 91.8,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over all 4 tracked state .cpp files (controller, exec, gamestate, snapshot) and mapped state headers linked into the instrumented live host (all 4) and the M3/M4/audio harnesses (all 4), with M0 linking state/snapshot.cpp and M1 linking state/exec.cpp and state/snapshot.cpp; executed by the live tutorial smoke and M0-M4/audio tests (where linked). New first-class module in this manifest (previously mapped to the untracked other group and excluded from totals)."
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over all 4 tracked state .cpp files (controller, exec, gamestate, snapshot) and mapped state headers linked into the instrumented live host and M0-M4/audio harnesses; executed by the 71 live sessions (incl. F5/F6, HD redirect, first-run/cache switching, error paths) and the state harnesses. Defensive snapshot/exception paths remain uncovered."
         }
       },
       {
@@ -253,18 +253,18 @@
         "label": "App / input / core",
         "description": "Host app lifecycle, dump region profiles and selection, settings, splash, handover, input, logging, and diagnostics.",
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic) and mapped headers in the live host runtime and tests; SETTINGS_TEST exercises settings.cpp directly. The coverage baseline commit 5232b2c predates the post-v0.3.0 region-profile/dump-selection code (region.cpp, game_files.cpp, game_code.cpp and related changes), whose lines are not yet in the measured totals.",
+        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic and the v0.4.0 region-profile/dump-selection code in region.cpp, game_files.cpp, game_code.cpp, splash.cpp and related changes) and mapped headers in the live host runtime and tests; SETTINGS_TEST and REGION_TEST exercise settings.cpp and region.cpp directly.",
         "file_count": 17,
         "text_file_count": 17,
         "binary_file_count": 0,
         "line_count": 3527,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 1074,
-          "total_lines": 2031,
-          "percent": 52.9,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over all 11 tracked app/core .cpp files (including the v0.3.0 settings/present_look logic) and mapped headers (app.h, diag.h, log.h) linked into the instrumented host runtime; core/input.h is declaration-only, is not among the mapped headers, and has no mapped executable lines. The live host links all 11 app/core .cpp files; the independent M3/M4/audio harnesses link only the app/core units they need, and the targeted SETTINGS_TEST links the instrumented app/settings.cpp and core/log.cpp. Executed by the live tutorial smoke, M3/M4/audio harnesses (where linked), and SETTINGS_TEST. Declaration-only headers and unmapped lines excluded."
+          "covered_lines": 2090,
+          "total_lines": 2326,
+          "percent": 89.9,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over all 11 tracked app/core .cpp files (incl. region.cpp, game_code.cpp, settings.cpp, input.cpp, main.cpp, splash.cpp) and mapped headers (app.h, diag.h, log.h) linked into the instrumented host runtime; executed by the 71 live sessions (first-run compile UI/cache/delete/blocker, FSR/present/resize/fullscreen, input fuzz, splash/error/argument cases, USA/EUR), M3/M4/audio, SETTINGS_TEST and REGION_TEST. Error and rare windowing/UI paths (236 lines) remain uncovered; declaration-only input.h has no mapped executable lines."
         }
       },
       {
@@ -279,11 +279,11 @@
         "line_count": 1600,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 940,
+          "covered_lines": 1093,
           "total_lines": 1227,
-          "percent": 76.6,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over tracked src/game hook sources (d3d, drawdist, dsound, movies, pc_context_hooks, pc_prompts, timing, xact_eur; hooks.cpp is comment-only with no executable lines) linked into the instrumented host runtime; tests link seven of the eight mapped hook units. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
+          "percent": 89.1,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over tracked src/game hook sources (d3d, drawdist, dsound, movies, pc_context_hooks, pc_prompts, timing, xact_eur; hooks.cpp is comment-only) linked into the instrumented host runtime; executed by the 71 live sessions (prompts, tutorial/arena input, movies, audio watch) and M3/M4/audio, plus a temp white-box pc_prompts harness (754/0, 891/891 lines). Remaining rare hook branches (134 lines) are uncovered."
         }
       },
       {
@@ -298,11 +298,11 @@
         "line_count": 596,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 299,
+          "covered_lines": 333,
           "total_lines": 358,
-          "percent": 83.5,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over all 4 tracked src/common .cpp files (apu_clock, game_info, pc_context, pc_overlay; pc_context.h has no mapped executable lines) linked into the instrumented live host; M3 links apu_clock and pc_context; M4/audio also link pc_overlay; game_info.cpp is exercised by the live host only. Executed by the live tutorial smoke and M3/M4/audio tests. Unmapped lines excluded."
+          "percent": 93.0,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over all 4 tracked src/common .cpp files (apu_clock, game_info, pc_context, pc_overlay) linked into the instrumented live host; executed by the 71 live sessions (overlay/input/captures), M3/M4/audio and REGION_TEST. 25 lines remain uncovered."
         }
       },
       {
@@ -336,18 +336,18 @@
         "label": "Symbol / sync tools",
         "description": "Symbol export, xbe2pe helper, and SDK sync tooling.",
         "coverage_scope": "tool",
-        "scope_note": "LLVM line coverage covers the C++ xbe_symbols tool (sdk/tools/symbols/main.cpp) run on the EUR XBE with temp output; Python helper scripts and the example TOML in this group are not LLVM-instrumented and are excluded from line counts.",
+        "scope_note": "LLVM line coverage covers the C++ xbe_symbols tool (sdk/tools/symbols/main.cpp) exercised by a baseline full EUR scan plus 22 extra --sign/scan/malformed-input invocations (shared 55-case tools suite) with temp output; Python helper scripts and the example TOML in this group are not LLVM-instrumented and are excluded from line counts.",
         "file_count": 4,
         "text_file_count": 4,
         "binary_file_count": 0,
         "line_count": 1850,
         "coverage_status": "partial",
         "coverage": {
-          "covered_lines": 730,
+          "covered_lines": 1094,
           "total_lines": 1098,
-          "percent": 66.5,
-          "verified_at": "5232b2c4a90efcc261d6e55ac909240cbf7058fe",
-          "method": "LLVM source-based line coverage over the C++ xbe_symbols tool (sdk/tools/symbols/main.cpp) compiled with clang 22.1.0-rc3 and run once on the EUR XBE image (SHA-1 1126266F440762D00303760C23990C3278025797) with the SDK xdk directory, --library, --name, and a temp output config. Unvisited helper/error branches remain uncovered. The Python helper scripts (xbe2pe.py, sdk_sync.py) and example TOML in this group are not LLVM-instrumented and are excluded from line counts."
+          "percent": 99.6,
+          "verified_at": "6a73d1982bfd1eff6544c51f0a801d4dfffcc1ed",
+          "method": "LLVM source-based line coverage over the C++ xbe_symbols tool (sdk/tools/symbols/main.cpp) compiled with clang 22.1.0-rc3 and exercised by a baseline full EUR XBE scan plus 22 extra real invocations (179/243 functions, 10/12 data), stdout/default-name scans, usage/error paths, malformed/missing temp XBEs/configs, --sign multi-config/--skip/real+include cases, synthetic scan signatures/constants/ABI/duplicates/deref/XTLID/LTCG cases. Python helpers and example TOML are not LLVM-instrumented and excluded; 4 defensive lines remain uncovered."
         }
       },
       {
@@ -359,7 +359,7 @@
         "file_count": 10,
         "text_file_count": 10,
         "binary_file_count": 0,
-        "line_count": 5209,
+        "line_count": 5202,
         "coverage_status": "not_applicable",
         "coverage": null
       },
@@ -372,7 +372,7 @@
         "file_count": 50,
         "text_file_count": 32,
         "binary_file_count": 18,
-        "line_count": 9586,
+        "line_count": 9618,
         "coverage_status": "not_applicable",
         "coverage": null
       }
@@ -386,8 +386,8 @@
     "modules_not_applicable": 3,
     "modules_untracked": 1,
     "modules_total": 15,
-    "covered_lines": 20887,
-    "total_lines": 29796,
+    "covered_lines": 28689,
+    "total_lines": 31698,
     "note": "Coverage counts come from the committed docs/coverage-manifest.json; the percentage covers measured code/tool modules only. 3 non-runtime groups are not applicable and 1 module stays untracked."
   },
   "recompilation": {
@@ -424,18 +424,18 @@
   },
   "overall": {
     "status": "partial",
-    "percent": 70.1,
-    "covered_lines": 20887,
-    "total_lines": 29796,
+    "percent": 90.5,
+    "covered_lines": 28689,
+    "total_lines": 31698,
     "modules_tracked": 11,
     "modules_not_applicable": 3,
     "modules_untracked": 1,
     "modules_total": 15,
-    "label": "70.1% measured",
-    "detail": "11 of 15 modules measured · 20,887 / 29,796 lines",
+    "label": "90.5% measured",
+    "detail": "11 of 15 modules measured · 28,689 / 31,698 lines",
     "note": "Measured from docs/coverage-manifest.json; 11 measured code/tool modules only; 3 non-runtime groups not applicable, 1 untracked.",
     "recompiled_label": "Recompiled: 27,262 functions mapped",
-    "headline": "Recompiled: 27,262 functions mapped · Coverage measurement: 70.1% measured",
+    "headline": "Recompiled: 27,262 functions mapped · Coverage measurement: 90.5% measured",
     "manifest_path": "docs/coverage-manifest.json",
     "manifest_tracked": true,
     "svg_path": "docs/dashboard/data/overall-progress.svg"

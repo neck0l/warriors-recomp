@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="124" viewBox="0 0 760 124" role="img" aria-labelledby="overall-title overall-desc">
-  <title id="overall-title">Recompilation and coverage: Recompiled: 27,262 functions mapped · Coverage measurement: 70.1% measured — 11 of 15 modules measured · 20,887 / 29,796 lines</title>
+  <title id="overall-title">Recompilation and coverage: Recompiled: 27,262 functions mapped · Coverage measurement: 90.5% measured — 11 of 15 modules measured · 28,689 / 31,698 lines</title>
   <desc id="overall-desc">Measured from docs/coverage-manifest.json; 11 measured code/tool modules only; 3 non-runtime groups not applicable, 1 untracked.</desc>
   <defs>
     <pattern id="overall-hatch-pattern" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)">
@@ -10,10 +10,10 @@
   <rect x="0.5" y="0.5" width="759" height="123" rx="10" fill="#fbfaf6" stroke="#d6d0c2"/>
   <rect x="1" y="1" width="5" height="122" rx="2" fill="#1e5f8a"/>
   <text x="24" y="24" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#5c6877">RECOMPILATION &amp; COVERAGE</text>
-  <text x="736" y="24" text-anchor="end" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="11" fill="#33404f">11 of 15 modules measured · 20,887 / 29,796 lines</text>
-  <text x="736" y="42" text-anchor="end" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="10" fill="#5c6877">commit a90dcd5</text>
-  <text x="24" y="66" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif" font-size="17" font-weight="600" fill="#1b2430">Recompiled: 27,262 functions mapped · Coverage measurement: 70.1% measured</text>
+  <text x="736" y="24" text-anchor="end" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="11" fill="#33404f">11 of 15 modules measured · 28,689 / 31,698 lines</text>
+  <text x="736" y="42" text-anchor="end" font-family="ui-monospace, 'Cascadia Mono', Consolas, monospace" font-size="10" fill="#5c6877">commit 5de8ce6</text>
+  <text x="24" y="66" font-family="'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif" font-size="17" font-weight="600" fill="#1b2430">Recompiled: 27,262 functions mapped · Coverage measurement: 90.5% measured</text>
   <rect id="overall-track" x="24" y="82" width="712" height="16" rx="8" fill="#e7e2d6" stroke="#d6d0c2"/>
-  <rect id="overall-fill" x="24" y="82" width="499.11" height="16" rx="8" fill="#1e5f8a"/>
+  <rect id="overall-fill" x="24" y="82" width="644.36" height="16" rx="8" fill="#1e5f8a"/>
   <text x="24" y="113" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif" font-size="10" fill="#5c6877">Measured from docs/coverage-manifest.json; 11 measured code/tool modules only; 3 non-runtime groups not applicable, 1 untracked.</text>
 </svg>
