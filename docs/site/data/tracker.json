@@ -17,9 +17,9 @@
       "sub": "128 partitions · 190,720 owner entries"
     },
     {
-      "value": "70.1%",
+      "value": "90.5%",
       "label": "LLVM coverage baseline",
-      "sub": "20,887 / 29,796 lines · 11 of 15 groups · 5232b2c"
+      "sub": "28,689 / 31,698 lines · 11 of 15 groups · 6a73d19"
     },
     {
       "value": "1 exe",
@@ -36,7 +36,7 @@
     "percent": 76,
     "label": "Weighted workstream tracker",
     "summary": "7 of 10 workstreams verified · 3 untested",
-    "note": "Weighted from the ten workstreams below. A verified workstream counts its full weight; an untested one counts 0% until a verification run actually covers it. No partial credit is guessed. This tracker percentage is separate from the 70.1% LLVM line-coverage baseline."
+    "note": "Weighted from the ten workstreams below. A verified workstream counts its full weight; an untested one counts 0% until a verification run actually covers it. No partial credit is guessed. This tracker percentage is separate from the 90.5% LLVM line-coverage baseline measured on v0.4.1 code at commit 6a73d19 (11 of 15 groups, all partial; sdk-harness untracked)."
   },
   "stats": [
     {
@@ -58,8 +58,8 @@
     {
       "id": "coverage",
       "label": "Coverage baseline",
-      "value": "70.1%",
-      "detail": "20,887 / 29,796 lines · 11 of 15 groups measured · baseline at 5232b2c (v0.3.0 code) predates v0.4.0 / v0.4.1 lines — not re-measured.",
+      "value": "90.5%",
+      "detail": "28,689 / 31,698 lines · 11 of 15 groups measured · fresh on v0.4.1 code at 6a73d19 · all 11 modules partial; sdk-harness untracked; not 100%.",
       "state": "baseline",
       "state_label": "BASELINE"
     },
@@ -264,9 +264,9 @@
     },
     {
       "id": "coverage_baseline",
-      "label": "LLVM line-coverage baseline measured at 5232b2c",
+      "label": "LLVM line-coverage baseline measured on v0.4.1 code (6a73d19)",
       "state": "verified",
-      "note": "20,887 / 29,796 executable lines (70.1%) across 11 of 15 tracked groups, all partial · 3 non-runtime groups not applicable, sdk-harness untracked · single default-settings tutorial smoke plus targeted harnesses · predates v0.4.0 and v0.4.1 code lines, not re-measured."
+      "note": "28,689 / 31,698 executable lines (90.5%) across 11 of 15 tracked groups, all partial · 3 non-runtime groups not applicable, sdk-harness untracked · fresh instrumented live host (71 real Windows sessions: EUR+USA, FSR/looks, texture pack/dump/manifest/hot reload, USA 720p _hd and EUR HD redirect, input/menu/tutorial/arena fuzz, splash/error/region) + extended harnesses (M0–M4, audio, PRESENT_HELPERS, SETTINGS_TEST, REGION_TEST, MOVIE_HD_TEST, TEXTUREPACK, TEXTUREDUMPER, relist, extra white-box harnesses) + baseline tool runs and the 55-case extra tools suite · includes v0.4.x lines (region.cpp 60/60, movie_hd.cpp 508/531, texturepack.h 451/460) · 100% not complete; full game, audio by ear, gamepad, real Linux GPU/Steam Deck and performance untested."
     },
     {
       "id": "full_missions",
@@ -462,11 +462,11 @@
     },
     {
       "id": "coverage_baseline",
-      "check": "LLVM coverage baseline (commit 5232b2c)",
-      "result": "20,887 / 29,796 lines · 70.1% · 11 of 15 groups",
+      "check": "LLVM coverage baseline (commit 6a73d19, v0.4.1 code)",
+      "result": "28,689 / 31,698 lines · 90.5% · 11 of 15 groups",
       "status": "baseline",
       "status_label": "BASELINE",
-      "note": "Measured on v0.3.0 code: one default-settings tutorial smoke run plus targeted harnesses. Not re-measured for v0.4.0 or v0.4.1."
+      "note": "Fresh LLVM source-based line coverage on v0.4.1 code: instrumented live host in 71 real Windows sessions (EUR+USA; FSR EASU+RCAS/box/vivid/filmic/off, render_percent, resizes/fullscreen, texture pack/dump/manifest/hot reload, USA 720p _hd + EUR HD redirect wide/4:3/folder/missing source, input/menu/tutorial/arena fuzz, splash/error/region; 2 sessions logged ok=false only from harness assertion-label bugs but are valid clean profiles) plus M0/M1/M3/M4/audio/PRESENT_HELPERS/SETTINGS_TEST/REGION_TEST/MOVIE_HD_TEST/TEXTUREPACK/TEXTUREDUMPER/relist and extra white-box harnesses (x86_ops, texture.cpp, vertex.cpp, pc_prompts.cpp, kernel-extra, XNet-extra, D3D8/DirectSound extra), and 55 xbe_recomp/xbe_symbols invocations. v0.4.x lines included (region.cpp 60/60, movie_hd.cpp 508/531, texturepack.h 451/460). All 11 modules partial; 3 non-runtime groups N/A; sdk-harness untracked; xdk/bink.cpp 0/36; HLSL excluded; full game, audio by ear, gamepad, real Linux GPU/Steam Deck and performance untested; not 100%."
     }
   ],
   "releases": [
@@ -509,7 +509,7 @@
     {
       "tag": "v0.4.0",
       "date": "2026-12-21",
-      "highlight": "One Warriors.exe for EUR + USA, USA 720p _hd movies, EUR HD redirect, Phase 2 texture pipeline and the 70.1% coverage baseline.",
+      "highlight": "One Warriors.exe for EUR + USA, USA 720p _hd movies, EUR HD redirect, Phase 2 texture pipeline and the initial 70.1% coverage baseline (v0.3.0 code at 5232b2c; superseded by the 90.5% v0.4.1-code baseline at 6a73d19).",
       "url": "https://github.com/nekiklokan/warriors-recomp/releases/tag/v0.4.0"
     },
     {
@@ -544,7 +544,7 @@
     {
       "id": "coverage-caveat",
       "title": "Coverage baseline caveat",
-      "text": "The 70.1% LLVM line-coverage baseline was measured at commit 5232b2c (v0.3.0 code) and predates the v0.4.0 texture, EUR+USA / HD movie and v0.4.1 lines. It has not been re-measured; it is not 100% coverage and not a completion score."
+      "text": "Coverage is measured on v0.4.1 code at commit 6a73d19: 28,689 / 31,698 mapped executable lines (90.5%) across 11 of 15 module groups, all 11 still partial, and includes the v0.4.x lines (region.cpp, movie_hd.cpp, texturepack.h). sdk-harness stays untracked (Linux-only), 3 non-runtime groups are not applicable, xdk/bink.cpp is 0/36 and some defensive/error and rare GPU paths remain uncovered. Full missions, cutscenes, long sessions, audio by ear, gamepad, real Linux GPU/Proton/Steam Deck and performance remain untested. It is not 100% coverage and not a completion score."
     },
     {
       "id": "milestones-open",

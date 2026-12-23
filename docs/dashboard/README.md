@@ -55,64 +55,63 @@ returns to the landing page.
 
 `docs/coverage-manifest.json` is tracked with real measured entries for **11 of
 the 15** tracked module groups at commit
-`5232b2c4a90efcc261d6e55ac909240cbf7058fe` (v0.3.0 main code, 70.1% of measured
-lines). This is a fresh v0.3.0 measurement (it replaces the stale v0.2.0
-measurement at `3739494`, 65.4% over 8 groups) and includes the v0.3.0 graphics
-changes (`gpu/present.h`, `gpu/d3d12.cpp`, `gpu/fsr_con.h`) and
-`app/settings.cpp`/`app/app.h` changes. All 11 measured modules are `partial`;
-none is `complete`. The baseline commit `5232b2c` predates the
-Phase 2 texture-pipeline changes merged later (`texturepack.h`,
-`texturedumper.cpp`, `d3d12.cpp`) and the single-executable EUR+USA dump
-support released in v0.4.0 (`region.cpp`, dump detection/selection in
-`game_files.cpp`, region work folders/DLL cache in `game_code.cpp`, and the
-HD movie changes: new `kernel/movie_hd.{h,cpp}`, the `kernel/files.cpp` movie
-redirect and snapshot File extra format 3, `xdk/d3d8.cpp` quad refit,
-`HalBootSMCVideoMode` in `kernel/xboxkrnl.cpp`, `movie_hd`/`movie_hd_source`
-settings, and related clock/identity/kernel edits); those newer lines are not
-included in these totals and need a future re-measurement. The post-v0.3.0
-work adds one tracked runtime/game `.cpp` (`kernel/movie_hd.cpp`), so the live
-host would link 56 such files; the 70.1% baseline remains the 55-file v0.3.0
-measurement. USA 720p `_hd` movie selection and the EUR HD movie redirect are
-implemented, independently live-verified (GO; see README/ROADMAP/docs/BUILDING.md)
-and released as alpha in v0.4.0, while their new lines are not yet in the
-coverage totals. v0.4.1 adds no C++ runtime/tool source files (the experimental
-Linux Wine/Proton launch wrapper, docs, mock tests and CI workflow only), so
-the 70.1% baseline and its scope are unchanged:
+`6a73d19` (**v0.4.1 code**; C++ identical to the v0.4.1 release; 90.5% of measured
+lines). This is a fresh measurement on v0.4.1 code (it replaces the older v0.3.0
+baseline at `5232b2c`, 70.1% over 11 groups) and includes the v0.4.x lines:
+`sdk/runtime/app/region.cpp` 60/60 (100%), `sdk/runtime/kernel/movie_hd.cpp`
+508/531 (95.7%) and `sdk/runtime/gpu/texturepack.h` 451/460 (98.0%), plus the
+Phase 2 texture-pipeline changes and the single-executable EUR+USA dump support /
+HD movie work released in v0.4.0. All 11 measured modules are `partial`; none is
+`complete`. v0.4.1 adds no C++ runtime/tool source files (the experimental Linux
+Wine/Proton launch wrapper, docs, mock tests and CI workflow only), so the
+measured v0.4.1-code totals cover C++ identical to the v0.4.1 release:
 
 | Module id | Covered / total mapped executable lines | Percent |
 | --- | ---: | ---: |
-| `recompiler` | 2,241 / 2,588 | 86.6% |
-| `runtime-cpu` | 374 / 605 | 61.8% |
-| `runtime-kernel` | 4,601 / 6,484 | 71.0% |
-| `runtime-gpu` | 3,924 / 6,727 | 58.3% |
-| `runtime-xdk` | 3,860 / 5,582 | 69.2% |
+| `recompiler` | 2,570 / 2,588 | 99.3% |
+| `runtime-cpu` | 533 / 605 | 88.1% |
+| `runtime-kernel` | 6,633 / 7,244 | 91.6% |
+| `runtime-gpu` | 6,211 / 7,531 | 82.5% |
+| `runtime-xdk` | 5,285 / 5,623 | 94.0% |
 | `runtime-audio` | 327 / 353 | 92.6% |
-| `runtime-state` | 2,517 / 2,743 | 91.8% |
-| `app-input` | 1,074 / 2,031 | 52.9% |
-| `game-hooks` | 940 / 1,227 | 76.6% |
-| `pc-layer` | 299 / 358 | 83.5% |
-| `tools-symbols` | 730 / 1,098 | 66.5% |
-| **Measured overall** | **20,887 / 29,796** | **70.1%** |
+| `runtime-state` | 2,520 / 2,745 | 91.8% |
+| `app-input` | 2,090 / 2,326 | 89.9% |
+| `game-hooks` | 1,093 / 1,227 | 89.1% |
+| `pc-layer` | 333 / 358 | 93.0% |
+| `tools-symbols` | 1,094 / 1,098 | 99.6% |
+| **Measured overall** | **28,689 / 31,698** | **90.5%** |
 
 The counts come from fresh LLVM source-based line coverage (clang 22.1.0-rc3
 `-fprofile-instr-generate -fcoverage-mapping`, `llvm-cov` 22.1.8 LCOV) on clean
-source at commit `5232b2c4a90efcc261d6e55ac909240cbf7058fe`. The instrumented
-**live host** compiles and links all 55 tracked runtime/game `.cpp` files
-(including the four `state/*.cpp` sources, now the first-class `runtime-state`
-module) and provides each file's canonical mapped executable line set; it ran
-in a single live tutorial smoke run (Coney Island tutorial reached, clean
-WM_CLOSE exit code 0) with shipped v0.3.0 default settings (`present_look=auto`
-→ filmic, `upscaler=off`, `render_percent=100`). The independent temp
-M0/M1/M3/M4/audio test harnesses link the relevant subset (43 of the 55
-runtime/game `.cpp` files, plus dependencies and test sources; all passed:
-M0 172/0 observations=1, M1 597/0, M3 2328/0, M4 3282/0, audio 1020/0), and
-temp copies of the targeted graphics tests (PRESENT_HELPERS 96/0, SETTINGS_TEST
-113/0) exercise the new `present.h`, `app.h`, `settings.cpp` and `fsr_con.h`
-code; SETTINGS_TEST links the instrumented `app/settings.cpp` and `core/log.cpp`.
-`xbe_recomp` was compiled with the same coverage flags and run once on the EUR
-XBE (full codegen: 27,262 functions, 135 generated files byte-identical to the
-v0.3.0 clean-build generated tree); `xbe_symbols` was compiled and run once on
-the EUR XBE writing a temp config. Line hits are unioned across all measured
+v0.4.1 source at commit `6a73d19`. The instrumented **live host** compiles and
+links all 57 tracked runtime/game `.cpp` files (56 mapped; `src/game/hooks.cpp`
+is comment-only) plus mapped headers (77 mapped runtime/game files: 56 `.cpp` +
+21 headers; 8 `recompiler` files, 1 `tools-symbols` file) and provides each
+file's canonical mapped executable line set. It was exercised in **71 real live
+Windows sessions** (EUR + USA, real GPU): baseline tutorial smoke;
+first-run local DLL builds (compile UI, cache restore, compiler delete, blocker);
+FSR EASU+RCAS/box/vivid/filmic/off plus `render_percent` and window
+resizes/fullscreen; texture pack/dump/manifest/hot reload; USA 720p `_hd` and
+EUR HD redirects (wide/4:3/folder/missing source); input/menu/tutorial/arena
+fuzz; and splash/error/region argument cases. Bink host override lines in
+`xdk/bink.cpp` stayed 0/36 because the config maps `Bink*` symbols to 0 even
+though movies play; 2 live sessions are logged `ok=false` only due to harness
+assertion-label bugs but are valid clean runs whose profiles are included; one
+scripted `story_new_profile` run stopped at name-entry (`ok=false`) but is a
+valid profile. Instrumented unit/integration harnesses add M0 172/0, M1 597/0,
+M3 2,328/0, M4 3,282/0, audio 1,020/0, PRESENT_HELPERS 96/0, SETTINGS_TEST
+180/0, REGION_TEST 78/0, MOVIE_HD_TEST 245/0, TEXTUREPACK 3,118/0, TEXTUREDUMPER
+155/0 and runtime relist 29/0, plus extra temp white-box harnesses: `x86_ops`
+68/0, `texture.cpp` 2,472/0, `vertex.cpp` 279/0, `pc_prompts.cpp` 754/0,
+kernel-extra 918/0 (RTL, time/status/semaphore/timer/file/snapshot export paths),
+XNet-extra 411/0 ×2 runs (all Winsock/XNet exports with real loopback traffic)
+and D3D8/DirectSound extra 1,595/0 (575 new assertions plus the original 1,020).
+`xbe_recomp` and `xbe_symbols` were compiled with the same coverage flags and
+exercised by a baseline run plus the 55-case extra tools suite, including a full
+EUR codegen parity run for `xbe_recomp` (27,262 functions, 1,160,290
+instructions, 135/135 generated files byte-identical to the v0.4.0 tree) and a
+baseline symbols run for `xbe_symbols` (179/243 functions, 10/12 data; Python
+helpers and example TOML excluded). Line hits are unioned across all measured
 binaries on each file's canonical executable line set (runtime/game modules:
 live host mapping; `recompiler`: `xbe_recomp` mapping; `tools-symbols`:
 `xbe_symbols` mapping). Totals are executable lines mapped in tracked files of
@@ -129,29 +128,21 @@ profile flush hook before `std::_Exit` in a copy of `kernel/boot.cpp`; the
 tracked source is unchanged. The manifest `source` and per-module `method`
 fields record the exact scope and exclusions.
 
-**Limitations of this baseline.** The live coverage comes from a single tutorial
-smoke run with shipped v0.3.0 default settings (`present_look=auto` → filmic,
-`upscaler=off`, `render_percent=100`). FSR EASU/RCAS shader branches (the HLSL
-shader sources are not C++ LLVM-instrumented), non-default look/upscale modes,
-and rare resize/present paths were not live-exercised in this coverage run; the
-CPU present/FSR helpers and settings were exercised by the targeted
-`PRESENT_HELPERS` and `SETTINGS_TEST` tests. Live-run line hits can vary slightly
-with interaction, resize, and focus path. These results are a baseline, not 100%
-coverage or completion. The baseline commit `5232b2c` precedes the
-Phase 2 texture-pipeline merge and the single-executable EUR+USA dump support
-shipped in v0.4.0 with its region-profile and HD movie redirect/quad-refit
-code; the newer texture-pack, region-profile and HD movie code is not included
-in the 70.1% figure yet. That HD movie behavior (USA 720p `_hd` selection, EUR
-redirect with `movie_hd` / `movie_hd_source`, quad refit for wide/4:3 output,
-snapshot format 3) was independently live-verified (GO: USA 1280×720 `_hd`
-movies and 4:3 base path, EUR redirect auto/explicit/invalid/disabled/4:3
-letterbox with visual checks, cross-region snapshots, region switching, USA-only
-auto-detect, `--region` errors) and re-checked on the clean extracted v0.4.0
-archive; the remaining live limits are listed in README/ROADMAP/docs/BUILDING.md.
-The v0.4.1 experimental Linux Wine/Proton launch layer runs the same Windows
-host and adds no C++ lines; it was independently verified in clean
-software-Vulkan containers and on the exact v0.4.1 archives (the 70.1% figure
-is unaffected).
+**Limitations of this baseline.** These results are a baseline, not 100% coverage
+or completion. The measurement covers the 11 measured code/tool modules only, and
+all 11 remain `partial`. `xdk/bink.cpp` stays at 0/36 because its host override
+lines are unreachable in the current config (`Bink*` symbols map to 0), and some
+defensive/error and rare GPU paths remain uncovered (`gpu/d3d12.cpp` 2,692/3,644;
+`gpu/shaders.cpp` 601/770; `kernel/boot.cpp` 56/148). Live-run line hits can vary
+slightly with interaction, resize, and focus path. Full-game playthrough
+(missions, cutscenes, long sessions), audio by ear, gamepad, real Linux
+GPUs/Proton/Steam Deck, and performance/soak remain untested. The measurement
+commit `6a73d19` is v0.4.1 code (C++ identical to the v0.4.1 release); the v0.4.1
+experimental Linux Wine/Proton launch layer adds no C++ lines (its scripts, docs
+and CI are non-runtime), and the v0.4.x region-profile, HD movie and Phase 2
+texture lines are included in the totals. Evidence (instrumented builds, profiles
+and live logs) stayed in temporary workspaces outside the repository; no game
+data is committed.
 
 The remaining 4 of 15 groups are **not counted** in the percentage:
 
@@ -209,22 +200,22 @@ latest released tag after the release tag exists.
 
 The dashboard shows this snapshot in a separate **Recompilation snapshot**
 panel, and the overall headline reads
-`Recompiled: 27,262 functions mapped · Coverage measurement: 70.1% measured`.
+`Recompiled: 27,262 functions mapped · Coverage measurement: 90.5% measured`.
 
 ## Overall progress
 
 `coverage.json` includes an `overall` summary computed from the committed
 coverage manifest and the recompilation snapshot:
 
-- Current snapshot (measured partial at `5232b2c` / v0.3.0 main code):
-  `status: "partial"`, `percent: 70.1`, `covered_lines: 20887`,
-  `total_lines: 29796`, `modules_tracked: 11`, `modules_not_applicable: 3`,
-  `modules_untracked: 1`, `modules_total: 15`, `label: "70.1% measured"`,
-  `detail: "11 of 15 modules measured · 20,887 / 29,796 lines"`, and `note:
+- Current snapshot (measured partial at `6a73d19` / v0.4.1 code):
+  `status: "partial"`, `percent: 90.5`, `covered_lines: 28689`,
+  `total_lines: 31698`, `modules_tracked: 11`, `modules_not_applicable: 3`,
+  `modules_untracked: 1`, `modules_total: 15`, `label: "90.5% measured"`,
+  `detail: "11 of 15 modules measured · 28,689 / 31,698 lines"`, and `note:
   "Measured from docs/coverage-manifest.json; 11 measured code/tool modules
   only; 3 non-runtime groups not applicable, 1 untracked."`. The SVG bar fills to
-  70.1%; the headline reads `Recompiled: 27,262 functions mapped · Coverage
-  measurement: 70.1% measured`. The percentage is over measured entries only;
+  90.5%; the headline reads `Recompiled: 27,262 functions mapped · Coverage
+  measurement: 90.5% measured`. The percentage is over measured entries only;
   non-runtime groups are not applicable and the unmeasured module stays
   untracked.
 - Without measured entries: `status: "untracked"`, `percent: null`,
@@ -244,10 +235,10 @@ coverage manifest and the recompilation snapshot:
   do not block it and are never counted.
 
 The committed `data/overall-progress.svg` and `data/coverage.json` are a
-snapshot generated from the code/docs commit and committed as a data refresh
-(matching the repository's post-change refresh convention); the Pages workflow
-regenerates and validates both files from the checked-out deployed commit
-before deployment.
+snapshot generated from the code/docs commit (after the fresh v0.4.1-code
+measurement and docs updates) and committed as a data refresh (matching the
+repository's post-change refresh convention); the Pages workflow regenerates and
+validates both files from the checked-out deployed commit before deployment.
 
 ### Coverage manifest schema
 
@@ -262,8 +253,8 @@ The generated `docs/dashboard/data/coverage.json` uses dashboard schema 2.
   "modules": {
     "runtime-state": {
       "status": "partial",
-      "covered_lines": 2517,
-      "total_lines": 2743,
+      "covered_lines": 2520,
+      "total_lines": 2745,
       "verified_at": "<40-character commit SHA where the measurement was taken>",
       "method": "How the LLVM line coverage was measured and scoped"
     }

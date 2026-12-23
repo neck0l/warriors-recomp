@@ -101,5 +101,7 @@ The sync helper validates the tracker (required lists, weights sum to 100, numer
 - The root CSS and JS are named `site.css` and `site.js`, not `styles.css`/`app.js`: the old coverage dashboard previously served `/styles.css` and `/app.js` from the same root, so returning visitors could combine the new HTML with stale cached copies of those files (unstyled page). If the stylesheet or script is ever served from a previously used URL again, rename it or add a content hash instead of reusing the path.
   The only network request on load is `data/tracker.json` from the same origin.
 - The tracker percentage (workstreams) is deliberately separate from the LLVM line-coverage
-  baseline (`70.1%` at commit `5232b2c`, 11 of 15 module groups); see the methodology cards
+  baseline (`90.5%` on v0.4.1 code at commit `6a73d19`: 28,689 / 31,698 executable lines,
+  11 of 15 module groups, all partial; 3 non-runtime groups not applicable, `sdk-harness`
+  untracked; not 100% coverage or a completion score); see the methodology cards
   in the Tracker section and `docs/dashboard/README.md`.

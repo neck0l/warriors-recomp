@@ -76,7 +76,7 @@ MODULE_DEFS: list[dict[str, Any]] = [
         "description": "Static x86 recompiler analysis and C++ code generation.",
         "match": ["warriors-recomp/sdk/tools/recomp/"],
         "coverage_scope": "tool",
-        "scope_note": "LLVM line coverage covers xbe_recomp (analysis and C++ codegen) run once on the EUR XBE to generate the game code; error and rare branches are unexecuted.",
+        "scope_note": "LLVM line coverage covers xbe_recomp (analysis and C++ codegen) exercised by a baseline full EUR codegen parity run (27,262 functions, 1,160,290 instructions, 135/135 generated files byte-identical to the v0.4.0 tree) plus 33 extra CLI/error/synthetic-XBE invocations in the shared 55-case tools suite; error and rare branches remain partly unexecuted.",
     },
     {
         "id": "runtime-cpu",
@@ -100,7 +100,7 @@ MODULE_DEFS: list[dict[str, Any]] = [
         "description": "D3D12 backend, render thread, C++ shaders, textures, vertices, and FSR CPU helpers; tracked HLSL shader sources are not C++ LLVM line-covered.",
         "match": ["warriors-recomp/sdk/runtime/gpu/"],
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over tracked gpu .cpp sources (including the v0.3.0 d3d12 present-path and present.h helpers) and mapped headers in the live host runtime and tests; the live host links all 6 gpu .cpp files and harnesses link the gpu units they need. Tracked HLSL shader sources under gpu/fsr (easu.hlsl, rcas.hlsl) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals; uninstantiated template-only FSR headers (ffx_a.h, ffx_fsr1.h) and other unmapped headers have no mapped lines.",
+        "scope_note": "LLVM line coverage over tracked gpu .cpp sources (including the v0.3.0 d3d12 present-path and present.h helpers and the v0.4.0 texturepack.h helpers) and mapped headers in the live host runtime and tests; the live host links all 6 gpu .cpp files and harnesses link the gpu units they need. Tracked HLSL shader sources under gpu/fsr (easu.hlsl, rcas.hlsl) are not instrumented by C++ LLVM line coverage and are excluded from mapped executable-line totals; uninstantiated template-only FSR headers (ffx_a.h, ffx_fsr1.h) and other unmapped headers have no mapped lines.",
     },
     {
         "id": "runtime-xdk",
@@ -108,7 +108,7 @@ MODULE_DEFS: list[dict[str, Any]] = [
         "description": "XDK libraries and HLE: D3D8, DirectSound, XAPI, XNet, Bink, CRT math, and DSP image.",
         "match": ["warriors-recomp/sdk/runtime/xdk/"],
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over all tracked xdk sources (including mapped 0-hit sources) and mapped headers in the live host runtime and unit harnesses.",
+        "scope_note": "LLVM line coverage over all tracked xdk sources (including mapped 0-hit sources such as bink.cpp, whose host override lines are unreachable in the current config) and mapped headers in the live host runtime and unit harnesses.",
     },
     {
         "id": "runtime-audio",
@@ -132,7 +132,7 @@ MODULE_DEFS: list[dict[str, Any]] = [
         "description": "Host app lifecycle, dump region profiles and selection, settings, splash, handover, input, logging, and diagnostics.",
         "match": ["warriors-recomp/sdk/runtime/app/", "warriors-recomp/sdk/runtime/core/"],
         "coverage_scope": "runtime",
-        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic) and mapped headers in the live host runtime and tests; SETTINGS_TEST exercises settings.cpp directly. The coverage baseline commit 5232b2c predates the post-v0.3.0 region-profile/dump-selection code (region.cpp, game_files.cpp, game_code.cpp and related changes), whose lines are not yet in the measured totals.",
+        "scope_note": "LLVM line coverage over tracked app/core sources (including v0.3.0 settings/present_look logic and the v0.4.0 region-profile/dump-selection code in region.cpp, game_files.cpp, game_code.cpp, splash.cpp and related changes) and mapped headers in the live host runtime and tests; SETTINGS_TEST and REGION_TEST exercise settings.cpp and region.cpp directly.",
     },
     {
         "id": "game-hooks",
@@ -180,7 +180,7 @@ MODULE_DEFS: list[dict[str, Any]] = [
         "description": "Symbol export, xbe2pe helper, and SDK sync tooling.",
         "match": ["warriors-recomp/sdk/tools/symbols/", "warriors-recomp/sdk/tools/sdk_sync/"],
         "coverage_scope": "tool",
-        "scope_note": "LLVM line coverage covers the C++ xbe_symbols tool (sdk/tools/symbols/main.cpp) run on the EUR XBE with temp output; Python helper scripts and the example TOML in this group are not LLVM-instrumented and are excluded from line counts.",
+        "scope_note": "LLVM line coverage covers the C++ xbe_symbols tool (sdk/tools/symbols/main.cpp) exercised by a baseline full EUR scan plus 22 extra --sign/scan/malformed-input invocations (shared 55-case tools suite) with temp output; Python helper scripts and the example TOML in this group are not LLVM-instrumented and are excluded from line counts.",
     },
     {
         "id": "coverage-ci",
